@@ -1,16 +1,17 @@
 name: Website
 
 # GitHub Pages serves the docs/ folder on main. The page (docs/index.html) is edited by hand;
-# this workflow keeps the generated parts current: it rebuilds the browser version in docs/app/
-# and updates the version and APK size on the page (tools/build_site.py), then commits any change.
-# Runs after every successful release, when the web app changes, or by hand from the Actions tab.
+# this workflow keeps the generated parts current (tools/build_site.py): the browser version in
+# docs/app/, the version and APK size on the page, and the wiki pages built from docs/wiki/*.md.
+# Then it commits any change. Runs after every successful release, when the web app or the wiki
+# changes, or by hand from the Actions tab.
 on:
   workflow_run:
     workflows: [Release]
     types: [completed]
   push:
     branches: [main]
-    paths: ['web/src/**', 'web/build.mjs', 'tools/build_site.py', '.github/workflows/website.yml']
+    paths: ['web/src/**', 'web/build.mjs', 'docs/wiki/*.md', 'docs/favicon.svg', 'tools/build_site.py', 'tools/build_wiki.py', 'tools/wiki-template.html', '.github/workflows/website.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +34,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install Markdown
+        run: pip install markdown==3.7
+
       - name: Update docs/
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -40,9 +44,9 @@ jobs:
 
       - name: Commit changes
         run: |
-          git add docs/index.html docs/app
+          git add docs/index.html docs/app docs/wiki
           if git diff --cached --quiet; then echo "Website already up to date."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "Website: update version and browser build"
+          git commit -q -m "Website: update version, browser build and wiki pages"
           git push

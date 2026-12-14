@@ -943,7 +943,7 @@
             h('div', { class: 'muted', style: { lineHeight: '1.55' } }, 'Epoch is free and open source. If it helps your household, you can buy me a coffee on Ko-fi.'),
             h('div', { style: { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' } },
               h('a', { class: 'btn', href: 'https://ko-fi.com/lionblaze55', target: '_blank', rel: 'noopener' }, ic('coffee', 16), 'Ko-fi'),
-              h('a', { class: 'btn', href: 'https://github.com/lionblaze55/epoch/wiki', target: '_blank', rel: 'noopener' }, ic('book', 16), 'Help & wiki')))))));
+              h('a', { class: 'btn', href: 'https://lionblaze55.github.io/epoch/wiki/', target: '_blank', rel: 'noopener' }, ic('book', 16), 'Help & wiki')))))));
   }
 
   async function changeFolder() {

@@ -28,14 +28,17 @@ To retry a failed release, open the Actions tab, pick **Release** and click **Ru
 
 Android only installs an update over an existing app if both are signed with the same key. Without a key set up, the workflow signs with a throwaway debug key, so each release would need a reinstall. To sign every release with your own key:
 
-1. Make a key once, and keep the file and passwords somewhere safe (a password manager). It can't be recovered if lost.
-   ```sh
-   keytool -genkeypair -v -keystore epoch-release.jks -alias epoch -keyalg RSA -keysize 4096 -validity 10000
-   ```
-2. In the repository's **Settings → Secrets and variables → Actions**, add:
-   - `SIGNING_KEYSTORE_BASE64`: the output of `base64 -w0 epoch-release.jks`
-   - `SIGNING_STORE_PASSWORD`
-   - `SIGNING_KEY_ALIAS` (`epoch` in the example)
-   - `SIGNING_KEY_PASSWORD`
+First, make a key once. Keep the file and its passwords somewhere safe, such as a password manager; a lost key can't be recovered.
+
+```sh
+keytool -genkeypair -v -keystore epoch-release.jks -alias epoch -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then, in the repository's **Settings → Secrets and variables → Actions**, add:
+
+- `SIGNING_KEYSTORE_BASE64`: the output of `base64 -w0 epoch-release.jks`
+- `SIGNING_STORE_PASSWORD`
+- `SIGNING_KEY_ALIAS` (`epoch` in the example)
+- `SIGNING_KEY_PASSWORD`
 
 For local release builds, put the same values in `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). It's git-ignored.

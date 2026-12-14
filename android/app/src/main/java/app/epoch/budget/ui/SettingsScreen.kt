@@ -90,7 +90,7 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Opens the browser; Epoch itself still never connects to anything.
                 SoftButton("Ko-fi", icon = "coffee") { uriHandler.openUri("https://ko-fi.com/lionblaze55") }
-                SoftButton("Help & wiki", icon = "book") { uriHandler.openUri("https://github.com/lionblaze55/epoch/wiki") }
+                SoftButton("Help & wiki", icon = "book") { uriHandler.openUri("https://lionblaze55.github.io/epoch/wiki/") }
             }
         }
     }

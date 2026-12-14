@@ -54,13 +54,19 @@ GitHub Pages serves the `docs/` folder on `main`. The page is `docs/index.html`;
 python3 tools/build_site.py
 ```
 
-This rebuilds the browser version into `docs/app/` and updates the version and APK size shown on the page. The **Website** workflow runs it after every release and commits the result, so you rarely need to run it yourself.
+This rebuilds the browser version into `docs/app/`, updates the version and APK size shown on the page, and rebuilds the wiki pages. The **Website** workflow runs it after every release and commits the result, so you rarely need to run it yourself.
 
 ## Wiki
 
+The wiki is the Markdown in `docs/wiki/`. It's published as pages on the website at `docs/wiki/*.html`.
+
 ```sh
+pip install markdown           # once
+python3 tools/build_wiki.py    # → docs/wiki/*.html
 python3 tools/check_docs.py    # every link between wiki pages and headings resolves
 ```
+
+To add a page, create `Page-Name.md` and add it to `_Sidebar.md`, which sets the order and the previous/next links. The page layout is `tools/wiki-template.html`.
 
 ## Screenshots
 

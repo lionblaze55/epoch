@@ -18,7 +18,7 @@ Epoch is a household budget for Android and the browser that keeps everything in
   <img src="docs/screenshots/web-91-clean-insights-1920.webp" width="812" alt="Epoch in a desktop browser">
 </p>
 
-**[Website](https://lionblaze55.github.io/epoch/) · [Wiki](https://github.com/lionblaze55/epoch/wiki) · [⬇ Download the latest APK](https://github.com/lionblaze55/epoch/releases/latest/download/epoch.apk) · [Open in your browser](https://lionblaze55.github.io/epoch/app/)** · [All releases](https://github.com/lionblaze55/epoch/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
+**[Website](https://lionblaze55.github.io/epoch/) · [Wiki](https://lionblaze55.github.io/epoch/wiki/) · [⬇ Download the latest APK](https://github.com/lionblaze55/epoch/releases/latest/download/epoch.apk) · [Open in your browser](https://lionblaze55.github.io/epoch/app/)** · [All releases](https://github.com/lionblaze55/epoch/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
 
 The Android app needs Android 8.0 or newer. The browser version works in Chrome, Edge, Brave, Vivaldi and Opera on a computer.
 
@@ -38,13 +38,13 @@ The Android app needs Android 8.0 or newer. The browser version works in Chrome,
 
 You share one folder between your devices with Syncthing. Each device only ever adds lines to its own log file (`tx-<device>-<month>.jsonl`), and edits and deletes are new lines too. Since no two devices write the same file, Syncthing never has anything to merge, and every device combines the logs with the same rules, so everyone sees the same numbers. The monthly plan (`plan-YYYY-MM.json`) is the one shared file; if two people change it while apart, Epoch keeps going with the main copy and shows a banner.
 
-The details are in the wiki: [How sync works](https://github.com/lionblaze55/epoch/wiki/How-Sync-Works) and [File format](https://github.com/lionblaze55/epoch/wiki/File-Format).
+The details are in the wiki: [How sync works](https://lionblaze55.github.io/epoch/wiki/How-Sync-Works.html) and [File format](https://lionblaze55.github.io/epoch/wiki/File-Format.html).
 
 ## Install
 
 1. **Android:** download [epoch.apk](https://github.com/lionblaze55/epoch/releases/latest/download/epoch.apk) on your phone and open it.
 2. **Computer:** [open Epoch in your browser](https://lionblaze55.github.io/epoch/app/), or download `Epoch.html` from the [latest release](https://github.com/lionblaze55/epoch/releases/latest) and open the file to use it fully offline.
-3. **Sync:** install [Syncthing](https://syncthing.net) on each device and share a folder between them, then point Epoch at that folder on each one. The wiki has a [step-by-step guide](https://github.com/lionblaze55/epoch/wiki/Syncing-with-Syncthing).
+3. **Sync:** install [Syncthing](https://syncthing.net) on each device and share a folder between them, then point Epoch at that folder on each one. The wiki has a [step-by-step guide](https://lionblaze55.github.io/epoch/wiki/Syncing-with-Syncthing.html).
 
 ## Building
 
@@ -53,7 +53,7 @@ cd web && npm test && npm run build          # → web/dist/Epoch.html
 cd android && ./gradlew testDebugUnitTest assembleRelease
 ```
 
-See [Building and testing](https://github.com/lionblaze55/epoch/wiki/Building-and-Testing) for the walkthrough tests, screenshots and the website, and [Architecture](https://github.com/lionblaze55/epoch/wiki/Architecture) for how the code is laid out.
+See [Building and testing](https://lionblaze55.github.io/epoch/wiki/Building-and-Testing.html) for the walkthrough tests, screenshots and the website, and [Architecture](https://lionblaze55.github.io/epoch/wiki/Architecture.html) for how the code is laid out.
 
 ## Support
 

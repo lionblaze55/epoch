@@ -10,7 +10,7 @@ If the problem is with your numbers, a copy of the affected files from your budg
 
 ## Working on the code
 
-Start with these wiki pages (the source is in [`docs/wiki/`](docs/wiki/)):
+Start with these wiki pages (also [on the website](https://lionblaze55.github.io/epoch/wiki/); the source is in [`docs/wiki/`](docs/wiki/)):
 
 - [Architecture](docs/wiki/Architecture.md): the two codebases and how they stay in step.
 - [How sync works](docs/wiki/How-Sync-Works.md) and [File format](docs/wiki/File-Format.md): the rules both apps must follow.

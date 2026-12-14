@@ -9,7 +9,8 @@ docs/index.html is the page itself and is edited by hand. This script only:
   (from epoch.apk in the latest GitHub release) in the page's data-release and data-version
   spans. If the release can't be reached (offline, or before the first release), the size is
   left out,
-- checks that every image the page uses exists.
+- checks that every image the page uses exists,
+- builds the wiki pages from docs/wiki/*.md (tools/build_wiki.py).
 
     python3 tools/build_site.py           # then open docs/index.html
 
@@ -20,8 +21,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.request
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_wiki  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -72,6 +77,7 @@ def main():
     if missing:
         raise SystemExit(f"Images referenced by docs/index.html but missing: {missing}")
     print(f"Updated docs/: version {v}, APK size {size or 'unknown'}")
+    build_wiki.main()
 
 
 if __name__ == "__main__":

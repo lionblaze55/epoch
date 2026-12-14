@@ -10,8 +10,8 @@ epoch/
     index.html    the page itself
     app/          the browser version, built from web/
     screenshots/
-    wiki/         this wiki
-  tools/          icon generator, site builder, docs checker
+    wiki/         this wiki: Markdown source, and the pages built from it
+  tools/          icon generator, site and wiki builders, docs checker
 ```
 
 ## The shared logic
