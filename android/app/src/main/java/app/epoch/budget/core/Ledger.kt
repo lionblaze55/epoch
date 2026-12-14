@@ -1,0 +1,831 @@
+package app.epoch.budget.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.abs
+
+/*
+ * Epoch budget core: a line-for-line port of desktop-electron/src/shared/budget-core.js.
+ * Both implementations must produce identical files and identical merged state.
+ * Pure JVM + org.json (built into Android), no Android framework classes.
+ */
+
+data class Category(
+    val id: String,
+    val name: String,
+    val color: String,
+    val allocatedCents: Long,
+    val rollover: Boolean,
+    val fixedRecurring: Boolean,
+    /** Explicit icon key, or "" to guess from the name (see [Ledger.resolveIcon]). */
+    val icon: String = "",
+)
+
+data class Plan(
+    val month: String,
+    val incomeCents: Long,
+    val updatedAt: String,
+    val categories: List<Category>,
+)
+
+data class RawEvent(val obj: JSONObject, val file: String, val line: Int)
+
+data class ParsedJsonl(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean)
+
+data class Tx(
+    val id: String,
+    val ts: String,
+    val date: String,
+    val device: String,
+    val author: String,
+    val catId: String,
+    val amountCents: Long,
+    val note: String,
+    val edited: Boolean,
+    val updatedTs: String,
+)
+
+data class MergeResult(val transactions: List<Tx>, val allIds: Set<String>, val invalid: Int)
+
+enum class PaceStatus { OK, AHEAD, OVER }
+
+data class CategoryView(
+    val id: String,
+    val name: String,
+    val color: String,
+    val icon: String,
+    val rollover: Boolean,
+    val fixedRecurring: Boolean,
+    val allocated: Long,
+    val carry: Long,
+    val effective: Long,
+    val spent: Long,
+    val remaining: Long,
+    val pct: Double,
+    val status: PaceStatus,
+    val fixedStamped: Boolean,
+)
+
+data class TxView(
+    val id: String,
+    val ts: String,
+    val date: String,
+    val device: String,
+    val author: String,
+    val catId: String,
+    val amountCents: Long,
+    val note: String,
+    val edited: Boolean,
+    val catName: String,
+    val catColor: String,
+    val inPlan: Boolean,
+    val catIcon: String = "tag",
+)
+
+data class JotCategory(val id: String, val name: String, val color: String, val icon: String = "tag")
+
+data class Totals(
+    val income: Long,
+    val allocated: Long,
+    val unallocated: Long,
+    val effective: Long,
+    val spent: Long,
+)
+
+data class MonthView(
+    val month: String,
+    val monthLabel: String,
+    val isCurrentMonth: Boolean,
+    val elapsed: Double,
+    val today: String,
+    val plan: Plan?,
+    val planError: String?,
+    val nearestPrevPlanMonth: String?,
+    val jotCategories: List<JotCategory>,
+    val jotSourceMonth: String?,
+    val categories: List<CategoryView>,
+    val uncategorizedSpent: Long,
+    val totals: Totals,
+    val transactions: List<TxView>,
+    val authors: List<String>,
+    val allIds: Set<String>,
+    val malformedLines: Int,
+    val partialTail: Boolean,
+    val files: List<String>,
+    val conflictFiles: List<String> = emptyList(),
+)
+
+data class PlanRead(val json: JSONObject?, val error: String?)
+data class EventsRead(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean, val files: List<String>)
+
+interface MonthLoader {
+    fun plan(month: String): PlanRead
+    fun events(month: String): EventsRead
+    fun planMonths(): List<String>
+}
+
+/** Event to be written (amounts in cents). Null fields are omitted on edit events. */
+data class OutEvent(
+    val op: String,
+    val id: String,
+    val ts: String,
+    val device: String,
+    val targetId: String? = null,
+    val date: String? = null,
+    val author: String? = null,
+    val catId: String? = null,
+    val amountCents: Long? = null,
+    val note: String? = null,
+)
+
+object Ledger {
+    private val TX_FILE_RE = Regex("^tx-([A-Za-z0-9][A-Za-z0-9_-]*)-(\\d{4}-\\d{2})\\.jsonl$")
+    private val PLAN_FILE_RE = Regex("^plan-(\\d{4}-\\d{2})\\.json$")
+    private val MONTH_RE = Regex("^(\\d{4})-(0[1-9]|1[0-2])$")
+    private val DATE_RE = Regex("^(\\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$")
+    private val HEX_RE = Regex("^#[0-9A-Fa-f]{6}$")
+    private val TS_RE = Regex("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d+))?(Z|[+-]\\d{2}:\\d{2})$")
+    const val ROLLOVER_MAX_DEPTH = 24
+    const val PLAN_LOOKBACK_MONTHS = 12
+    const val PACE_TOLERANCE = 0.10
+    val PALETTE = listOf(
+        "#5B8DEF", "#34C38F", "#F5A524", "#EF5DA8", "#9B7BF4", "#22B8CF", "#F2C94C", "#C08B5C",
+        "#7C8DA6", "#F06A6A", "#6C7CF0", "#8BD450", "#FF8A4C", "#2EC4B6", "#C3D94E", "#E879F9",
+    )
+
+    /** Category icon keys (must match tools/gen-icons.mjs CATEGORY and core.js ICON_KEYS). */
+    val ICON_KEYS = listOf(
+        "home", "cart", "bolt", "water", "flame", "wifi", "phone", "car", "fuel", "bus", "bike", "plane",
+        "utensils", "coffee", "wine", "apple", "baby", "school", "book", "paw", "health", "doctor", "pill", "fitness",
+        "shield", "umbrella", "shirt", "scissors", "bag", "gift", "tv", "film", "music", "game", "ticket", "sparkles",
+        "sofa", "wrench", "tools", "sprout", "trees", "palette", "piggy", "card", "bank", "receipt", "work",
+        "laptop", "charity", "heart", "package", "tag",
+    )
+
+    private val ICON_RULES: List<Pair<String, List<String>>> = listOf(
+        "sofa" to listOf("household", "furniture", "home goods"),
+        "home" to listOf("mortgage", "rent", "housing", "home", "house", "=hoa"),
+        "bolt" to listOf("utilit", "electric", "power", "energy"),
+        "water" to listOf("water", "sewer"),
+        "flame" to listOf("heating", "propane", "natural gas"),
+        "wifi" to listOf("internet", "wifi", "broadband"),
+        "phone" to listOf("phone", "mobile", "cell"),
+        "utensils" to listOf("dining", "restaurant", "eating out", "takeout", "lunch"),
+        "coffee" to listOf("coffee", "cafe"),
+        "cart" to listOf("grocer", "food", "supermarket"),
+        "gift" to listOf("gift", "birthday", "christmas"),
+        "plane" to listOf("travel", "vacation", "holiday", "flight", "trip"),
+        "school" to listOf("student", "school", "tuition", "education", "college", "university", "=uni", "textbook", "course", "=class", "=classes"),
+        "card" to listOf("debt", "loan", "credit"),
+        "fuel" to listOf("gas", "fuel", "petrol"),
+        "bus" to listOf("transit", "=bus", "train", "metro", "commute"),
+        "car" to listOf("=car", "=cars", "auto", "vehicle", "transport", "parking", "toll"),
+        "baby" to listOf("baby", "daycare", "childcare", "kid", "child"),
+        "paw" to listOf("=pet", "=pets", "dog", "=cat", "=cats", "=vet"),
+        "pill" to listOf("pharmacy", "medicine", "prescription"),
+        "health" to listOf("health", "medical", "doctor", "dental", "hospital"),
+        "fitness" to listOf("=gym", "fitness", "sport"),
+        "shield" to listOf("insurance"),
+        "shirt" to listOf("cloth", "apparel", "shoes"),
+        "scissors" to listOf("hair", "beauty", "personal care", "salon"),
+        "tv" to listOf("stream", "netflix", "=tv", "subscription"),
+        "game" to listOf("game", "gaming"),
+        "sparkles" to listOf("fun", "entertainment", "hobby", "hobbies", "treat"),
+        "wrench" to listOf("repair", "maintenance"),
+        "piggy" to listOf("saving", "emergency", "invest"),
+        "bank" to listOf("=tax", "=taxes", "bank", "=fee", "=fees"),
+        "charity" to listOf("charity", "donation", "giving", "church", "tithe"),
+        "work" to listOf("business", "work", "office"),
+        "receipt" to listOf("bill", "misc"),
+    )
+
+    /** Same rules as core.js: "=word" is a whole word, other single words match prefixes, phrases match substrings. */
+    fun guessIcon(name: String): String {
+        val lower = name.lowercase(Locale.US)
+        val words = lower.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        for ((icon, kws) in ICON_RULES) {
+            for (kw in kws) {
+                val hit = when {
+                    kw.startsWith("=") -> kw.substring(1) in words
+                    kw.contains(' ') -> lower.contains(kw)
+                    else -> words.any { it.startsWith(kw) }
+                }
+                if (hit) return icon
+            }
+        }
+        return "tag"
+    }
+
+    fun resolveIcon(c: Category): String = if (c.icon.isNotEmpty() && c.icon in ICON_KEYS) c.icon else guessIcon(c.name)
+    const val UNCATEGORIZED_ID = "__uncategorized__"
+    const val UNCATEGORIZED_COLOR = "#6B7280"
+    const val UNALLOCATED_COLOR = "#2B3140"
+    const val OVER_COLOR = "#EF4444"
+    private val MONTH_NAMES = listOf(
+        "January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December",
+    )
+    private val TS_OUT: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).withZone(ZoneOffset.UTC)
+
+    // ───────────────────────── file names ─────────────────────────
+    fun isConflictFile(name: String) = name.contains(".sync-conflict-")
+
+    /** Returns (device, month) or null. */
+    fun parseTxFileName(name: String): Pair<String, String>? {
+        if (isConflictFile(name)) return null
+        val m = TX_FILE_RE.matchEntire(name) ?: return null
+        if (!isValidMonth(m.groupValues[2])) return null
+        return m.groupValues[1] to m.groupValues[2]
+    }
+
+    fun parsePlanFileName(name: String): String? {
+        if (isConflictFile(name)) return null
+        val m = PLAN_FILE_RE.matchEntire(name) ?: return null
+        return m.groupValues[1].takeIf { isValidMonth(it) }
+    }
+
+    fun planFileName(month: String) = "plan-$month.json"
+    fun txFileName(deviceId: String, month: String) = "tx-$deviceId-$month.jsonl"
+
+    fun sanitizeDeviceId(raw: String): String {
+        val s = raw.lowercase(Locale.US).replace(Regex("[^a-z0-9-]+"), "-").trim('-')
+        return if (s.isEmpty()) "device" else s.take(40)
+    }
+
+    // ───────────────────────── dates & months ─────────────────────────
+    fun isValidMonth(m: String?) = m != null && MONTH_RE.matches(m)
+
+    fun daysInMonth(month: String): Int =
+        YearMonth.of(month.substring(0, 4).toInt(), month.substring(5, 7).toInt()).lengthOfMonth()
+
+    fun isValidDate(d: Any?): Boolean {
+        if (d !is String) return false
+        val m = DATE_RE.matchEntire(d) ?: return false
+        return m.groupValues[3].toInt() <= daysInMonth("${m.groupValues[1]}-${m.groupValues[2]}")
+    }
+
+    fun shiftMonth(month: String, delta: Int): String {
+        val idx = month.substring(0, 4).toInt() * 12 + (month.substring(5, 7).toInt() - 1) + delta
+        val y = Math.floorDiv(idx, 12)
+        val mo = idx - y * 12 + 1
+        return String.format(Locale.US, "%04d-%02d", y, mo)
+    }
+
+    fun prevMonth(month: String) = shiftMonth(month, -1)
+    fun nextMonth(month: String) = shiftMonth(month, 1)
+    fun monthOfDate(date: String) = date.substring(0, 7)
+    fun localDateIso(today: LocalDate = LocalDate.now()): String = today.toString()
+    fun localMonth(today: LocalDate = LocalDate.now()): String = localDateIso(today).substring(0, 7)
+    fun nowTs(now: Instant = Instant.now()): String = TS_OUT.format(now)
+    fun monthLabel(month: String) = MONTH_NAMES[month.substring(5, 7).toInt() - 1] + " " + month.substring(0, 4)
+
+    /** Strict ISO-8601 → epoch ms; anything else is 0 (identical to the JS core). */
+    fun tsMillis(ts: Any?): Long {
+        if (ts !is String) return 0
+        val m = TS_RE.matchEntire(ts) ?: return 0
+        val g = m.groupValues
+        return try {
+            val ms = if (g[7].isNotEmpty()) (g[7] + "00").substring(0, 3).toInt() else 0
+            var base = LocalDateTime.of(g[1].toInt(), 1, 1, 0, 0)
+            // Lenient field arithmetic like Date.UTC (e.g. 24:00 rolls over)
+            base = base.plusMonths((g[2].toInt() - 1).toLong()).plusDays((g[3].toInt() - 1).toLong())
+                .plusHours(g[4].toLong()).plusMinutes(g[5].toLong()).plusSeconds(g[6].toLong())
+            var v = base.toInstant(ZoneOffset.UTC).toEpochMilli() + ms
+            if (g[8] != "Z") {
+                val sign = if (g[8][0] == '-') -1 else 1
+                v -= sign * (g[8].substring(1, 3).toLong() * 60 + g[8].substring(4, 6).toLong()) * 60000L
+            }
+            v
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    /** Past month = 1, future = 0, current = day / daysInMonth. */
+    fun monthElapsed(month: String, today: LocalDate = LocalDate.now()): Double {
+        val cur = localMonth(today)
+        if (month < cur) return 1.0
+        if (month > cur) return 0.0
+        return today.dayOfMonth.toDouble() / daysInMonth(month)
+    }
+
+    // ───────────────────────── money ─────────────────────────
+    fun toCents(v: Double): Long = if (v.isFinite()) Math.round(v * 100.0) else 0L
+
+    /** Mirrors JS `Number(x)` for the shapes we accept: numbers and numeric strings. */
+    private fun numberish(v: Any?): Double = when (v) {
+        is Number -> v.toDouble()
+        is String -> if (v.isBlank()) 0.0 else v.trim().toDoubleOrNull() ?: Double.NaN
+        is Boolean -> if (v) 1.0 else 0.0
+        else -> Double.NaN
+    }
+
+    /** 8450 → "84.5", 90000 → "900", 8455 → "84.55". */
+    fun centsToJson(c: Long): String {
+        val neg = c < 0
+        val a = abs(c)
+        val whole = a / 100
+        val frac = a % 100
+        val s = when {
+            frac == 0L -> "$whole"
+            frac % 10 == 0L -> "$whole.${frac / 10}"
+            else -> "$whole." + frac.toString().padStart(2, '0')
+        }
+        return (if (neg) "-" else "") + s
+    }
+
+    fun formatMoney(cents: Long): String {
+        val neg = cents < 0
+        val a = abs(cents)
+        val whole = String.format(Locale.US, "%,d", a / 100)
+        return (if (neg) "-$" else "$") + whole + "." + (a % 100).toString().padStart(2, '0')
+    }
+
+    // ───────────────────────── keypad math ─────────────────────────
+    fun evalExpression(input: String): Double? {
+        val src = input.replace('×', '*').replace('÷', '/').replace('−', '-').replace(",", "")
+            .filterNot { it.isWhitespace() }
+        if (src.isEmpty()) return null
+        var i = 0
+        fun peek(): Char? = if (i < src.length) src[i] else null
+
+        fun number(): Double {
+            val start = i
+            var dots = 0
+            while (i < src.length && (src[i].isDigit() || src[i] == '.')) {
+                if (src[i] == '.') dots++
+                i++
+            }
+            if (i == start || dots > 1) throw IllegalArgumentException("num")
+            val text = src.substring(start, i)
+            if (text == ".") throw IllegalArgumentException("num")
+            return text.toDouble()
+        }
+
+        lateinit var exprRef: () -> Double
+        fun factor(): Double {
+            return when (peek()) {
+                '-' -> { i++; -factor() }
+                '+' -> { i++; factor() }
+                '(' -> {
+                    i++
+                    val v = exprRef()
+                    if (peek() == ')') i++ else if (i < src.length) throw IllegalArgumentException("paren")
+                    v
+                }
+                else -> number()
+            }
+        }
+
+        fun term(): Double {
+            var v = factor()
+            while (peek() == '*' || peek() == '/') {
+                val op = src[i++]
+                if (i >= src.length) return v
+                val r = factor()
+                v = if (op == '*') v * r else v / r
+            }
+            return v
+        }
+
+        fun expr(): Double {
+            var v = term()
+            while (peek() == '+' || peek() == '-') {
+                val op = src[i++]
+                if (i >= src.length) return v
+                val r = term()
+                v = if (op == '+') v + r else v - r
+            }
+            return v
+        }
+        exprRef = ::expr
+
+        return try {
+            val v = expr()
+            if (i != src.length) null else if (v.isFinite()) Math.round(v * 100.0) / 100.0 else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // ───────────────────────── plans ─────────────────────────
+    private fun str(o: JSONObject, key: String): String? = o.opt(key) as? String
+
+    fun normalizePlan(raw: JSONObject?, month: String): Plan? {
+        if (raw == null) return null
+        val cats = ArrayList<Category>()
+        val seen = HashSet<String>()
+        val list = raw.opt("categories") as? JSONArray
+        if (list != null) {
+            for (k in 0 until list.length()) {
+                val c = list.opt(k) as? JSONObject ?: continue
+                val id = (str(c, "id") ?: "").trim()
+                if (id.isEmpty() || !seen.add(id)) continue
+                val color = str(c, "color")
+                cats += Category(
+                    id = id,
+                    name = (str(c, "name") ?: id).take(60),
+                    color = if (color != null && HEX_RE.matches(color)) color.uppercase(Locale.US) else PALETTE[cats.size % PALETTE.size],
+                    allocatedCents = maxOf(0L, toCents(numberish(c.opt("allocated")))),
+                    rollover = c.opt("rollover") == true,
+                    fixedRecurring = c.opt("fixed_recurring") == true,
+                    icon = str(c, "icon")?.takeIf { it in ICON_KEYS } ?: "",
+                )
+            }
+        }
+        val m = str(raw, "month")
+        return Plan(
+            month = if (isValidMonth(m)) m!! else month,
+            incomeCents = maxOf(0L, toCents(numberish(raw.opt("income")))),
+            updatedAt = str(raw, "updated_at") ?: "",
+            categories = cats,
+        )
+    }
+
+    /** JSON string literal exactly like JS JSON.stringify for strings. */
+    fun jsonString(s: String): String {
+        val sb = StringBuilder(s.length + 2)
+        sb.append('"')
+        for (ch in s) {
+            when (ch) {
+                '"' -> sb.append("\\\"")
+                '\\' -> sb.append("\\\\")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                else -> if (ch < ' ') sb.append(String.format(Locale.US, "\\u%04x", ch.code)) else sb.append(ch)
+            }
+        }
+        sb.append('"')
+        return sb.toString()
+    }
+
+    fun serializePlan(plan: Plan): String {
+        val l = ArrayList<String>()
+        l += "{"
+        l += "  \"month\": ${jsonString(plan.month)},"
+        l += "  \"income\": ${centsToJson(plan.incomeCents)},"
+        l += "  \"updated_at\": ${jsonString(plan.updatedAt)},"
+        if (plan.categories.isEmpty()) {
+            l += "  \"categories\": []"
+        } else {
+            l += "  \"categories\": ["
+            plan.categories.forEachIndexed { idx, c ->
+                l += "    {"
+                l += "      \"id\": ${jsonString(c.id)},"
+                l += "      \"name\": ${jsonString(c.name)},"
+                l += "      \"color\": ${jsonString(c.color)},"
+                if (c.icon.isNotEmpty()) l += "      \"icon\": ${jsonString(c.icon)},"
+                l += "      \"allocated\": ${centsToJson(c.allocatedCents)},"
+                l += "      \"rollover\": ${c.rollover},"
+                l += "      \"fixed_recurring\": ${c.fixedRecurring}"
+                l += "    }" + if (idx < plan.categories.size - 1) "," else ""
+            }
+            l += "  ]"
+        }
+        l += "}"
+        return l.joinToString("\n") + "\n"
+    }
+
+    private fun slug(name: String): String =
+        name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24).ifEmpty { "category" }
+
+    fun randomHex(n: Int): String = UUID.randomUUID().toString().replace("-", "").take(n)
+
+    fun newCategoryId(name: String, existing: Collection<String>): String {
+        var id: String
+        do {
+            id = "cat_${slug(name)}_${randomHex(4)}"
+        } while (id in existing)
+        return id
+    }
+
+    fun starterCategories(): List<Category> = listOf(
+        Category("cat_housing", "Housing", "#6C7CF0", 0, false, true, "home"),
+        Category("cat_utilities", "Utilities", "#22B8CF", 0, false, true, "bolt"),
+        Category("cat_groceries", "Groceries", "#34C38F", 0, true, false, "cart"),
+        Category("cat_transport", "Transport", "#F5A524", 0, false, false, "car"),
+        Category("cat_dining", "Dining Out", "#EF5DA8", 0, true, false, "utensils"),
+        Category("cat_household", "Household", "#C08B5C", 0, false, false, "sofa"),
+        Category("cat_fun", "Fun Money", "#9B7BF4", 0, false, false, "sparkles"),
+        Category("cat_savings", "Savings", "#2EC4B6", 0, true, false, "piggy"),
+    )
+
+    fun newPlan(month: String, categories: List<Category> = emptyList(), incomeCents: Long = 0) =
+        Plan(month, incomeCents, nowTs(), categories)
+
+    fun clonePlan(src: Plan, month: String) = newPlan(month, src.categories.map { it.copy() }, src.incomeCents)
+
+    // ───────────────────────── events ─────────────────────────
+    fun parseJsonl(text: String, fileName: String): ParsedJsonl {
+        if (text.isEmpty()) return ParsedJsonl(emptyList(), 0, false)
+        val entries = ArrayList<RawEvent>()
+        var malformed = 0
+        var partial = false
+        val parts = text.split('\n')
+        val endsWithNewline = text.last() == '\n'
+        for (k in parts.indices) {
+            val line = parts[k].removeSuffix("\r").trim()
+            if (line.isEmpty()) continue
+            val isTail = k == parts.size - 1 && !endsWithNewline
+            val ev: JSONObject? = try {
+                // Reject trailing garbage like JSON.parse does.
+                val tok = JSONTokener(line)
+                val v = tok.nextValue()
+                if (v is JSONObject && tok.nextClean() == 0.toChar()) v else null
+            } catch (e: Exception) {
+                null
+            }
+            if (ev == null || ev.opt("op") !is String) {
+                if (isTail) partial = true else malformed++
+                continue
+            }
+            entries += RawEvent(ev, fileName, k)
+        }
+        return ParsedJsonl(entries, malformed, partial)
+    }
+
+    private fun finiteNumber(v: Any?): Double? = (v as? Number)?.toDouble()?.takeIf { it.isFinite() }
+    private fun nonEmptyString(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
+
+    private class MutableTx(
+        val id: String, val ts: String, var date: String, val device: String, val author: String,
+        var catId: String, var amountCents: Long, var note: String, var edited: Boolean, var updatedTs: String,
+    )
+
+    fun mergeEvents(entries: List<RawEvent>): MergeResult {
+        // Parse each timestamp once (decorate-sort); order: timestamp, then file name, then line.
+        val keyed = entries.map { it to tsMillis(it.obj.opt("ts")) }
+        val sorted = keyed.sortedWith { (a, ta), (b, tb) ->
+            when {
+                ta != tb -> ta.compareTo(tb)
+                a.file != b.file -> a.file.compareTo(b.file)
+                else -> a.line - b.line
+            }
+        }.map { it.first }
+        val adds = LinkedHashMap<String, MutableTx>()
+        val deleted = HashSet<String>()
+        val edits = HashMap<String, MutableList<JSONObject>>()
+        var invalid = 0
+        for (e in sorted) {
+            val ev = e.obj
+            when (ev.opt("op")) {
+                "add" -> {
+                    val id = nonEmptyString(ev.opt("id"))
+                    val catId = nonEmptyString(ev.opt("cat_id"))
+                    val amount = finiteNumber(ev.opt("amount"))
+                    val date = ev.opt("date")
+                    if (id == null || catId == null || amount == null || !isValidDate(date)) { invalid++; continue }
+                    if (adds.containsKey(id)) continue
+                    val ts = ev.opt("ts") as? String ?: ""
+                    adds[id] = MutableTx(
+                        id = id, ts = ts, date = date as String,
+                        device = ev.opt("device") as? String ?: (parseTxFileName(e.file)?.first ?: ""),
+                        author = ev.opt("author") as? String ?: "",
+                        catId = catId, amountCents = toCents(amount),
+                        note = ev.opt("note") as? String ?: "",
+                        edited = false, updatedTs = ts,
+                    )
+                }
+                "delete" -> {
+                    val t = nonEmptyString(ev.opt("target_id"))
+                    if (t == null) { invalid++; continue }
+                    deleted += t
+                }
+                "edit" -> {
+                    val t = nonEmptyString(ev.opt("target_id"))
+                    if (t == null) { invalid++; continue }
+                    edits.getOrPut(t) { ArrayList() }.add(ev)
+                }
+                else -> invalid++
+            }
+        }
+        val out = ArrayList<Tx>()
+        for ((id, tx) in adds) {
+            if (id in deleted) continue
+            val list = edits[id]
+            if (list != null) {
+                val month = monthOfDate(tx.date)
+                for (p in list) {
+                    nonEmptyString(p.opt("cat_id"))?.let { tx.catId = it }
+                    finiteNumber(p.opt("amount"))?.let { tx.amountCents = toCents(it) }
+                    (p.opt("note") as? String)?.let { tx.note = it }
+                    val d = p.opt("date")
+                    if (isValidDate(d) && monthOfDate(d as String) == month) tx.date = d
+                    tx.edited = true
+                    (p.opt("ts") as? String)?.let { tx.updatedTs = it }
+                }
+            }
+            out += Tx(tx.id, tx.ts, tx.date, tx.device, tx.author, tx.catId, tx.amountCents, tx.note, tx.edited, tx.updatedTs)
+        }
+        val tsOf = HashMap<String, Long>(out.size * 2)
+        for (t in out) tsOf[t.id] = tsMillis(t.ts)
+        out.sortWith { a, b ->
+            val ta = tsOf.getValue(a.id)
+            val tb = tsOf.getValue(b.id)
+            when {
+                a.date != b.date -> b.date.compareTo(a.date)
+                ta != tb -> tb.compareTo(ta)
+                else -> a.id.compareTo(b.id)
+            }
+        }
+        return MergeResult(out, adds.keys.toSet(), invalid)
+    }
+
+    fun makeAddEvent(
+        date: String, device: String, author: String, catId: String, amountCents: Long, note: String,
+        id: String = UUID.randomUUID().toString(), ts: String = nowTs(),
+    ) = OutEvent("add", id, ts, device, date = date, author = author, catId = catId, amountCents = amountCents, note = note)
+
+    fun makeEditEvent(
+        targetId: String, device: String, date: String? = null, catId: String? = null,
+        amountCents: Long? = null, note: String? = null, ts: String = nowTs(),
+    ) = OutEvent("edit", UUID.randomUUID().toString(), ts, device, targetId = targetId, date = date, catId = catId, amountCents = amountCents, note = note)
+
+    fun makeDeleteEvent(targetId: String, device: String, ts: String = nowTs()) =
+        OutEvent("delete", UUID.randomUUID().toString(), ts, device, targetId = targetId)
+
+    /** One JSON line, fixed key order identical to the JS serializer, no newline. */
+    fun serializeEvent(ev: OutEvent): String {
+        val p = ArrayList<String>()
+        p += "\"op\":${jsonString(ev.op)}"
+        fun s(k: String, v: String?) { if (v != null) p += "${jsonString(k)}:${jsonString(v)}" }
+        if (ev.op == "add") {
+            s("id", ev.id); s("ts", ev.ts); s("date", ev.date); s("device", ev.device); s("author", ev.author ?: "")
+            s("cat_id", ev.catId)
+            p += "\"amount\":${centsToJson(ev.amountCents ?: 0)}"
+            s("note", ev.note ?: "")
+        } else {
+            s("id", ev.id); s("target_id", ev.targetId); s("ts", ev.ts); s("device", ev.device)
+            if (ev.op == "edit") {
+                s("date", ev.date); s("cat_id", ev.catId)
+                if (ev.amountCents != null) p += "\"amount\":${centsToJson(ev.amountCents)}"
+                s("note", ev.note)
+            }
+        }
+        return "{" + p.joinToString(",") + "}"
+    }
+
+    private fun fixedStampBase(catId: String, month: String) = "fixed-$catId-$month"
+
+    fun nextFixedStampId(catId: String, month: String, allIds: Set<String>): String {
+        val base = fixedStampBase(catId, month)
+        if (base !in allIds) return base
+        var k = 2
+        while (true) {
+            val id = "$base-r$k"
+            if (id !in allIds) return id
+            k++
+        }
+    }
+
+    // ───────────────────────── month view ─────────────────────────
+    private class MonthData(
+        val plan: Plan?, val planError: String?, val merged: MergeResult,
+        val malformed: Int, val partialTail: Boolean, val files: List<String>,
+    )
+
+    private data class Envelope(val allocated: Long, val carry: Long, val effective: Long, val spent: Long)
+
+    fun computeMonthView(month: String, loader: MonthLoader, today: LocalDate = LocalDate.now()): MonthView {
+        val dataMemo = HashMap<String, MonthData>()
+        val envMemo = HashMap<String, Map<String, Envelope>?>()
+
+        fun monthData(m: String): MonthData = dataMemo.getOrPut(m) {
+            val p = loader.plan(m)
+            val ev = loader.events(m)
+            val merged = mergeEvents(ev.entries)
+            MonthData(normalizePlan(p.json, m), p.error, merged, ev.malformed + merged.invalid, ev.partialTail, ev.files)
+        }
+
+        fun spentByCat(txs: List<Tx>): Map<String, Long> {
+            val map = HashMap<String, Long>()
+            for (t in txs) map[t.catId] = (map[t.catId] ?: 0L) + t.amountCents
+            return map
+        }
+
+        fun envelopes(m: String, depth: Int): Map<String, Envelope>? {
+            if (envMemo.containsKey(m)) return envMemo[m]
+            val d = monthData(m)
+            val plan = d.plan
+            if (plan == null) { envMemo[m] = null; return null }
+            val spent = spentByCat(d.merged.transactions)
+            val needsPrev = plan.categories.any { it.rollover }
+            val prev = if (needsPrev && depth < ROLLOVER_MAX_DEPTH) envelopes(prevMonth(m), depth + 1) else null
+            val map = LinkedHashMap<String, Envelope>()
+            for (c in plan.categories) {
+                var carry = 0L
+                val p = prev?.get(c.id)
+                if (c.rollover && p != null) carry = p.effective - p.spent
+                map[c.id] = Envelope(c.allocatedCents, carry, c.allocatedCents + carry, spent[c.id] ?: 0L)
+            }
+            envMemo[m] = map
+            return map
+        }
+
+        val cur = monthData(month)
+        val env = envelopes(month, 0)
+        val elapsed = monthElapsed(month, today)
+        val planMonths = loader.planMonths().filter { isValidMonth(it) }.sorted()
+
+        var nearestPrev: String? = null
+        val lookback = shiftMonth(month, -PLAN_LOOKBACK_MONTHS)
+        for (k in planMonths.indices.reversed()) {
+            if (planMonths[k] < month && planMonths[k] >= lookback) { nearestPrev = planMonths[k]; break }
+        }
+
+        // Newest readable plan at or before this month, else newest readable overall (identical to core.js).
+        var jotSource: String? = if (cur.plan != null) month else null
+        if (jotSource == null) {
+            jotSource = planMonths.lastOrNull { it <= month && monthData(it).plan != null }
+                ?: planMonths.lastOrNull { monthData(it).plan != null }
+        }
+        val jotPlan = jotSource?.let { if (it == month) cur.plan else monthData(it).plan }
+        val jotCategories = jotPlan?.categories?.map { JotCategory(it.id, it.name, it.color, resolveIcon(it)) } ?: emptyList()
+
+        val nameLookup = HashMap<String, JotCategory>()
+        jotCategories.forEach { nameLookup[it.id] = it }
+        cur.plan?.categories?.forEach { nameLookup[it.id] = JotCategory(it.id, it.name, it.color, resolveIcon(it)) }
+
+        val txs = cur.merged.transactions
+        val liveIds = txs.map { it.id }.toHashSet()
+        val planIds = cur.plan?.categories?.map { it.id }?.toHashSet() ?: HashSet()
+
+        val categories = ArrayList<CategoryView>()
+        var allocatedTotal = 0L
+        var effectiveTotal = 0L
+        var spentTotal = 0L
+        if (cur.plan != null && env != null) {
+            for (c in cur.plan.categories) {
+                val e = env.getValue(c.id)
+                val pct = if (e.effective > 0) e.spent.toDouble() / e.effective
+                else if (e.spent > 0) Double.POSITIVE_INFINITY else 0.0
+                val status = when {
+                    e.effective <= 0 -> if (e.spent > 0) PaceStatus.OVER else PaceStatus.OK
+                    pct > 1 -> PaceStatus.OVER
+                    !c.fixedRecurring && pct > elapsed + PACE_TOLERANCE -> PaceStatus.AHEAD
+                    else -> PaceStatus.OK
+                }
+                val base = fixedStampBase(c.id, month)
+                val stamped = liveIds.any { it == base || it.startsWith("$base-r") }
+                categories += CategoryView(
+                    c.id, c.name, c.color, resolveIcon(c), c.rollover, c.fixedRecurring,
+                    e.allocated, e.carry, e.effective, e.spent, e.effective - e.spent, pct, status, stamped,
+                )
+                allocatedTotal += e.allocated
+                effectiveTotal += e.effective
+                spentTotal += e.spent
+            }
+        }
+        var uncategorizedSpent = 0L
+        for (t in txs) if (t.catId !in planIds) uncategorizedSpent += t.amountCents
+        if (cur.plan == null) spentTotal = 0
+        spentTotal += uncategorizedSpent
+
+        val authors = ArrayList<String>()
+        val transactions = txs.map { t ->
+            val c = nameLookup[t.catId]
+            if (t.author.isNotEmpty() && t.author !in authors) authors += t.author
+            TxView(
+                t.id, t.ts, t.date, t.device, t.author, t.catId, t.amountCents, t.note, t.edited,
+                c?.name ?: "Uncategorized", c?.color ?: UNCATEGORIZED_COLOR, t.catId in planIds,
+                c?.icon ?: "tag",
+            )
+        }
+
+        val income = cur.plan?.incomeCents ?: 0L
+        return MonthView(
+            month = month,
+            monthLabel = monthLabel(month),
+            isCurrentMonth = month == localMonth(today),
+            elapsed = elapsed,
+            today = localDateIso(today),
+            plan = cur.plan,
+            planError = cur.planError,
+            nearestPrevPlanMonth = nearestPrev,
+            jotCategories = jotCategories,
+            jotSourceMonth = jotSource,
+            categories = categories,
+            uncategorizedSpent = uncategorizedSpent,
+            totals = Totals(income, allocatedTotal, income - allocatedTotal, effectiveTotal, spentTotal),
+            transactions = transactions,
+            authors = authors.sorted(),
+            allIds = cur.merged.allIds,
+            malformedLines = cur.malformed,
+            partialTail = cur.partialTail,
+            files = cur.files,
+        )
+    }
+}

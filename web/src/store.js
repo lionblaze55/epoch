@@ -1,0 +1,370 @@
+/*
+ * Epoch browser storage: reads and writes the Syncthing folder directly with the
+ * File System Access API (Chrome, Edge, Brave, Opera, Vivaldi). No server, no network.
+ *
+ *  - The folder handle is remembered in IndexedDB; after a browser restart Chrome asks
+ *    for permission again with one click ("Reconnect").
+ *  - Reads are cached by (lastModified, size), so polling only re-reads changed files.
+ *  - Every write goes through a Web Lock, so two tabs can never interleave appends to this
+ *    device's log. createWritable() writes to a swap file and swaps it in on close(), so
+ *    Syncthing never sees a half-written file.
+ */
+(function (root) {
+  'use strict';
+  const C = root.BudgetCore;
+  const POLL_MS = 3000;
+  const LS = { author: 'epoch.author', device: 'epoch.deviceId', privacy: 'epoch.privacy' };
+
+  // ───────────── tiny IndexedDB key/value store for the folder handle ─────────────
+  function idb(mode, fn) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open('epoch', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('kv', mode);
+        const req = fn(tx.objectStore('kv'));
+        tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }
+  const idbGet = (k) => idb('readonly', (s) => s.get(k)).catch(() => null);
+  const idbSet = (k, v) => idb('readwrite', (s) => s.put(v, k)).catch(() => null);
+
+  function ls(k, v) {
+    try {
+      if (v === undefined) return localStorage.getItem(k);
+      localStorage.setItem(k, v);
+    } catch (e) { /* storage disabled */ }
+    return null;
+  }
+
+  function platformSlug() {
+    const p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
+    if (p.indexOf('win') !== -1) return 'windows';
+    if (p.indexOf('mac') !== -1) return 'mac';
+    if (p.indexOf('linux') !== -1 || p.indexOf('x11') !== -1) return 'linux';
+    if (p.indexOf('cros') !== -1 || p.indexOf('chrome os') !== -1) return 'chromeos';
+    return 'web';
+  }
+
+  function deviceId() {
+    let id = ls(LS.device);
+    if (!id) {
+      const hex = Array.from(crypto.getRandomValues(new Uint8Array(2))).map((b) => b.toString(16).padStart(2, '0')).join('');
+      id = C.sanitizeDeviceId(platformSlug() + '-' + hex);
+      ls(LS.device, id);
+    }
+    return id;
+  }
+
+  // ───────────── state ─────────────
+  let dir = null;            // active FileSystemDirectoryHandle
+  let pending = null;        // picked during setup, not yet committed
+  const cache = new Map();   // name -> { lastModified, size, text }
+  let lastSignature = '';
+  const listeners = new Set();
+  let pollTimer = null;
+
+  const supported = () => typeof root.showDirectoryPicker === 'function';
+
+  function config() {
+    return {
+      author: ls(LS.author) || '',
+      deviceId: deviceId(),
+      folderName: dir ? dir.name : '',
+      privacy: ls(LS.privacy) === '1',
+      version: '1.0.0'
+    };
+  }
+
+  async function withLock(fn) {
+    if (navigator.locks && navigator.locks.request) return navigator.locks.request('epoch-write', fn);
+    return fn();
+  }
+
+  function requireDir() {
+    if (!dir) throw new Error('No budget folder connected');
+    return dir;
+  }
+
+  const isBudgetName = (n) => n.startsWith('plan-') || n.startsWith('tx-');
+
+  /** Lists budget files and refreshes the text cache for anything that changed. */
+  async function scan() {
+    const d = requireDir();
+    const names = [];
+    const sigParts = [];
+    for await (const [name, handle] of d.entries()) {
+      if (handle.kind !== 'file' || !isBudgetName(name)) continue;
+      names.push(name);
+      if (C.isConflictFile(name)) { sigParts.push(name); continue; }
+      const file = await handle.getFile();
+      sigParts.push(name + ':' + file.lastModified + ':' + file.size);
+      const c = cache.get(name);
+      if (!c || c.lastModified !== file.lastModified || c.size !== file.size) {
+        cache.set(name, { lastModified: file.lastModified, size: file.size, text: await file.text() });
+      }
+    }
+    for (const k of Array.from(cache.keys())) if (names.indexOf(k) === -1) cache.delete(k);
+    sigParts.sort();
+    lastSignature = sigParts.join('|');
+    return names;
+  }
+
+  async function signature() {
+    const d = requireDir();
+    const parts = [];
+    for await (const [name, handle] of d.entries()) {
+      if (handle.kind !== 'file' || !isBudgetName(name)) continue;
+      if (C.isConflictFile(name)) { parts.push(name); continue; }
+      const f = await handle.getFile();
+      parts.push(name + ':' + f.lastModified + ':' + f.size);
+    }
+    return parts.sort().join('|');
+  }
+
+  function textOf(name) { const c = cache.get(name); return c ? c.text : null; }
+
+  function readPlanSync(month) {
+    const text = textOf(C.planFileName(month));
+    if (text === null || !text.trim()) return { plan: null, error: null };
+    try { return { plan: JSON.parse(text), error: null }; } catch (e) {
+      return { plan: null, error: C.planFileName(month) + ' is incomplete or corrupt (sync in progress?)' };
+    }
+  }
+
+  async function loadView(month) {
+    const names = await scan();
+    const loader = {
+      plan: readPlanSync,
+      events(m) {
+        const out = { entries: [], malformed: 0, partialTail: false, files: [] };
+        names.slice().sort().forEach((n) => {
+          const info = C.parseTxFileName(n);
+          if (!info || info.month !== m) return;
+          const parsed = C.parseJsonl(textOf(n) || '', n);
+          out.entries.push.apply(out.entries, parsed.entries);
+          out.malformed += parsed.malformed;
+          out.partialTail = out.partialTail || parsed.partialTail;
+          out.files.push(n);
+        });
+        return out;
+      },
+      planMonths: () => names.map((n) => C.parsePlanFileName(n)).filter(Boolean).map((p) => p.month)
+    };
+    const view = C.computeMonthView(month, loader, new Date());
+    view.conflictFiles = names.filter((n) => C.isConflictFile(n)).sort();
+    return view;
+  }
+
+  // ───────────── writes ─────────────
+  async function appendEvent(month, ev) {
+    const name = C.txFileName(deviceId(), month);
+    await withLock(async () => {
+      const fh = await requireDir().getFileHandle(name, { create: true });
+      const file = await fh.getFile();
+      let prefix = '';
+      if (file.size > 0) {
+        const last = new Uint8Array(await file.slice(file.size - 1).arrayBuffer())[0];
+        if (last !== 0x0a) prefix = '\n'; // heal a torn last line
+      }
+      const w = await fh.createWritable({ keepExistingData: true });
+      await w.seek(file.size);
+      await w.write(prefix + C.serializeEvent(ev) + '\n');
+      await w.close();
+    });
+  }
+
+  async function writePlan(plan) {
+    await withLock(async () => {
+      const fh = await requireDir().getFileHandle(C.planFileName(plan.month), { create: true });
+      const w = await fh.createWritable(); // starts empty; swapped in atomically on close
+      await w.write(C.serializePlan(plan));
+      await w.close();
+    });
+  }
+
+  function assertDate(d) { if (!C.isValidDate(d)) throw new Error('Invalid date'); }
+  function assertCents(c) { if (!Number.isInteger(c) || c === 0 || Math.abs(c) > 1e11) throw new Error('Invalid amount'); }
+
+  // ───────────── polling (hot reload when Syncthing changes files) ─────────────
+  function notify() { listeners.forEach((cb) => { try { cb(); } catch (e) { /* ignore */ } }); }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(async () => {
+      if (!dir || document.visibilityState !== 'visible') return;
+      try {
+        const sig = await signature();
+        if (sig !== lastSignature) notify();
+      } catch (e) { notify(); }
+    }, POLL_MS);
+  }
+  function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && dir) notify(); });
+
+  async function countFiles(d) {
+    let planFiles = 0, txFiles = 0;
+    for await (const [name, h] of d.entries()) {
+      if (h.kind !== 'file') continue;
+      if (C.parsePlanFileName(name)) planFiles++;
+      else if (C.parseTxFileName(name)) txFiles++;
+    }
+    return { planFiles, txFiles };
+  }
+
+  // ───────────── public API (same shape the app used under Electron) ─────────────
+  root.EpochStore = {
+    supported,
+
+    /** Returns 'unsupported' | 'setup' | 'reconnect' | 'ready'. */
+    async init() {
+      if (!supported()) return 'unsupported';
+      const saved = await idbGet('folder');
+      if (!saved || !ls(LS.author)) { pending = saved || null; return 'setup'; }
+      let perm = 'prompt';
+      try { perm = await saved.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'denied'; }
+      if (perm === 'granted') { dir = saved; startPolling(); return 'ready'; }
+      pending = saved;
+      return 'reconnect';
+    },
+
+    savedFolderName: () => (pending ? pending.name : ''),
+
+    /** Must be called from a click: re-grants access to the remembered folder. */
+    async reconnect() {
+      if (!pending) throw new Error('No remembered folder');
+      const perm = await pending.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') throw new Error('Permission was not granted');
+      dir = pending; pending = null;
+      cache.clear();
+      startPolling();
+      return config();
+    },
+
+    getConfig: async () => config(),
+
+    async chooseFolder() {
+      let h;
+      try { h = await root.showDirectoryPicker({ id: 'epoch', mode: 'readwrite' }); } catch (e) {
+        if (e && e.name === 'AbortError') return null;
+        throw e;
+      }
+      if (h.requestPermission) {
+        const perm = await h.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') return { dir: h.name, error: 'Write access was not granted' };
+      }
+      pending = h;
+      return Object.assign({ dir: h.name, error: null }, await countFiles(h));
+    },
+
+    async completeSetup(_ignored, author) {
+      const name = String(author || '').trim().slice(0, 24);
+      if (!name) throw new Error('Please enter a name');
+      if (!pending) throw new Error('Choose your Syncthing folder first');
+      dir = pending; pending = null;
+      cache.clear();
+      await idbSet('folder', dir);
+      ls(LS.author, name);
+      deviceId();
+      startPolling();
+      return config();
+    },
+
+    async setAuthor(author) {
+      const name = String(author || '').trim().slice(0, 24);
+      if (!name) throw new Error('Please enter a name');
+      ls(LS.author, name);
+      return config();
+    },
+
+    setPrivacy(on) { ls(LS.privacy, on ? '1' : '0'); },
+
+    loadView: (month) => loadView(month),
+
+    async savePlan(plan) {
+      if (!C.isValidMonth(plan.month)) throw new Error('Invalid month');
+      const raw = {
+        month: plan.month,
+        income: (Number(plan.incomeCents) || 0) / 100,
+        categories: (plan.categories || []).map((c) => ({
+          id: c.id, name: c.name, color: c.color, icon: c.icon || '', allocated: (Number(c.allocatedCents) || 0) / 100,
+          rollover: !!c.rollover, fixed_recurring: !!c.fixed_recurring
+        }))
+      };
+      const normalized = C.normalizePlan(raw, plan.month);
+      normalized.updated_at = C.nowTs();
+      await writePlan(normalized);
+      return loadView(plan.month);
+    },
+
+    async createPlan(month, mode) {
+      const names = await scan();
+      if (names.indexOf(C.planFileName(month)) !== -1) {
+        throw new Error(C.planFileName(month) + ' already exists (it may still be syncing), so it won\'t be overwritten');
+      }
+      let plan;
+      if (mode === 'clone') {
+        const v = await loadView(month);
+        if (!v.nearestPrevPlanMonth) throw new Error('No earlier plan to clone');
+        const src = C.normalizePlan(readPlanSync(v.nearestPrevPlanMonth).plan, v.nearestPrevPlanMonth);
+        if (!src) throw new Error('Earlier plan could not be read');
+        plan = C.clonePlan(src, month);
+      } else if (mode === 'starter') {
+        plan = C.newPlan(month, C.starterCategories(), 0);
+      } else {
+        plan = C.newPlan(month, [], 0);
+      }
+      await writePlan(plan);
+      return loadView(month);
+    },
+
+    async addTx({ date, cat_id, amountCents, note }) {
+      assertDate(date); assertCents(amountCents);
+      const cfg = config();
+      const ev = C.makeAddEvent({ date, device: cfg.deviceId, author: cfg.author, cat_id, amountCents, note: String(note || '').slice(0, 200) });
+      await appendEvent(C.monthOfDate(date), ev);
+      return { id: ev.id, month: C.monthOfDate(date) };
+    },
+
+    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note }) {
+      assertDate(original_date); assertDate(date); assertCents(amountCents);
+      const dev = deviceId();
+      const oldMonth = C.monthOfDate(original_date);
+      const newMonth = C.monthOfDate(date);
+      const cleanNote = String(note || '').slice(0, 200);
+      if (oldMonth === newMonth) {
+        await appendEvent(oldMonth, C.makeEditEvent({ target_id, device: dev, date, cat_id, amountCents, note: cleanNote }));
+      } else {
+        // Cross-month move: tombstone in the old month, re-add in the new one.
+        await appendEvent(oldMonth, C.makeDeleteEvent({ target_id, device: dev }));
+        await appendEvent(newMonth, C.makeAddEvent({ date, device: dev, author: original_author || config().author, cat_id, amountCents, note: cleanNote }));
+      }
+      return true;
+    },
+
+    async deleteTx(target_id, date) {
+      assertDate(date);
+      await appendEvent(C.monthOfDate(date), C.makeDeleteEvent({ target_id, device: deviceId() }));
+      return true;
+    },
+
+    async stampFixed(month, cat_id) {
+      const v = await loadView(month);
+      const cat = v.categories.find((c) => c.id === cat_id);
+      if (!cat) throw new Error('Category not in this month\'s plan');
+      if (cat.fixedStamped) throw new Error(cat.name + ' is already stamped for ' + v.monthLabel);
+      if (cat.allocated <= 0) throw new Error('Set an allocation for ' + cat.name + ' first');
+      const cfg = config();
+      const id = C.nextFixedStampId(cat_id, month, new Set(v.allIds));
+      const date = v.isCurrentMonth ? v.today : month + '-01';
+      await appendEvent(month, C.makeAddEvent({ id, date, device: cfg.deviceId, author: cfg.author, cat_id, amountCents: cat.allocated, note: 'Fixed: ' + cat.name }));
+      return loadView(month);
+    },
+
+    onFolderChanged(cb) { listeners.add(cb); return () => listeners.delete(cb); }
+  };
+})(typeof self !== 'undefined' ? self : this);

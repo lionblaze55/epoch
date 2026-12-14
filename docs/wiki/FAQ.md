@@ -1,0 +1,37 @@
+# FAQ
+
+**Is it really free?**
+Yes. Epoch is open source under the GPL-3.0, with no ads, no paid tier and no in-app purchases. If you'd like to say thanks, there's [Ko-fi](https://ko-fi.com/lionblaze55).
+
+**Where is my data?**
+In the folder you picked, as plain text files. Nothing is stored on a server, because there isn't one.
+
+**Do I have to use Syncthing?**
+No. Epoch only needs a folder. Syncthing is what we recommend for sharing it between devices, but any folder-syncing tool works, and with only one device you don't need syncing at all.
+
+**Can my partner and I both use it?**
+Yes, that's what it's built for. Share the folder with each other's devices and each enter your own name. See [Syncing with Syncthing](Syncing-with-Syncthing.md).
+
+**What happens if we both add something at the same time?**
+Both entries are kept. Each device writes to its own file, so there's nothing to conflict. [How sync works](How-Sync-Works.md) explains why.
+
+**Is there an iPhone app?**
+Not yet. On a Mac or Windows computer you can use the browser version.
+
+**Can I use it on a computer without internet?**
+Yes. Download [Epoch.html](https://github.com/lionblaze55/epoch/releases/latest/download/Epoch.html) and open the file. It never needs a connection.
+
+**Does it connect to my bank?**
+No, and it won't. That would mean sharing your bank login with a third party and sending your data through the cloud, which is exactly what Epoch avoids. You add spending yourself, which also makes you more aware of it.
+
+**What currency does it use?**
+Amounts are shown in dollars. The maths works the same for any currency with cents.
+
+**What does rollover mean?**
+Leftover money in a category carries into next month, and overspending is taken off next month. See [Rollover and fixed bills](Rollover-and-Fixed-Bills.md).
+
+**Can I edit the files by hand?**
+You can. They're described on [File format](File-Format.md). Close Epoch on every device first, and keep each line of the logs as one complete JSON object.
+
+**How do I back up?**
+Copy the folder. Syncthing's file versioning also keeps old copies automatically if you turn it on.

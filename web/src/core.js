@@ -1,0 +1,690 @@
+/*
+ * Epoch budget core: shared, dependency-free logic.
+ * UMD module: loaded with require() in the Node (tests) and as a plain
+ * <script> in the renderer (exposed as window.BudgetCore) in the browser app.
+ *
+ * The Android app ports this file line-for-line in core/Ledger.kt.
+ * Any change to the file format or merge rules must be made in both places.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BudgetCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ───────────────────────── constants ─────────────────────────
+  const TX_FILE_RE = /^tx-([A-Za-z0-9][A-Za-z0-9_-]*)-(\d{4}-\d{2})\.jsonl$/;
+  const PLAN_FILE_RE = /^plan-(\d{4}-\d{2})\.json$/;
+  const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+  const DATE_RE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+  const ROLLOVER_MAX_DEPTH = 24;
+  const PLAN_LOOKBACK_MONTHS = 12;
+  const PACE_TOLERANCE = 0.10;
+  const PALETTE = [
+    '#5B8DEF', '#34C38F', '#F5A524', '#EF5DA8', '#9B7BF4', '#22B8CF', '#F2C94C', '#C08B5C',
+    '#7C8DA6', '#F06A6A', '#6C7CF0', '#8BD450', '#FF8A4C', '#2EC4B6', '#C3D94E', '#E879F9'
+  ];
+  /** Category icon keys (must match tools/gen-icons.mjs CATEGORY and Ledger.ICON_KEYS). */
+  const ICON_KEYS = ['home', 'cart', 'bolt', 'water', 'flame', 'wifi', 'phone', 'car', 'fuel', 'bus', 'bike', 'plane',
+    'utensils', 'coffee', 'wine', 'apple', 'baby', 'school', 'book', 'paw', 'health', 'doctor', 'pill', 'fitness',
+    'shield', 'umbrella', 'shirt', 'scissors', 'bag', 'gift', 'tv', 'film', 'music', 'game', 'ticket', 'sparkles',
+    'sofa', 'wrench', 'tools', 'sprout', 'trees', 'palette', 'piggy', 'card', 'bank', 'receipt', 'work',
+    'laptop', 'charity', 'heart', 'package', 'tag'];
+  /** Ordered name → icon rules: "=word" matches a whole word, other single words match word prefixes, phrases match substrings. */
+  const ICON_RULES = [
+    ['sofa', ['household', 'furniture', 'home goods']],
+    ['home', ['mortgage', 'rent', 'housing', 'home', 'house', '=hoa']],
+    ['bolt', ['utilit', 'electric', 'power', 'energy']],
+    ['water', ['water', 'sewer']],
+    ['flame', ['heating', 'propane', 'natural gas']],
+    ['wifi', ['internet', 'wifi', 'broadband']],
+    ['phone', ['phone', 'mobile', 'cell']],
+    ['utensils', ['dining', 'restaurant', 'eating out', 'takeout', 'lunch']],
+    ['coffee', ['coffee', 'cafe']],
+    ['cart', ['grocer', 'food', 'supermarket']],
+    ['gift', ['gift', 'birthday', 'christmas']],
+    ['plane', ['travel', 'vacation', 'holiday', 'flight', 'trip']],
+    ['school', ['student', 'school', 'tuition', 'education', 'college', 'university', '=uni', 'textbook', 'course', '=class', '=classes']],
+    ['card', ['debt', 'loan', 'credit']],
+    ['fuel', ['gas', 'fuel', 'petrol']],
+    ['bus', ['transit', '=bus', 'train', 'metro', 'commute']],
+    ['car', ['=car', '=cars', 'auto', 'vehicle', 'transport', 'parking', 'toll']],
+    ['baby', ['baby', 'daycare', 'childcare', 'kid', 'child']],
+    ['paw', ['=pet', '=pets', 'dog', '=cat', '=cats', '=vet']],
+    ['pill', ['pharmacy', 'medicine', 'prescription']],
+    ['health', ['health', 'medical', 'doctor', 'dental', 'hospital']],
+    ['fitness', ['=gym', 'fitness', 'sport']],
+    ['shield', ['insurance']],
+    ['shirt', ['cloth', 'apparel', 'shoes']],
+    ['scissors', ['hair', 'beauty', 'personal care', 'salon']],
+    ['tv', ['stream', 'netflix', '=tv', 'subscription']],
+    ['game', ['game', 'gaming']],
+    ['sparkles', ['fun', 'entertainment', 'hobby', 'hobbies', 'treat']],
+    ['wrench', ['repair', 'maintenance']],
+    ['piggy', ['saving', 'emergency', 'invest']],
+    ['bank', ['=tax', '=taxes', 'bank', '=fee', '=fees']],
+    ['charity', ['charity', 'donation', 'giving', 'church', 'tithe']],
+    ['work', ['business', 'work', 'office']],
+    ['receipt', ['bill', 'misc']]
+  ];
+  function guessIcon(name) {
+    const lower = String(name || '').toLowerCase();
+    const words = lower.split(/[^a-z0-9]+/).filter(Boolean);
+    for (let r = 0; r < ICON_RULES.length; r++) {
+      const kws = ICON_RULES[r][1];
+      for (let k = 0; k < kws.length; k++) {
+        const kw = kws[k];
+        const hit = kw.charAt(0) === '=' ? words.indexOf(kw.slice(1)) !== -1
+          : kw.indexOf(' ') !== -1 ? lower.indexOf(kw) !== -1 : words.some((w) => w.indexOf(kw) === 0);
+        if (hit) return ICON_RULES[r][0];
+      }
+    }
+    return 'tag';
+  }
+  function resolveIcon(cat) { return cat.icon && ICON_KEYS.indexOf(cat.icon) !== -1 ? cat.icon : guessIcon(cat.name); }
+  const UNCATEGORIZED_ID = '__uncategorized__';
+  const UNCATEGORIZED_COLOR = '#6B7280';
+  const UNALLOCATED_COLOR = '#2B3140';
+  const OVER_COLOR = '#EF4444';
+
+  // ───────────────────────── file names ─────────────────────────
+  function isConflictFile(name) { return name.indexOf('.sync-conflict-') !== -1; }
+
+  function parseTxFileName(name) {
+    if (isConflictFile(name)) return null;
+    const m = TX_FILE_RE.exec(name);
+    if (!m || !MONTH_RE.test(m[2])) return null;
+    return { device: m[1], month: m[2] };
+  }
+
+  function parsePlanFileName(name) {
+    if (isConflictFile(name)) return null;
+    const m = PLAN_FILE_RE.exec(name);
+    if (!m || !MONTH_RE.test(m[1])) return null;
+    return { month: m[1] };
+  }
+
+  function planFileName(month) { return 'plan-' + month + '.json'; }
+  function txFileName(deviceId, month) { return 'tx-' + deviceId + '-' + month + '.jsonl'; }
+
+  function sanitizeDeviceId(raw) {
+    const s = String(raw || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    return s.length ? s.slice(0, 40) : 'device';
+  }
+
+  // ───────────────────────── dates & months ─────────────────────────
+  function pad(n, w) { let s = String(n); while (s.length < w) s = '0' + s; return s; }
+  function isValidMonth(m) { return typeof m === 'string' && MONTH_RE.test(m); }
+  function daysInMonth(month) {
+    const y = Number(month.slice(0, 4)); const mo = Number(month.slice(5, 7));
+    return new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  }
+  function isValidDate(d) {
+    if (typeof d !== 'string') return false;
+    const m = DATE_RE.exec(d);
+    if (!m) return false;
+    return Number(m[3]) <= daysInMonth(m[1] + '-' + m[2]);
+  }
+  function shiftMonth(month, delta) {
+    const idx = Number(month.slice(0, 4)) * 12 + (Number(month.slice(5, 7)) - 1) + delta;
+    const y = Math.floor(idx / 12);
+    return pad(y, 4) + '-' + pad(idx - y * 12 + 1, 2);
+  }
+  function prevMonth(month) { return shiftMonth(month, -1); }
+  function nextMonth(month) { return shiftMonth(month, 1); }
+  function monthOfDate(date) { return date.slice(0, 7); }
+  function localDateISO(now) {
+    const d = now || new Date();
+    return pad(d.getFullYear(), 4) + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2);
+  }
+  function localMonth(now) { return localDateISO(now).slice(0, 7); }
+  function nowTs(now) { return (now || new Date()).toISOString(); }
+  const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
+  /**
+   * Strict ISO-8601 → epoch ms. Anything else is 0, so ordering is identical on every
+   * platform (Date.parse would read zone-less strings as local time).
+   */
+  // Sorting compares the same timestamp strings many times; parse each one once.
+  const tsCache = new Map();
+  function tsMillis(ts) {
+    if (typeof ts !== 'string') return 0;
+    let v = tsCache.get(ts);
+    if (v === undefined) {
+      if (tsCache.size > 50000) tsCache.clear();
+      v = tsMillisRaw(ts);
+      tsCache.set(ts, v);
+    }
+    return v;
+  }
+
+  function tsMillisRaw(ts) {
+    if (typeof ts !== 'string') return 0;
+    const m = TS_RE.exec(ts);
+    if (!m) return 0;
+    const ms = m[7] ? Number((m[7] + '00').slice(0, 3)) : 0;
+    let v = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]), ms);
+    if (m[8] !== 'Z') {
+      const sign = m[8][0] === '-' ? -1 : 1;
+      v -= sign * (Number(m[8].slice(1, 3)) * 60 + Number(m[8].slice(4, 6))) * 60000;
+    }
+    return Number.isFinite(v) ? v : 0;
+  }
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+  function monthLabel(month) { return MONTH_NAMES[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4); }
+
+  /** Fraction of the month elapsed for pacing: past = 1, future = 0, current = day/days. */
+  function monthElapsed(month, now) {
+    const cur = localMonth(now);
+    if (month < cur) return 1;
+    if (month > cur) return 0;
+    const d = now || new Date();
+    return d.getDate() / daysInMonth(month);
+  }
+
+  // ───────────────────────── money ─────────────────────────
+  function toCents(n) { const v = Number(n); return Number.isFinite(v) ? Math.round(v * 100) : 0; }
+  function centsToNumber(c) { return c / 100; }
+  /** Plain decimal string for files: 8450 → "84.5", 90000 → "900", 8455 → "84.55". */
+  function centsToJson(c) {
+    const neg = c < 0; const a = Math.abs(c);
+    const whole = Math.floor(a / 100); const frac = a % 100;
+    let s;
+    if (frac === 0) s = String(whole);
+    else if (frac % 10 === 0) s = whole + '.' + (frac / 10);
+    else s = whole + '.' + pad(frac, 2);
+    return (neg ? '-' : '') + s;
+  }
+  function formatMoney(cents) {
+    const neg = cents < 0; const a = Math.abs(cents);
+    const whole = Math.floor(a / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-$' : '$') + whole + '.' + pad(a % 100, 2);
+  }
+
+  // ───────────────────────── keypad math ─────────────────────────
+  /**
+   * Evaluates "45.20 + 12.80", "3 × 4.99", "(20+5)/2". Supports + − × ÷ * / and parentheses,
+   * unary minus. Returns a finite number or null.
+   */
+  function evalExpression(input) {
+    if (typeof input !== 'string') return null;
+    const src = input.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '').replace(/\s+/g, '');
+    if (!src.length) return null;
+    let i = 0;
+    function peek() { return src[i]; }
+    function number() {
+      const start = i; let dots = 0;
+      while (i < src.length && (/[0-9]/.test(src[i]) || src[i] === '.')) { if (src[i] === '.') dots++; i++; }
+      if (i === start || dots > 1) throw new Error('num');
+      const text = src.slice(start, i);
+      if (text === '.') throw new Error('num');
+      return parseFloat(text);
+    }
+    function factor() {
+      const c = peek();
+      if (c === '-') { i++; return -factor(); }
+      if (c === '+') { i++; return factor(); }
+      if (c === '(') {
+        i++; const v = expr();
+        if (peek() === ')') i++; // tolerate a missing trailing ')'
+        else if (i < src.length) throw new Error('paren');
+        return v;
+      }
+      return number();
+    }
+    function term() {
+      let v = factor();
+      while (peek() === '*' || peek() === '/') {
+        const op = src[i++];
+        if (i >= src.length) return v; // tolerate trailing operator while typing
+        const r = factor();
+        v = op === '*' ? v * r : v / r;
+      }
+      return v;
+    }
+    function expr() {
+      let v = term();
+      while (peek() === '+' || peek() === '-') {
+        const op = src[i++];
+        if (i >= src.length) return v;
+        const r = term();
+        v = op === '+' ? v + r : v - r;
+      }
+      return v;
+    }
+    try {
+      const v = expr();
+      if (i !== src.length) return null;
+      return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+    } catch (e) { return null; }
+  }
+
+  // ───────────────────────── plans ─────────────────────────
+  function str(v, d) { return typeof v === 'string' ? v : d; }
+
+  /** Normalises untrusted plan JSON. Amounts become integer cents (allocatedCents/incomeCents). */
+  function normalizePlan(raw, month) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const cats = [];
+    const seen = {};
+    const list = Array.isArray(raw.categories) ? raw.categories : [];
+    for (let k = 0; k < list.length; k++) {
+      const c = list[k];
+      if (!c || typeof c !== 'object') continue;
+      const id = str(c.id, '').trim();
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      cats.push({
+        id: id,
+        name: str(c.name, id).slice(0, 60),
+        color: HEX_RE.test(str(c.color, '')) ? c.color.toUpperCase() : PALETTE[cats.length % PALETTE.length],
+        icon: ICON_KEYS.indexOf(str(c.icon, '')) !== -1 ? c.icon : '',
+        allocatedCents: Math.max(0, toCents(c.allocated)),
+        rollover: c.rollover === true,
+        fixed_recurring: c.fixed_recurring === true
+      });
+    }
+    return {
+      month: isValidMonth(raw.month) ? raw.month : month,
+      incomeCents: Math.max(0, toCents(raw.income)),
+      updated_at: str(raw.updated_at, ''),
+      categories: cats
+    };
+  }
+
+  function jsonString(s) { return JSON.stringify(String(s)); }
+
+  /** Deterministic plan serialisation (fixed key order, 2-space indent, trailing newline). */
+  function serializePlan(plan) {
+    const lines = [];
+    lines.push('{');
+    lines.push('  "month": ' + jsonString(plan.month) + ',');
+    lines.push('  "income": ' + centsToJson(plan.incomeCents) + ',');
+    lines.push('  "updated_at": ' + jsonString(plan.updated_at) + ',');
+    if (!plan.categories.length) {
+      lines.push('  "categories": []');
+    } else {
+      lines.push('  "categories": [');
+      plan.categories.forEach(function (c, idx) {
+        lines.push('    {');
+        lines.push('      "id": ' + jsonString(c.id) + ',');
+        lines.push('      "name": ' + jsonString(c.name) + ',');
+        lines.push('      "color": ' + jsonString(c.color) + ',');
+        if (c.icon) lines.push('      "icon": ' + jsonString(c.icon) + ',');
+        lines.push('      "allocated": ' + centsToJson(c.allocatedCents) + ',');
+        lines.push('      "rollover": ' + (c.rollover ? 'true' : 'false') + ',');
+        lines.push('      "fixed_recurring": ' + (c.fixed_recurring ? 'true' : 'false'));
+        lines.push('    }' + (idx < plan.categories.length - 1 ? ',' : ''));
+      });
+      lines.push('  ]');
+    }
+    lines.push('}');
+    return lines.join('\n') + '\n';
+  }
+
+  function slug(name) {
+    return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'category';
+  }
+  function randomHex(n) {
+    let s = '';
+    for (let k = 0; k < n; k++) s += Math.floor(Math.random() * 16).toString(16);
+    return s;
+  }
+  /** New ids carry a random suffix so two devices adding "Pets" offline don't collide. */
+  function newCategoryId(name, existingIds) {
+    let id;
+    do { id = 'cat_' + slug(name) + '_' + randomHex(4); } while (existingIds && existingIds.indexOf(id) !== -1);
+    return id;
+  }
+
+  function starterCategories() {
+    const defs = [
+      ['cat_housing', 'Housing', '#6C7CF0', 'home', false, true],
+      ['cat_utilities', 'Utilities', '#22B8CF', 'bolt', false, true],
+      ['cat_groceries', 'Groceries', '#34C38F', 'cart', true, false],
+      ['cat_transport', 'Transport', '#F5A524', 'car', false, false],
+      ['cat_dining', 'Dining Out', '#EF5DA8', 'utensils', true, false],
+      ['cat_household', 'Household', '#C08B5C', 'sofa', false, false],
+      ['cat_fun', 'Fun Money', '#9B7BF4', 'sparkles', false, false],
+      ['cat_savings', 'Savings', '#2EC4B6', 'piggy', true, false]
+    ];
+    return defs.map(function (d) {
+      return { id: d[0], name: d[1], color: d[2], icon: d[3], allocatedCents: 0, rollover: d[4], fixed_recurring: d[5] };
+    });
+  }
+
+  function newPlan(month, categories, incomeCents, now) {
+    return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [] };
+  }
+
+  function clonePlan(src, month, now) {
+    return newPlan(month, src.categories.map(function (c) { return Object.assign({}, c); }), src.incomeCents, now);
+  }
+
+  // ───────────────────────── events ─────────────────────────
+  function uuidv4() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    const h = randomHex(32).split('');
+    h[12] = '4'; h[16] = '89ab'[Math.floor(Math.random() * 4)];
+    const s = h.join('');
+    return s.slice(0, 8) + '-' + s.slice(8, 12) + '-' + s.slice(12, 16) + '-' + s.slice(16, 20) + '-' + s.slice(20);
+  }
+
+  /**
+   * Parses a JSONL file's text. Returns { entries:[{ev,file,line}], malformed, partialTail }.
+   * A final line without a trailing newline that fails to parse is treated as an in-flight
+   * Syncthing write (partialTail), not as corruption.
+   */
+  function parseJsonl(text, fileName) {
+    const out = { entries: [], malformed: 0, partialTail: false };
+    if (typeof text !== 'string' || !text.length) return out;
+    const parts = text.split('\n');
+    const endsWithNewline = text.charCodeAt(text.length - 1) === 10;
+    for (let k = 0; k < parts.length; k++) {
+      const line = parts[k].replace(/\r$/, '').trim();
+      if (!line) continue;
+      const isTail = k === parts.length - 1 && !endsWithNewline;
+      let ev = null;
+      try { ev = JSON.parse(line); } catch (e) { ev = null; }
+      if (!ev || typeof ev !== 'object' || Array.isArray(ev) || typeof ev.op !== 'string') {
+        if (isTail) out.partialTail = true; else out.malformed++;
+        continue;
+      }
+      out.entries.push({ ev: ev, file: fileName, line: k });
+    }
+    return out;
+  }
+
+  function compareEntries(a, b) {
+    const ta = tsMillis(a.ev.ts); const tb = tsMillis(b.ev.ts);
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    if (a.file !== b.file) return a.file < b.file ? -1 : 1;
+    return a.line - b.line;
+  }
+
+  function validAdd(ev) {
+    return typeof ev.id === 'string' && ev.id.length > 0 && isValidDate(ev.date) &&
+      typeof ev.cat_id === 'string' && ev.cat_id.length > 0 &&
+      typeof ev.amount === 'number' && Number.isFinite(ev.amount);
+  }
+  function validTarget(ev) { return typeof ev.target_id === 'string' && ev.target_id.length > 0; }
+
+  /**
+   * Merges events from all device files into live transactions.
+   * Returns { transactions, allIds:Set (every add id ever seen, deleted or not), invalid }.
+   */
+  function mergeEvents(entries) {
+    const sorted = entries.slice().sort(compareEntries);
+    const adds = new Map();
+    const deleted = new Set();
+    const edits = new Map();
+    let invalid = 0;
+    for (let k = 0; k < sorted.length; k++) {
+      const e = sorted[k]; const ev = e.ev;
+      if (ev.op === 'add') {
+        if (!validAdd(ev)) { invalid++; continue; }
+        if (adds.has(ev.id)) continue; // first by (ts,file,line) wins
+        const fileDevice = parseTxFileName(e.file);
+        adds.set(ev.id, {
+          id: ev.id,
+          ts: typeof ev.ts === 'string' ? ev.ts : '',
+          date: ev.date,
+          device: typeof ev.device === 'string' ? ev.device : (fileDevice ? fileDevice.device : ''),
+          author: typeof ev.author === 'string' ? ev.author : '',
+          cat_id: ev.cat_id,
+          amountCents: toCents(ev.amount),
+          note: typeof ev.note === 'string' ? ev.note : '',
+          edited: false,
+          updated_ts: typeof ev.ts === 'string' ? ev.ts : ''
+        });
+      } else if (ev.op === 'delete') {
+        if (!validTarget(ev)) { invalid++; continue; }
+        deleted.add(ev.target_id);
+      } else if (ev.op === 'edit') {
+        if (!validTarget(ev)) { invalid++; continue; }
+        if (!edits.has(ev.target_id)) edits.set(ev.target_id, []);
+        edits.get(ev.target_id).push(ev); // already in key order
+      } else {
+        invalid++;
+      }
+    }
+    const transactions = [];
+    adds.forEach(function (tx, id) {
+      if (deleted.has(id)) return;
+      const list = edits.get(id);
+      if (list) {
+        const month = monthOfDate(tx.date);
+        for (let k = 0; k < list.length; k++) {
+          const p = list[k];
+          if (typeof p.cat_id === 'string' && p.cat_id.length) tx.cat_id = p.cat_id;
+          if (typeof p.amount === 'number' && Number.isFinite(p.amount)) tx.amountCents = toCents(p.amount);
+          if (typeof p.note === 'string') tx.note = p.note;
+          if (isValidDate(p.date) && monthOfDate(p.date) === month) tx.date = p.date;
+          tx.edited = true;
+          if (typeof p.ts === 'string') tx.updated_ts = p.ts;
+        }
+      }
+      transactions.push(tx);
+    });
+    transactions.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      const ta = tsMillis(a.ts); const tb = tsMillis(b.ts);
+      if (ta !== tb) return ta < tb ? 1 : -1;
+      return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+    });
+    return { transactions: transactions, allIds: new Set(adds.keys()), invalid: invalid };
+  }
+
+  function makeAddEvent(o) {
+    return {
+      op: 'add', id: o.id || uuidv4(), ts: o.ts || nowTs(), date: o.date, device: o.device,
+      author: o.author || '', cat_id: o.cat_id, amountCents: o.amountCents, note: o.note || ''
+    };
+  }
+  function makeEditEvent(o) {
+    const ev = { op: 'edit', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
+    if (o.date !== undefined) ev.date = o.date;
+    if (o.cat_id !== undefined) ev.cat_id = o.cat_id;
+    if (o.amountCents !== undefined) ev.amountCents = o.amountCents;
+    if (o.note !== undefined) ev.note = o.note;
+    return ev;
+  }
+  function makeDeleteEvent(o) {
+    return { op: 'delete', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
+  }
+
+  /** One JSON line, fixed key order, no trailing newline. */
+  function serializeEvent(ev) {
+    const parts = ['"op":' + jsonString(ev.op)];
+    function s(k) { if (ev[k] !== undefined) parts.push(jsonString(k) + ':' + jsonString(ev[k])); }
+    if (ev.op === 'add') {
+      s('id'); s('ts'); s('date'); s('device'); s('author'); s('cat_id');
+      parts.push('"amount":' + centsToJson(ev.amountCents));
+      s('note');
+    } else {
+      s('id'); s('target_id'); s('ts'); s('device');
+      if (ev.op === 'edit') {
+        s('date'); s('cat_id');
+        if (ev.amountCents !== undefined) parts.push('"amount":' + centsToJson(ev.amountCents));
+        s('note');
+      }
+    }
+    return '{' + parts.join(',') + '}';
+  }
+
+  function fixedStampBase(catId, month) { return 'fixed-' + catId + '-' + month; }
+  /** Deterministic id so two devices stamping offline collapse into one transaction. */
+  function nextFixedStampId(catId, month, allIds) {
+    const base = fixedStampBase(catId, month);
+    if (!allIds.has(base)) return base;
+    for (let k = 2; ; k++) { const id = base + '-r' + k; if (!allIds.has(id)) return id; }
+  }
+
+  // ───────────────────────── month view ─────────────────────────
+  /**
+   * loader: {
+   *   plan(month)   -> { plan: rawJson|null, error: string|null }
+   *   events(month) -> { entries, malformed, partialTail, files:[names] }
+   *   planMonths()  -> array of months that have a plan file
+   * }
+   * All money in the result is integer cents.
+   */
+  function computeMonthView(month, loader, now) {
+    const dataMemo = new Map();
+    const envMemo = new Map();
+
+    function monthData(m) {
+      if (!dataMemo.has(m)) {
+        const p = loader.plan(m);
+        const plan = p.plan ? normalizePlan(p.plan, m) : null;
+        const ev = loader.events(m);
+        const merged = mergeEvents(ev.entries);
+        dataMemo.set(m, {
+          plan: plan, planError: p.error || null, merged: merged,
+          malformed: (ev.malformed || 0) + merged.invalid, partialTail: !!ev.partialTail,
+          files: ev.files || []
+        });
+      }
+      return dataMemo.get(m);
+    }
+
+    function spentByCat(txs) {
+      const map = new Map();
+      for (let k = 0; k < txs.length; k++) {
+        const t = txs[k];
+        map.set(t.cat_id, (map.get(t.cat_id) || 0) + t.amountCents);
+      }
+      return map;
+    }
+
+    function envelopes(m, depth) {
+      if (envMemo.has(m)) return envMemo.get(m);
+      const d = monthData(m);
+      if (!d.plan) { envMemo.set(m, null); return null; }
+      const spent = spentByCat(d.merged.transactions);
+      const needsPrev = d.plan.categories.some(function (c) { return c.rollover; });
+      const prev = needsPrev && depth < ROLLOVER_MAX_DEPTH ? envelopes(prevMonth(m), depth + 1) : null;
+      const map = new Map();
+      d.plan.categories.forEach(function (c) {
+        let carry = 0;
+        if (c.rollover && prev && prev.has(c.id)) { const p = prev.get(c.id); carry = p.effective - p.spent; }
+        map.set(c.id, { allocated: c.allocatedCents, carry: carry, effective: c.allocatedCents + carry, spent: spent.get(c.id) || 0 });
+      });
+      envMemo.set(m, map);
+      return map;
+    }
+
+    const cur = monthData(month);
+    const env = envelopes(month, 0);
+    const elapsed = monthElapsed(month, now);
+    const planMonths = (loader.planMonths() || []).filter(isValidMonth).sort();
+
+    let nearestPrev = null;
+    for (let k = planMonths.length - 1; k >= 0; k--) {
+      if (planMonths[k] < month && planMonths[k] >= shiftMonth(month, -PLAN_LOOKBACK_MONTHS)) { nearestPrev = planMonths[k]; break; }
+    }
+
+    // Categories for jotting: this month's plan, else the newest plan at or before it, else newest overall.
+    // Newest readable plan at or before this month, else newest readable overall (a plan file that is
+    // mid-sync and unparseable is skipped so jotting keeps working).
+    let jotSource = cur.plan ? month : null;
+    if (!jotSource) {
+      for (let k = planMonths.length - 1; k >= 0; k--) { if (planMonths[k] <= month && monthData(planMonths[k]).plan) { jotSource = planMonths[k]; break; } }
+      if (!jotSource) for (let k = planMonths.length - 1; k >= 0; k--) { if (monthData(planMonths[k]).plan) { jotSource = planMonths[k]; break; } }
+    }
+    const jotPlan = jotSource ? (jotSource === month ? cur.plan : monthData(jotSource).plan) : null;
+    const jotCategories = jotPlan ? jotPlan.categories.map(function (c) { return { id: c.id, name: c.name, color: c.color, icon: resolveIcon(c) }; }) : [];
+
+    const nameLookup = new Map();
+    jotCategories.forEach(function (c) { nameLookup.set(c.id, c); });
+    if (cur.plan) cur.plan.categories.forEach(function (c) { nameLookup.set(c.id, c); });
+
+    const txs = cur.merged.transactions;
+    const liveIds = new Set(txs.map(function (t) { return t.id; }));
+    const planIds = new Set(cur.plan ? cur.plan.categories.map(function (c) { return c.id; }) : []);
+
+    const categories = [];
+    let allocatedTotal = 0, effectiveTotal = 0, spentTotal = 0;
+    if (cur.plan) {
+      cur.plan.categories.forEach(function (c) {
+        const e = env.get(c.id);
+        const pct = e.effective > 0 ? e.spent / e.effective : (e.spent > 0 ? Infinity : 0);
+        let status = 'ok';
+        if (e.effective <= 0) status = e.spent > 0 ? 'over' : 'ok';
+        else if (pct > 1) status = 'over';
+        else if (!c.fixed_recurring && pct > elapsed + PACE_TOLERANCE) status = 'ahead'; // bills are paid up front
+        const base = fixedStampBase(c.id, month);
+        let stamped = false;
+        liveIds.forEach(function (id) { if (id === base || id.indexOf(base + '-r') === 0) stamped = true; });
+        categories.push({
+          id: c.id, name: c.name, color: c.color, icon: resolveIcon(c), rollover: c.rollover, fixed_recurring: c.fixed_recurring,
+          allocated: e.allocated, carry: e.carry, effective: e.effective, spent: e.spent,
+          remaining: e.effective - e.spent, pct: pct, status: status, fixedStamped: stamped
+        });
+        allocatedTotal += e.allocated; effectiveTotal += e.effective; spentTotal += e.spent;
+      });
+    }
+    let uncategorizedSpent = 0;
+    txs.forEach(function (t) { if (!planIds.has(t.cat_id)) uncategorizedSpent += t.amountCents; });
+    if (!cur.plan) spentTotal = 0;
+    spentTotal += uncategorizedSpent;
+
+    const authors = [];
+    const transactions = txs.map(function (t) {
+      const c = nameLookup.get(t.cat_id);
+      if (t.author && authors.indexOf(t.author) === -1) authors.push(t.author);
+      return {
+        id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, cat_id: t.cat_id,
+        amountCents: t.amountCents, note: t.note, edited: t.edited,
+        catName: c ? c.name : 'Uncategorized', catColor: c ? c.color : UNCATEGORIZED_COLOR, catIcon: c ? resolveIcon(c) : 'tag',
+        inPlan: planIds.has(t.cat_id)
+      };
+    });
+
+    const income = cur.plan ? cur.plan.incomeCents : 0;
+    return {
+      month: month,
+      monthLabel: monthLabel(month),
+      isCurrentMonth: month === localMonth(now),
+      elapsed: elapsed,
+      today: localDateISO(now),
+      plan: cur.plan,
+      planError: cur.planError,
+      nearestPrevPlanMonth: nearestPrev,
+      jotCategories: jotCategories,
+      jotSourceMonth: jotSource,
+      categories: categories,
+      uncategorizedSpent: uncategorizedSpent,
+      totals: {
+        income: income, allocated: allocatedTotal, unallocated: income - allocatedTotal,
+        effective: effectiveTotal, spent: spentTotal
+      },
+      transactions: transactions,
+      authors: authors.sort(),
+      allIds: Array.from(cur.merged.allIds),
+      warnings: { malformedLines: cur.malformed, partialTail: cur.partialTail },
+      files: cur.files
+    };
+  }
+
+  return {
+    TX_FILE_RE: TX_FILE_RE, PLAN_FILE_RE: PLAN_FILE_RE, PALETTE: PALETTE,
+    ICON_KEYS: ICON_KEYS, guessIcon: guessIcon, resolveIcon: resolveIcon,
+    UNCATEGORIZED_ID: UNCATEGORIZED_ID, UNCATEGORIZED_COLOR: UNCATEGORIZED_COLOR,
+    UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
+    isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,
+    planFileName: planFileName, txFileName: txFileName, sanitizeDeviceId: sanitizeDeviceId,
+    isValidMonth: isValidMonth, isValidDate: isValidDate, daysInMonth: daysInMonth,
+    shiftMonth: shiftMonth, prevMonth: prevMonth, nextMonth: nextMonth, monthOfDate: monthOfDate,
+    localDateISO: localDateISO, localMonth: localMonth, nowTs: nowTs, tsMillis: tsMillis,
+    monthLabel: monthLabel, monthElapsed: monthElapsed,
+    toCents: toCents, centsToNumber: centsToNumber, centsToJson: centsToJson, formatMoney: formatMoney,
+    evalExpression: evalExpression,
+    normalizePlan: normalizePlan, serializePlan: serializePlan, newCategoryId: newCategoryId,
+    starterCategories: starterCategories, newPlan: newPlan, clonePlan: clonePlan,
+    uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
+    makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
+    serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView
+  };
+});

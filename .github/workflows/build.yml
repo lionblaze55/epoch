@@ -1,0 +1,57 @@
+name: Build
+
+# Runs on every push and pull request: wiki link check, web tests, Android unit tests
+# (Robolectric walkthrough included) and a release APK you can download from the run page.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Wiki links
+        run: python3 tools/check_docs.py
+
+      - name: Web tests and build
+        working-directory: web
+        run: |
+          npm test
+          node build.mjs
+
+      - name: Android tests and release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease
+
+      - name: Upload APK and page
+        uses: actions/upload-artifact@v4
+        with:
+          name: epoch
+          path: |
+            android/app/build/outputs/apk/release/*.apk
+            web/dist/Epoch.html
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: android/app/build/reports/tests/

@@ -1,0 +1,25 @@
+# Activity
+
+**Activity** lists everything spent this month, newest first, grouped by day with a total for each day. The top shows the month's total and how many entries there are.
+
+## Finding things
+
+- **Search** matches notes and category names.
+- **Person** chips (Everyone, and one per name) show just what one person added.
+- **Category** chips show just one category.
+
+The filters combine, so you can see, for example, everything Sam spent on dining out.
+
+## Editing an entry
+
+Tap an entry to edit its amount, category, note or date. An edited entry is marked **edited**.
+
+Changing the date to another month moves the entry to that month. Behind the scenes that's saved as a delete in the old month and a new entry in the new one, because each month has its own files.
+
+## Deleting an entry
+
+Tap the bin icon and confirm. Deletes can't be undone from the app.
+
+## Who can change what
+
+Anyone in the household can edit or delete any entry, from any device. Your device never rewrites another device's file. It writes an "edit" or "delete" line to its own log, and every device applies it. [How sync works](How-Sync-Works.md) has the details.

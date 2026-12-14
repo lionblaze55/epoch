@@ -1,0 +1,291 @@
+package app.epoch.budget
+
+import android.Manifest
+import android.content.pm.ProviderInfo
+import android.provider.DocumentsContract
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.epoch.budget.data.AppSettings
+import app.epoch.budget.data.BudgetRepository
+import app.epoch.budget.data.SyncFolder
+import app.epoch.budget.ui.BudgetViewModel
+import app.epoch.budget.ui.EpochApp
+import app.epoch.budget.ui.EpochTheme
+import app.epoch.budget.ui.PendingFolder
+import app.epoch.budget.ui.SetupScreen
+import app.epoch.budget.ui.UiState
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/**
+ * End-to-end walkthrough of every screen, driving the real ViewModel against a SAF document
+ * provider backed by a copy of the fixture Syncthing folder. Each step writes a PNG.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
+class WalkthroughTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val out = File(System.getProperty("epoch.out") ?: "build/test-out", "android-screens").apply { mkdirs() }
+    private val main get() = shadowOf(android.os.Looper.getMainLooper())
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        captureScreenRoboImage(File(out, "$name.png").absolutePath)
+    }
+
+    private fun waitFor(what: String, cond: () -> Boolean) {
+        // Pump the paused main looper so viewModelScope (Dispatchers.Main) continuations run.
+        try { compose.waitUntil(10_000) { main.idle(); cond() } } catch (e: Throwable) {
+            captureScreenRoboImage(File(out, "FAIL-" + what.replace(' ', '-') + ".png").absolutePath)
+            throw e
+        }
+        compose.waitForIdle()
+        assertTrue(what, cond())
+    }
+
+    /** Let queued snackbars time out (virtual time only moves when told to). */
+    private fun settle() {
+        // Snackbar timeouts run on the Compose test clock: advance it past the 4 s duration.
+        repeat(3) { compose.waitForIdle(); compose.mainClock.advanceTimeBy(5_000); main.idle() }
+        compose.waitForIdle()
+    }
+
+    /** Robolectric's main-looper clock only moves when told to; let the 0.8 s plan autosave fire. */
+    private fun passDebounce() { compose.waitForIdle(); main.idleFor(Duration.ofSeconds(1)) }
+
+    /** The screen's vertical list (Activity also has horizontal chip rows). */
+    private fun list() = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+    private fun scrollToTag(tag: String) = list().performScrollToNode(hasTestTag(tag))
+    private fun tap(text: String) = compose.onNodeWithText(text).performClick()
+    private fun nav(label: String) = compose.onAllNodesWithText(label).filterToOne(hasClickAction()).performClick()
+    private fun tapKeys(keys: String) = keys.forEach { tap(it.toString()) }
+
+    private fun startApp(clean: Boolean = false): Pair<BudgetViewModel, File> {
+        val dir = File(out.parentFile, if (clean) "clean-folder" else "walkthrough-folder").apply { deleteRecursively(); mkdirs() }
+        File(javaClass.getResource("/fixture")!!.toURI()).listFiles()!!.forEach {
+            if (clean && it.name.contains(".sync-conflict-")) return@forEach
+            val target = File(dir, it.name)
+            if (clean && it.name.endsWith(".jsonl")) {
+                // A normal day: no half-synced trailing line.
+                val t = it.readText()
+                target.writeText(if (t.endsWith("\n")) t else t.substring(0, t.lastIndexOf('\n') + 1))
+            } else it.copyTo(target)
+        }
+        TestDocsProvider.rootDir = dir
+        val info = ProviderInfo().apply {
+            authority = TestDocsProvider.AUTHORITY; exported = true; grantUriPermissions = true
+            readPermission = Manifest.permission.MANAGE_DOCUMENTS; writePermission = Manifest.permission.MANAGE_DOCUMENTS
+        }
+        Robolectric.buildContentProvider(TestDocsProvider::class.java).create(info)
+        val tree = DocumentsContract.buildTreeDocumentUri(TestDocsProvider.AUTHORITY, TestDocsProvider.ROOT_ID)
+        val folder = SyncFolder(ApplicationProvider.getApplicationContext(), tree)
+        val settings = AppSettings(tree.toString(), "android-a8f3", "Wife", false)
+        val vm = BudgetViewModel(ApplicationProvider.getApplicationContext(), autoBoot = false)
+        vm.attachForTest(BudgetRepository(folder, settings.deviceId), settings, "Internal storage/Syncthing/Budget", "2026-12")
+        compose.setContent { EpochTheme { EpochApp(vm) } }
+        waitFor("view loaded") { vm.state.value.view?.month == "2026-12" }
+        return vm to dir
+    }
+
+    @Test
+    fun walkthrough() {
+        val (vm, dir) = startApp()
+
+        // ── Quick add ──
+        shot("10-add-empty")
+        tapKeys("45.20+12.80")
+        tap("Add expense")
+        compose.waitForIdle()
+        shot("11-add-needs-category")
+        tap("Groceries")
+        shot("12-add-split-receipt-ready")
+        tap("Add expense")
+        waitFor("saved") { vm.state.value.view!!.transactions.any { it.amountCents == 5800L } }
+        shot("13-add-saved")
+        tap("Today")
+        shot("14-add-date-picker")
+        tap("Cancel")
+        tap("−"); tapKeys("19.99")
+        tap("Household")
+        shot("15-add-refund")
+        tap("Household")
+        repeat(6) { compose.onNodeWithContentDescription("Backspace (hold to clear)").performClick() }
+
+        // ── Insights ──
+        nav("Insights")
+        shot("20-insights")
+        list().performScrollToKey("charts")
+        shot("21-insights-attention-charts")
+        tap("Rings")
+        shot("22-insights-rings")
+        tap("Side")
+        list().performScrollToKey("c-cat_dining")
+        shot("23-insights-categories")
+        list().performScrollToKey("recent")
+        shot("24-insights-recent")
+
+        // ── Plan ──
+        nav("Plan")
+        shot("30-plan")
+        compose.onAllNodesWithText("Groceries").onFirst().performClick()
+        shot("31-plan-slice-selected")
+        scrollToTag("more-cat_dining")
+        shot("32-plan-categories")
+        scrollToTag("more-cat_groceries")
+        compose.onNodeWithTag("more-cat_groceries").performClick()
+        shot("33-plan-category-menu")
+        tap("Icon & colour")
+        shot("34-plan-icon-colour-picker")
+        compose.onNodeWithTag("icon-apple").performClick()
+        compose.onNodeWithTag("color-#8BD450").performClick()
+        shot("35-plan-icon-colour-changed")
+        tap("Done")
+        passDebounce()
+        waitFor("icon saved") { vm.state.value.view!!.plan!!.categories.first { it.id == "cat_groceries" }.icon == "apple" }
+        assertEquals("apple", JSONObject(File(dir, "plan-2026-12.json").readText()).getJSONArray("categories").getJSONObject(2).getString("icon"))
+        compose.onNodeWithTag("more-cat_groceries").performClick()
+        tap("Remove")
+        shot("36-plan-remove-confirm")
+        tap("Cancel")
+
+        list().performScrollToIndex(1)
+        tap("Log bills (1)")
+        waitFor("utilities stamped") { vm.state.value.view!!.categories.first { it.id == "cat_utilities" }.fixedStamped }
+        scrollToTag("more-cat_utilities")
+        shot("37-plan-fixed-bill-logged")
+
+        list().performScrollToIndex(0)
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("5000")
+        passDebounce()
+        waitFor("income saved") { vm.state.value.view!!.plan!!.incomeCents == 500_000L }
+        shot("38-plan-over-allocated")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("6500")
+        passDebounce()
+        waitFor("income restored") { vm.state.value.view!!.plan!!.incomeCents == 650_000L }
+
+        compose.onNodeWithContentDescription("Next month").performClick()
+        waitFor("january") { vm.state.value.view?.month == "2027-01" }
+        shot("39-plan-new-month")
+        tap("Clone December 2026")
+        waitFor("january plan") { vm.state.value.view?.plan != null }
+        scrollToTag("more-cat_dining")
+        shot("40-plan-cloned-with-rollover")
+        nav("Insights")
+        shot("41-insights-upcoming-month")
+        compose.onNodeWithContentDescription("Previous month").performClick()
+        waitFor("december") { vm.state.value.view?.month == "2026-12" }
+
+        // ── Activity ──
+        settle()
+        nav("Activity")
+        shot("50-activity")
+        compose.onNodeWithTag("chip-Wife").performClick()
+        shot("51-activity-filtered")
+        compose.onNodeWithTag("chip-Everyone").performClick()
+        list().performScrollToNode(androidx.compose.ui.test.hasText("Pho night"))
+        tap("Pho night")
+        shot("52-activity-edit-sheet")
+        tap("Cancel")
+        settle()
+        list().performScrollToIndex(0)
+        compose.onAllNodesWithContentDescription("Delete").onFirst().performClick()
+        shot("53-activity-delete-confirm")
+        val before = vm.state.value.view!!.transactions.size
+        compose.onAllNodesWithText("Delete").filterToOne(hasClickAction()).performClick()
+        waitFor("deleted") { vm.state.value.view!!.transactions.size == before - 1 }
+
+        // ── Privacy ──
+        settle()
+        compose.onNodeWithContentDescription("Hide amounts").performClick()
+        nav("Insights")
+        shot("60-privacy-insights")
+        nav("Plan")
+        shot("61-privacy-plan")
+        nav("Add")
+        shot("62-privacy-add")
+        compose.onNodeWithContentDescription("Show amounts").performClick()
+
+        // ── Plan file mid-sync ──
+        val plan = File(dir, "plan-2026-12.json")
+        val text = plan.readText()
+        plan.writeText(text.take(180))
+        vm.reload()
+        waitFor("plan error") { vm.state.value.view?.planError != null }
+        nav("Plan")
+        shot("63-plan-waiting-for-sync")
+        plan.writeText(text)
+        vm.reload()
+        waitFor("plan back") { vm.state.value.view?.plan != null }
+
+        // ── Settings ──
+        settle()
+        nav("Settings")
+        shot("70-settings")
+
+        val own = File(dir, "tx-android-a8f3-2026-12.jsonl").readText()
+        assertTrue(own.contains("\"amount\":58"))
+        assertTrue(own.contains("\"op\":\"delete\""))
+        assertTrue(own.contains("fixed-cat_utilities-2026-12"))
+    }
+
+    @Test
+    fun cleanFolder() {
+        startApp(clean = true)
+        shot("90-clean-add")
+        nav("Insights"); shot("91-clean-insights")
+        nav("Plan"); shot("92-clean-plan")
+        nav("Activity"); shot("93-clean-activity")
+    }
+
+    @Test fun setupEmpty() = setup("01-setup", UiState(loading = false, needsSetup = true))
+
+    @Test fun setupFolderChosen() = setup(
+        "02-setup-folder-chosen",
+        UiState(loading = false, needsSetup = true, pendingFolder = PendingFolder("content://x", "Internal storage/Syncthing/Budget", 2, 4)),
+        author = "Wife",
+    )
+
+    @Test fun setupLostAccess() = setup(
+        "03-setup-lost-access",
+        UiState(loading = false, needsSetup = true, author = "Wife", setupError = "Lost access to Internal storage/Syncthing/Budget. Pick the folder again."),
+    )
+
+    private fun setup(name: String, state: UiState, author: String? = null) {
+        val vm = BudgetViewModel(ApplicationProvider.getApplicationContext(), autoBoot = false)
+        compose.setContent { EpochTheme { SetupScreen(state, vm) } }
+        if (author != null) compose.onAllNodes(hasSetTextAction())[0].performTextReplacement(author)
+        shot(name)
+    }
+}

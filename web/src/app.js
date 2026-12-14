@@ -1,0 +1,1206 @@
+'use strict';
+/* Epoch browser UI: vanilla JS, no framework. All file I/O goes through window.EpochStore (store.js). */
+(function () {
+  const C = window.BudgetCore;
+  const api = window.EpochStore;
+  const IC = window.EpochIcons;
+  const OPS = '+−×÷';
+  const VIEW_TITLES = { insights: 'Insights', plan: 'Plan', activity: 'Activity', settings: 'Settings' };
+  const AVATAR_COLORS = ['#7C8CFF', '#EF5DA8', '#34C38F', '#F5A524', '#22B8CF', '#9B7BF4', '#FF8A4C', '#2EC4B6'];
+
+  const state = {
+    config: null,
+    month: C.localMonth(),
+    view: 'insights',
+    snap: null,
+    draft: null,
+    draftVersion: 0,
+    savedVersion: 0,
+    saveTimer: null,
+    savePromise: null,
+    planBuilt: false,
+    rowEls: new Map(),
+    privacy: false,
+    chartMode: 'side',
+    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false },
+    filters: { cat: '', author: '', q: '' },
+    setupDir: null,
+    editing: null,
+    editCat: null,
+    today: C.localDateISO()
+  };
+
+  // ───────────────────────── DOM helpers ─────────────────────────
+  const $ = (sel) => document.querySelector(sel);
+  function h(tag, attrs) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      for (const k of Object.keys(attrs)) {
+        const v = attrs[k];
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'class') el.className = v;
+        else if (k === 'text') el.textContent = v;
+        else if (k === 'style') {
+          for (const sk of Object.keys(v)) { if (sk.startsWith('--')) el.style.setProperty(sk, v[sk]); else el.style[sk] = v[sk]; }
+        } else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'selected') el[k] = v;
+        else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (let i = 2; i < arguments.length; i++) append(el, arguments[i]);
+    return el;
+  }
+  function append(el, kid) {
+    if (kid === null || kid === undefined || kid === false) return;
+    if (Array.isArray(kid)) { kid.forEach((k) => append(el, k)); return; }
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function s(tag, attrs, text) {
+    const el = document.createElementNS(SVGNS, tag);
+    if (attrs) for (const k of Object.keys(attrs)) {
+      const v = attrs[k];
+      if (v === null || v === undefined) continue;
+      if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, String(v));
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+  const ic = (name, size, cls) => IC.icon(name, size || 18, cls);
+  const fmt = (c) => C.formatMoney(c);
+  const fmtShort = (c) => { const v = Math.abs(c) / 100; const sgn = c < 0 ? '-' : ''; return v >= 10000 ? sgn + '$' + (v / 1000).toFixed(1) + 'k' : sgn + '$' + Math.round(v).toLocaleString('en-US'); };
+  const money = (c, cls) => h('span', { class: 'money num' + (cls ? ' ' + cls : '') }, fmt(c));
+  const centsToField = (c) => (c / 100).toFixed(2);
+  function parseMoneyField(str) {
+    const v = C.evalExpression(String(str || '').replace(/\$/g, ''));
+    return v === null ? null : C.toCents(v);
+  }
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const pctText = (p) => (Math.round(p * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  const plural = (n, w) => n + ' ' + (n === 1 ? w : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's');
+
+  function chip(icon, color, size) {
+    const cls = 'chip-ic' + (size === 'sm' ? ' sm' : size === 'lg' ? ' lg' : '');
+    return h('span', { class: cls, style: { '--c': color } }, ic(icon, size === 'sm' ? 15 : size === 'lg' ? 22 : 18));
+  }
+  function avatarColor(name) {
+    let x = 0; for (let i = 0; i < name.length; i++) x = (x * 31 + name.charCodeAt(i)) >>> 0;
+    return AVATAR_COLORS[x % AVATAR_COLORS.length];
+  }
+  function avatar(name, small) {
+    const n = (name || '?').trim();
+    return h('span', { class: 'avatar' + (small ? ' sm' : ''), style: { background: avatarColor(n) }, title: n }, n.charAt(0).toUpperCase());
+  }
+  function statusPill(c) {
+    if (c.status === 'over') return h('span', { class: 'pill over' }, ic('alert', 12), 'Over');
+    if (c.status === 'ahead') return h('span', { class: 'pill ahead' }, ic('trending', 12), 'Ahead of pace');
+    if (c.fixed_recurring && c.fixedStamped) return h('span', { class: 'pill neutral' }, ic('check', 12), 'Paid');
+    return h('span', { class: 'pill ok' }, ic('checkCircle', 12), 'On track');
+  }
+  function paceBar(frac, elapsed, status, color, thick) {
+    return h('div', { class: 'bar' + (thick ? ' thick' : '') },
+      h('div', { class: 'bar-fill ' + (status || ''), style: { width: Math.min(100, Math.max(0, frac * 100)) + '%', background: color || 'var(--accent)' } }),
+      elapsed !== null ? h('div', { class: 'bar-pace', style: { left: 'calc(' + (elapsed * 100) + '% - 1px)' }, title: Math.round(elapsed * 100) + '% of the month has passed' }) : null);
+  }
+  /** Epoch logo mark: a ring of three arcs with even gaps (same geometry as site/favicon.svg). */
+  function logoMark(size) {
+    const svg = s('svg', { width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true' });
+    svg.append(s('circle', { cx: 16, cy: 16, r: 10.5, fill: 'none', stroke: '#232937', 'stroke-width': 7 }));
+    [['M18.70 5.85A10.5 10.5 0 0 1 26.46 16.92', '#7C8CFF'], ['M22.63 24.14A10.5 10.5 0 0 1 10.43 24.90', '#34D399'], ['M5.73 18.20A10.5 10.5 0 0 1 10.60 6.99', '#F5A524']].forEach(([d, c]) =>
+      svg.append(s('path', { d, fill: 'none', stroke: c, 'stroke-width': 7, 'stroke-linecap': 'round' })));
+    return svg;
+  }
+  function hydrateStatic(root) {
+    root.querySelectorAll('[data-ic]').forEach((el) => { if (!el.firstChild || el.dataset.icDone !== '1') { el.replaceChildren(ic(el.dataset.ic, 18)); el.dataset.icDone = '1'; } });
+    root.querySelectorAll('.logo-slot').forEach((el) => { if (!el.firstChild) el.append(logoMark(Number(el.dataset.size) || 30)); });
+  }
+
+  let toastTimer = null;
+  function toast(msg, isErr, icon) {
+    const t = $('#toast');
+    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg));
+    t.className = 'toast' + (isErr ? ' err' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, isErr ? 4200 : 2200);
+  }
+
+  // ───────────────────────── donut chart ─────────────────────────
+  function donut(size, rings, center, onHover, onClick) {
+    const cx = size / 2;
+    const svgEl = s('svg', { width: size, height: size, viewBox: '0 0 ' + size + ' ' + size, role: 'img' });
+    rings.forEach((ring) => {
+      const r = ring.radius;
+      const circ = 2 * Math.PI * r;
+      if (ring.track !== false) svgEl.append(s('circle', { cx, cy: cx, r, fill: 'none', stroke: '#1E2330', 'stroke-width': ring.thickness }));
+      const segs = ring.segments.filter((g) => g.value > 0);
+      const total = ring.total || segs.reduce((a, g) => a + g.value, 0);
+      if (total <= 0) return;
+      let offset = 0;
+      segs.forEach((g) => {
+        const len = (g.value / total) * circ;
+        const gap = segs.length > 1 && g.color !== 'transparent' ? Math.min(2.2, len * 0.3) : 0;
+        if (g.color !== 'transparent') {
+          const c = s('circle', {
+            cx, cy: cx, r, fill: 'none', stroke: g.color, 'stroke-width': ring.thickness,
+            'stroke-dasharray': Math.max(0.01, len - gap) + ' ' + circ, 'stroke-dashoffset': -offset,
+            transform: 'rotate(-90 ' + cx + ' ' + cx + ')', class: 'donut-seg', 'data-id': g.id || '',
+            onmouseenter: () => onHover && onHover(g.id), onmouseleave: () => onHover && onHover(null),
+            onclick: () => onClick && onClick(g.id)
+          });
+          const pct = Math.round((g.value / total) * 1000) / 10;
+          c.append(s('title', null, g.label + (state.privacy ? '' : ': ' + fmt(g.value)) + ' (' + pct + '%)'));
+          svgEl.append(c);
+        }
+        offset += len;
+      });
+    });
+    if (center) {
+      svgEl.append(s('text', { x: cx, y: cx + 1, 'text-anchor': 'middle', class: 'donut-big' + (center[2] ? ' over' : '') + (center[3] ? ' money' : '') }, center[0]));
+      svgEl.append(s('text', { x: cx, y: cx + 19, 'text-anchor': 'middle', class: 'donut-small' }, center[1]));
+    }
+    return h('div', { class: 'donut-wrap' }, svgEl);
+  }
+
+  function planSegments(plan) {
+    const alloc = plan.categories.reduce((a, c) => a + c.allocatedCents, 0);
+    const segs = plan.categories.map((c) => ({ id: c.id, label: c.name, value: c.allocatedCents, color: c.color }));
+    const unalloc = plan.incomeCents - alloc;
+    if (unalloc > 0) segs.push({ id: '__unallocated__', label: 'Unallocated', value: unalloc, color: C.UNALLOCATED_COLOR });
+    return { segs, alloc, unalloc, total: Math.max(plan.incomeCents, alloc) };
+  }
+
+  // ───────────────────────── loading ─────────────────────────
+  const isDirty = () => state.draftVersion !== state.savedVersion;
+  const planKey = (p) => (p ? JSON.stringify({ m: p.month, i: p.incomeCents, c: p.categories }) : null);
+
+  async function reload() {
+    if (!state.config) return;
+    try {
+      applySnapshot(await api.loadView(state.month));
+    } catch (e) {
+      renderBanners(e.message);
+    }
+  }
+
+  function applySnapshot(snap) {
+    if (snap.month !== state.month) return;
+    state.snap = snap;
+    let rebuild = !state.planBuilt;
+    if (!isDirty() && planKey(snap.plan) !== planKey(state.draft)) {
+      state.draft = snap.plan ? clone(snap.plan) : null;
+      rebuild = true;
+    }
+    renderChrome();
+    renderBanners();
+    if (state.view === 'plan') { if (rebuild) renderPlan(); else updatePlanFromSnap(); }
+    else renderView();
+    renderJotCats();
+    const dot = $('#syncDot');
+    if (dot) { dot.classList.add('pulse'); setTimeout(() => dot.classList.remove('pulse'), 700); }
+  }
+
+  async function setMonth(m) {
+    await flushSave();
+    state.month = m;
+    state.draft = null;
+    state.planBuilt = false;
+    state.draftVersion = state.savedVersion = 0;
+    state.snap = null;
+    await reload();
+  }
+
+  async function setView(v) {
+    if (state.view === 'plan' && v !== 'plan') await flushSave();
+    state.view = v;
+    document.querySelectorAll('.nav-item').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
+    Object.keys(VIEW_TITLES).forEach((n) => { $('#view-' + n).hidden = n !== v; });
+    $('#viewTitle').textContent = VIEW_TITLES[v];
+    $('.main').scrollTop = 0;
+    renderView();
+  }
+
+  function renderView() {
+    if (state.view === 'plan') renderPlan();
+    else if (state.view === 'insights') renderInsights();
+    else if (state.view === 'activity') renderActivity();
+    else renderSettings();
+  }
+
+  // ───────────────────────── chrome ─────────────────────────
+  function monthSub(snap) {
+    if (!snap) return '';
+    if (snap.isCurrentMonth) {
+      const left = C.daysInMonth(snap.month) - Number(snap.today.slice(8, 10)) + 1;
+      return plural(left, 'day') + ' left';
+    }
+    return snap.month < C.localMonth() ? 'Closed month' : 'Upcoming';
+  }
+
+  function renderChrome() {
+    $('#monthLabel').textContent = C.monthLabel(state.month);
+    $('#monthSub').textContent = monthSub(state.snap);
+    $('#thisMonth').hidden = state.month === C.localMonth();
+    const cfg = state.config;
+    $('#authorAvatar').replaceWith(Object.assign(avatar(cfg.author), { id: 'authorAvatar' }));
+    $('#authorName').textContent = cfg.author;
+    $('#deviceName').textContent = cfg.deviceId;
+    const pb = $('#privacyBtn');
+    pb.replaceChildren(ic(state.privacy ? 'eyeOff' : 'eye', 18));
+    pb.classList.toggle('on', state.privacy);
+    pb.title = state.privacy ? 'Show amounts' : 'Hide amounts (for public places)';
+    document.body.classList.toggle('privacy', state.privacy);
+    const snap = state.snap;
+    $('#activityCount').textContent = snap && snap.transactions.length ? String(snap.transactions.length) : '';
+    const sl = $('#syncStatus');
+    sl.replaceChildren(h('span', { class: 'sync-dot', id: 'syncDot' }),
+      h('span', null, 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
+        (snap ? ' · ' + plural(snap.files.length, 'log') : '')));
+    sl.title = 'Folder: ' + cfg.folderName + '. Checks for Syncthing changes every few seconds.';
+  }
+
+  function renderBanners(extraError) {
+    const b = $('#banners');
+    b.replaceChildren();
+    const snap = state.snap;
+    if (extraError) b.append(h('div', { class: 'banner error' }, ic('alert', 16), extraError));
+    if (!snap) return;
+    if (snap.planError) b.append(h('div', { class: 'banner warn' }, ic('hourglass', 16), snap.planError + '. Waiting for Syncthing to finish…'));
+    if (snap.conflictFiles && snap.conflictFiles.length) {
+      b.append(h('div', { class: 'banner warn' }, ic('files', 16),
+        'Syncthing conflict ' + (snap.conflictFiles.length === 1 ? 'copy' : 'copies') + ' ignored: ',
+        snap.conflictFiles.slice(0, 2).map((n) => h('code', null, n)),
+        snap.conflictFiles.length > 2 ? ' +' + (snap.conflictFiles.length - 2) + ' more' : '',
+        h('span', { class: 'muted small' }, 'Compare in your file manager, then delete the copy.')));
+    }
+    if (snap.warnings.malformedLines > 0) {
+      b.append(h('div', { class: 'banner warn' }, ic('alert', 16), 'Skipped ' + plural(snap.warnings.malformedLines, 'unreadable log line') + ' this month.'));
+    }
+  }
+
+  // ───────────────────────── INSIGHTS ─────────────────────────
+  function renderInsights() {
+    const root = $('#view-insights');
+    root.replaceChildren();
+    const snap = state.snap;
+    if (!snap) return;
+    if (!snap.plan && !snap.transactions.length) {
+      root.append(emptyState('pie', 'Nothing to compare for ' + snap.monthLabel,
+        'Plan how this month’s income should be split, then add spending as it happens. Insights shows how close you’re tracking.',
+        [h('button', { class: 'btn primary', onclick: () => setView('plan') }, ic('pie', 16), 'Plan ' + snap.monthLabel)]));
+      return;
+    }
+    root.append(heroCard(snap));
+    root.append(h('div', { class: 'grid-2 split' }, chartsCard(snap), attentionCard(snap)));
+
+    const cards = snap.categories.map((c) => categoryCard(c, snap.elapsed));
+    if (snap.uncategorizedSpent !== 0) {
+      cards.push(categoryCard({ id: C.UNCATEGORIZED_ID, name: 'Uncategorized', color: C.UNCATEGORIZED_COLOR, icon: 'tag',
+        spent: snap.uncategorizedSpent, effective: 0, remaining: -snap.uncategorizedSpent, carry: 0, status: 'over' }, snap.elapsed));
+    }
+    root.append(h('div', null,
+      h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories'), h('span', { class: 'spacer' }),
+        h('span', { class: 'legend-row' }, h('span', null, h('i'), 'today'),
+          h('span', { class: 'pill ahead' }, 'ahead'), h('span', { class: 'pill over' }, 'over'))),
+      cards.length ? h('div', { class: 'grid-3' }, cards) : h('p', { class: 'muted' }, 'No categories in this month’s plan.')));
+
+    const recent = snap.transactions.slice(0, 6);
+    root.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), 'Recent activity'), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn ghost small', onclick: () => setView('activity') }, 'See all ' + snap.transactions.length, ic('right', 14))),
+      recent.length ? recent.map((t) => txRow(t)) : h('p', { class: 'muted' }, 'No spending logged yet. Use Quick add on the right.')));
+  }
+
+  function heroCard(snap) {
+    const t = snap.totals;
+    const budget = snap.plan ? t.effective : 0;
+    const remaining = budget - t.spent;
+    const daysTotal = C.daysInMonth(snap.month);
+    const dayNum = snap.isCurrentMonth ? Number(snap.today.slice(8, 10)) : (snap.elapsed >= 1 ? daysTotal : 0);
+    const daysLeft = snap.isCurrentMonth ? daysTotal - dayNum + 1 : (snap.elapsed >= 1 ? 0 : daysTotal);
+    const frac = budget > 0 ? t.spent / budget : (t.spent > 0 ? 1 : 0);
+    const status = budget > 0 && t.spent > budget ? 'over' : (frac > snap.elapsed + C.PACE_TOLERANCE ? 'ahead' : 'ok');
+    const perDay = daysLeft > 0 ? Math.floor(Math.max(0, remaining) / daysLeft) : 0;
+    const expectedByNow = Math.round(budget * snap.elapsed);
+    const diff = expectedByNow - t.spent;
+
+    let statusText;
+    if (!snap.plan) statusText = 'No plan for this month yet. Spending shows as uncategorized.';
+    else if (snap.elapsed === 0) statusText = 'This month hasn’t started yet.';
+    else if (status === 'over') statusText = 'Over budget by ' + fmt(-remaining) + '.';
+    else if (snap.elapsed >= 1) statusText = 'Finished ' + fmt(remaining) + ' under budget.';
+    else if (diff >= 0) statusText = fmt(diff) + ' under where you’d expect by day ' + dayNum + '.';
+    else if (status === 'ahead') statusText = fmt(-diff) + ' ahead of an even pace. Ease off a little.';
+    else statusText = 'Slightly ahead of an even pace (' + fmt(-diff) + '), within normal range.';
+
+    const pill = status === 'over' ? h('span', { class: 'pill over' }, ic('alert', 12), 'Over budget')
+      : status === 'ahead' ? h('span', { class: 'pill ahead' }, ic('trending', 12), 'Ahead of pace')
+        : h('span', { class: 'pill ok' }, ic('checkCircle', 12), snap.elapsed >= 1 ? 'Under budget' : 'On track');
+
+    return h('div', { class: 'card hero' },
+      h('div', null,
+        h('div', { class: 'hero-label' }, ic('wallet', 16), 'Spent in ' + snap.monthLabel),
+        h('div', { class: 'hero-amount money' }, fmt(t.spent)),
+        h('div', { class: 'hero-of' }, 'of ', h('b', { class: 'money' }, fmt(budget)), ' budgeted',
+          snap.plan && t.effective !== t.allocated ? h('span', null, ' (incl. ', h('span', { class: 'money' }, fmt(t.effective - t.allocated)), ' rolled over)') : null),
+        paceBar(frac, snap.isCurrentMonth ? snap.elapsed : null, status === 'ok' ? '' : status, 'linear-gradient(90deg, #7C8CFF, #A78BFA)', true),
+        h('div', { class: 'hero-scale' }, h('span', null, snap.isCurrentMonth ? 'Day ' + dayNum + ' of ' + daysTotal : snap.monthLabel),
+          h('span', null, Math.round(frac * 100) + '% used')),
+        h('div', { class: 'hero-status' }, pill, h('span', { class: 'money' }, statusText))),
+      h('div', { class: 'hero-stats' },
+        stat('Left to spend', 'wallet', money(remaining), remaining < 0 ? 'bad' : 'good', remaining < 0 ? 'over the plan' : 'across all categories'),
+        stat('Safe per day', 'calendarDays', money(perDay), '', daysLeft > 0 ? 'for the next ' + plural(daysLeft, 'day') : 'month is over'),
+        stat('Income', 'piggy', money(t.income), '', snap.plan ? plural(snap.categories.length, 'category') : 'no plan'),
+        stat('Unallocated', 'pie', money(t.unallocated), t.unallocated < 0 ? 'bad' : '', t.unallocated < 0 ? 'over-allocated' : 'not assigned yet')));
+  }
+
+  function stat(label, icon, valueNode, cls, sub) {
+    return h('div', { class: 'stat' },
+      h('div', { class: 'label' }, ic(icon, 13), label),
+      h('div', { class: 'value ' + (cls || '') }, valueNode),
+      sub ? h('div', { class: 'sub' }, sub) : null);
+  }
+
+  function chartsCard(snap) {
+    const t = snap.totals;
+    const budget = snap.plan ? t.effective : 0;
+    const planned = snap.plan ? planSegments(snap.plan) : { segs: [], total: 0, alloc: 0 };
+    const actual = snap.categories.map((c) => ({ id: c.id, label: c.name, value: c.spent, color: c.color }));
+    if (snap.uncategorizedSpent > 0) actual.push({ id: C.UNCATEGORIZED_ID, label: 'Uncategorized', value: snap.uncategorizedSpent, color: C.UNCATEGORIZED_COLOR });
+    const over = budget > 0 && t.spent > budget;
+    const body = h('div');
+    if (state.chartMode === 'side') {
+      const remain = Math.max(0, budget - t.spent);
+      const actualAll = actual.concat(remain > 0 ? [{ id: '__remaining__', label: 'Not yet spent', value: remain, color: C.UNALLOCATED_COLOR }] : []);
+      body.append(h('div', { class: 'charts-row' },
+        h('div', null, donut(158, [{ radius: 60, thickness: 18, total: planned.total, segments: planned.segs }], [fmtShort(planned.alloc), 'planned', false, true]), h('div', { class: 'chart-cap' }, 'Planned')),
+        h('div', null, donut(158, [{ radius: 60, thickness: 18, total: Math.max(budget, t.spent), segments: actualAll }], [fmtShort(t.spent), over ? 'over budget' : 'spent', over, true]), h('div', { class: 'chart-cap' }, 'Actual'))));
+    } else {
+      const outer = Math.max(planned.total, t.spent);
+      body.append(donut(230, [
+        { radius: 100, thickness: 18, total: outer, segments: planned.segs },
+        { radius: 75, thickness: 18, total: outer, segments: actual }
+      ], [fmtShort(t.spent), 'spent of ' + (state.privacy ? 'budget' : fmtShort(budget)), over, true]));
+      body.append(h('div', { class: 'chart-cap' }, 'Outer ring planned · inner ring actual'));
+    }
+    return h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('pie', 16), 'Planned vs actual'), h('span', { class: 'spacer' }),
+        h('div', { class: 'seg' },
+          h('button', { class: state.chartMode === 'side' ? 'active' : '', onclick: () => { state.chartMode = 'side'; renderInsights(); } }, 'Side by side'),
+          h('button', { class: state.chartMode === 'rings' ? 'active' : '', onclick: () => { state.chartMode = 'rings'; renderInsights(); } }, 'Rings'))),
+      body);
+  }
+
+  function attentionCard(snap) {
+    const flagged = snap.categories.filter((c) => c.status !== 'ok').sort((a, b) => (b.status === 'over') - (a.status === 'over') || b.pct - a.pct);
+    const fixedDue = snap.categories.filter((c) => c.fixed_recurring && !c.fixedStamped && c.allocated > 0);
+    const items = [];
+    flagged.forEach((c) => items.push(h('div', { class: 'attn' }, chip(c.icon, c.color, 'sm'),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, c.name),
+        h('div', { class: 's money' }, c.status === 'over'
+          ? (c.effective > 0 ? fmt(c.spent - c.effective) + ' over its ' + fmt(c.effective) + ' budget' : fmt(c.spent) + ' spent with no budget')
+          : Math.round(c.pct * 100) + '% spent with ' + Math.round(snap.elapsed * 100) + '% of the month gone')),
+      statusPill(c))));
+    if (snap.isCurrentMonth) fixedDue.forEach((c) => items.push(h('div', { class: 'attn' }, chip(c.icon, c.color, 'sm'),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, c.name + ' not logged yet'), h('div', { class: 's' }, 'Fixed bill · ', money(c.allocated))),
+      h('button', { class: 'btn small', onclick: () => stampFixed(c.id) }, ic('check', 14), 'Log it'))));
+    return h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('alert', 16), 'Needs attention'), h('span', { class: 'spacer' }),
+        items.length ? h('span', { class: 'muted small' }, plural(items.length, 'item')) : null),
+      items.length ? h('div', { class: 'attn-list' }, items)
+        : h('div', { class: 'all-good' }, ic('checkCircle', 34), h('b', null, 'Everything’s on track'), h('span', { class: 'small' }, 'No category is ahead of pace and all fixed bills are logged.')));
+  }
+
+  function categoryCard(c, elapsed) {
+    const frac = c.effective > 0 ? c.spent / c.effective : (c.spent > 0 ? 1 : 0);
+    return h('div', { class: 'cat-card' },
+      h('div', { class: 'cat-card-top' }, chip(c.icon, c.color), h('div', { class: 'cat-card-name' }, c.name), statusPill(c)),
+      h('div', { class: 'cat-card-amt' }, h('span', { class: 'spent money' }, fmt(c.spent)), h('span', { class: 'of' }, 'of ', money(c.effective))),
+      paceBar(frac, elapsed, c.status === 'ok' ? '' : c.status, c.color),
+      h('div', { class: 'cat-card-foot' },
+        h('span', { class: 'left' + (c.remaining < 0 ? ' neg' : '') }, money(Math.abs(c.remaining)), c.remaining < 0 ? ' over' : ' left'),
+        c.carry ? h('span', null, ic('repeat', 12), ' ', money(c.carry), ' carried') : h('span', null, Math.round(frac * 100) + '%')));
+  }
+
+  function txRow(t, withActions) {
+    const title = t.note || t.catName;
+    return h('div', { class: 'tx', title: 'Logged on ' + t.device },
+      chip(t.catIcon, t.catColor),
+      h('div', null,
+        h('div', { class: 't' }, title),
+        h('div', { class: 's' }, t.note ? t.catName : 'No note', h('span', { class: 'sep' }, '·'), avatar(t.author, true), t.author || '?',
+          t.edited ? h('span', { class: 'edited' }, 'edited') : null)),
+      money(t.amountCents, 'amt' + (t.amountCents < 0 ? ' refund' : '')),
+      withActions ? h('div', { class: 'acts' },
+        h('button', { class: 'icon-btn', title: 'Edit', onclick: () => openEdit(t) }, ic('edit', 16)),
+        h('button', { class: 'icon-btn', title: 'Delete', onclick: () => deleteTx(t) }, ic('trash', 16))) : h('span'));
+  }
+
+  function emptyState(icon, title, text, actions) {
+    return h('div', { class: 'card empty' }, h('div', { class: 'empty-ic' }, ic(icon, 30)), h('h2', null, title), h('p', null, text),
+      actions && actions.length ? h('div', { class: 'actions' }, actions) : null);
+  }
+
+  // ───────────────────────── ACTIVITY ─────────────────────────
+  function renderActivity() {
+    const root = $('#view-activity');
+    const focused = document.activeElement && document.activeElement.id === 'activitySearch';
+    const caret = focused ? document.activeElement.selectionStart : 0;
+    root.replaceChildren();
+    const snap = state.snap;
+    if (!snap) return;
+    const f = state.filters;
+    const catOpts = new Map();
+    snap.categories.forEach((c) => catOpts.set(c.id, c.name));
+    snap.transactions.forEach((t) => { if (!catOpts.has(t.cat_id)) catOpts.set(t.cat_id, t.catName); });
+    const q = f.q.trim().toLowerCase();
+    const list = snap.transactions.filter((t) => (!f.cat || t.cat_id === f.cat) && (!f.author || t.author === f.author) &&
+      (!q || (t.note || '').toLowerCase().includes(q) || t.catName.toLowerCase().includes(q)));
+    const total = list.reduce((a, t) => a + t.amountCents, 0);
+
+    const search = h('div', { class: 'search' }, ic('search', 16),
+      h('input', { id: 'activitySearch', class: 'input', placeholder: 'Search notes and categories', value: f.q, oninput: (e) => { f.q = e.target.value; renderActivity(); } }));
+    const catSel = h('select', { class: 'input', onchange: (e) => { f.cat = e.target.value; renderActivity(); } },
+      h('option', { value: '' }, 'All categories'),
+      Array.from(catOpts.entries()).map(([id, name]) => h('option', { value: id, selected: f.cat === id }, name)));
+    const people = h('div', { class: 'people' },
+      h('button', { class: 'person' + (!f.author ? ' active' : ''), style: { paddingLeft: '11px' }, onclick: () => { f.author = ''; renderActivity(); } }, 'Everyone'),
+      snap.authors.map((a) => h('button', { class: 'person' + (f.author === a ? ' active' : ''), onclick: () => { f.author = f.author === a ? '' : a; renderActivity(); } }, avatar(a, true), a)));
+
+    const body = h('div', { class: 'tx-list acting' });
+    if (!list.length) {
+      body.append(h('div', { class: 'empty' }, h('div', { class: 'empty-ic' }, ic(snap.transactions.length ? 'search' : 'list', 28)),
+        h('h2', null, snap.transactions.length ? 'No matches' : 'No spending yet'),
+        h('p', null, snap.transactions.length ? 'Try a different search or filter.' : 'Everything added from any device shows up here.')));
+    } else {
+      let lastDate = null; let dayBox = null;
+      const dayTotals = {};
+      list.forEach((t) => { dayTotals[t.date] = (dayTotals[t.date] || 0) + t.amountCents; });
+      list.forEach((t) => {
+        if (t.date !== lastDate) {
+          lastDate = t.date;
+          const dt = new Date(t.date + 'T12:00:00');
+          const label = t.date === snap.today ? 'Today' : dt.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+          body.append(h('div', { class: 'tx-day' }, h('span', null, label), money(dayTotals[t.date])));
+          dayBox = h('div'); body.append(dayBox);
+        }
+        dayBox.append(txRow(t, true));
+      });
+    }
+    root.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' },
+        h('div', { class: 'activity-total' }, h('span', { class: 'big money' }, fmt(total)),
+          h('span', { class: 'muted' }, plural(list.length, 'transaction') + (list.length !== snap.transactions.length ? ' (filtered)' : '') + ' in ' + snap.monthLabel))),
+      h('div', { class: 'filters' }, search, catSel, people), body));
+    if (focused) { const n = $('#activitySearch'); n.focus(); n.setSelectionRange(caret, caret); }
+  }
+
+  // ───────────────────────── PLAN ─────────────────────────
+  function renderPlan() {
+    const root = $('#view-plan');
+    root.replaceChildren();
+    state.rowEls.clear();
+    const snap = state.snap;
+    if (!snap) return;
+    state.planBuilt = true;
+    if (!state.draft && snap.planError) {
+      root.append(emptyState('hourglass', 'Waiting for Syncthing…',
+        C.planFileName(state.month) + ' is still arriving or is damaged. This view reloads by itself, and nothing will overwrite the file.',
+        [h('button', { class: 'btn', onclick: () => reload() }, ic('refresh', 16), 'Check again')]));
+      return;
+    }
+    if (!state.draft) {
+      const prev = snap.nearestPrevPlanMonth;
+      root.append(emptyState('pie', 'Plan ' + C.monthLabel(state.month),
+        prev ? 'Start from ' + C.monthLabel(prev) + '’s income and categories (rollover balances carry over), or start fresh.'
+          : 'Split your take-home pay into categories. Start with a common household set, or build your own.',
+        [prev ? h('button', { class: 'btn primary', onclick: () => createPlan('clone') }, ic('copy', 16), 'Clone ' + C.monthLabel(prev)) : null,
+          h('button', { class: 'btn' + (prev ? '' : ' primary'), onclick: () => createPlan('starter') }, ic('sparkles', 16), 'Starter categories'),
+          h('button', { class: 'btn ghost', onclick: () => createPlan('blank') }, 'Blank plan')]));
+      return;
+    }
+    const d = state.draft;
+
+    const incomeInput = h('input', {
+      id: 'incomeInput', value: centsToField(d.incomeCents), inputmode: 'decimal', autocomplete: 'off',
+      oninput: (e) => {
+        const c = parseMoneyField(e.target.value);
+        if (c === null || c < 0) return;
+        d.incomeCents = c;
+        state.rowEls.forEach((r, id) => syncRowPct(id));
+        markDirty();
+      },
+      onblur: (e) => { e.target.value = centsToField(d.incomeCents); }
+    });
+    const side = h('div', { class: 'plan-side' },
+      h('div', { class: 'card' },
+        h('label', { class: 'field-label', for: 'incomeInput' }, ic('wallet', 14), 'Monthly take-home income'),
+        h('div', { class: 'money-input xl' }, h('span', null, '$'), incomeInput),
+        h('div', { id: 'planDonut', style: { margin: '18px 0 6px' } }),
+        h('div', { class: 'alloc-summary', id: 'planSummary' }),
+        h('div', { class: 'legend', id: 'planLegend' })));
+
+    const fixedCount = d.categories.filter((c) => c.fixed_recurring).length;
+    const list = h('div', { class: 'card' },
+      h('div', { class: 'card-head' },
+        h('h3', null, ic('list', 16), 'Categories'),
+        h('span', { class: 'save-state', id: 'saveState' }),
+        h('span', { class: 'spacer' }),
+        fixedCount ? h('button', { class: 'btn small', id: 'stampAll', title: 'Log every fixed bill not yet logged this month', onclick: stampAll }, ic('check', 14), 'Log bills') : null,
+        h('button', { class: 'btn small primary', onclick: addCategory }, ic('plus', 14), 'Add category')),
+      h('div', { class: 'cat-rows', id: 'catRows' }, d.categories.map((c, i) => buildRow(c, i))),
+      h('div', { class: 'unalloc-row', id: 'unallocRow' }),
+      h('div', { class: 'plan-hint' }, ic('info', 14), h('span', null,
+        'Click a category’s icon to change its icon and colour. ', h('b', null, 'Rollover'), ' carries last month’s leftover (or overspend) forward. ',
+        h('b', null, 'Fixed bill'), ' categories can be logged in one click each month, and duplicates from other devices are merged automatically.')));
+
+    root.append(h('div', { class: 'plan-grid' }, side, list));
+    updatePlanDerived();
+    setSaveState(isDirty() ? 'dirty' : 'saved');
+  }
+
+  function buildRow(c, index) {
+    const d = state.draft;
+    const snapCat = state.snap && state.snap.categories.find((x) => x.id === c.id);
+    const iconKey = C.resolveIcon(c);
+    const iconBtn = h('button', { class: 'chip-ic', style: { '--c': c.color }, title: 'Change icon and colour', onclick: () => openLook(c) }, ic(iconKey, 18));
+    const amt = h('input', {
+      value: centsToField(c.allocatedCents), inputmode: 'decimal', autocomplete: 'off', title: 'Allocated amount (math like 450+120 works)',
+      oninput: (e) => {
+        const v = parseMoneyField(e.target.value);
+        if (v === null || v < 0) return;
+        c.allocatedCents = v; syncRowPct(c.id); markDirty();
+      },
+      onblur: (e) => { e.target.value = centsToField(c.allocatedCents); }
+    });
+    const pctNum = h('input', {
+      inputmode: 'decimal', autocomplete: 'off', title: 'Percent of income',
+      oninput: (e) => {
+        const p = parseFloat(e.target.value);
+        if (!Number.isFinite(p) || p < 0) return;
+        c.allocatedCents = Math.round((d.incomeCents * p) / 100);
+        amt.value = centsToField(c.allocatedCents);
+        setRange(range, Math.min(100, p));
+        markDirty();
+      },
+      onblur: () => syncRowPct(c.id, true)
+    });
+    const range = h('input', {
+      type: 'range', class: 'range', min: '0', max: '100', step: '0.5', title: 'Percent of income', style: { '--c': c.color },
+      oninput: (e) => {
+        const p = parseFloat(e.target.value);
+        c.allocatedCents = Math.round((d.incomeCents * p) / 100);
+        amt.value = centsToField(c.allocatedCents);
+        pctNum.value = pctText(p);
+        setRange(range, p);
+        markDirty();
+      }
+    });
+    const rollBtn = h('button', { class: 'toggle-pill', 'aria-pressed': String(!!c.rollover), title: 'Carry unused balance (or overspend) from last month',
+      onclick: () => { c.rollover = !c.rollover; rollBtn.setAttribute('aria-pressed', String(c.rollover)); markDirty(); } }, ic('repeat', 13), 'Rollover');
+    const fixBtn = h('button', { class: 'toggle-pill', 'aria-pressed': String(!!c.fixed_recurring), title: 'Fixed recurring bill: log it in one click each month',
+      onclick: () => { c.fixed_recurring = !c.fixed_recurring; fixBtn.setAttribute('aria-pressed', String(c.fixed_recurring)); markDirty(); renderStamp(c.id); } }, ic('pin', 13), 'Fixed bill');
+    const carry = h('span', { class: 'carry' });
+    const stampSlot = h('span');
+    const row = h('div', { class: 'cat-row', 'data-id': c.id },
+      h('div', { class: 'cat-line' },
+        iconBtn,
+        h('input', {
+          class: 'cat-name', value: c.name, maxlength: '60', title: 'Rename',
+          oninput: (e) => { c.name = e.target.value; if (!c.icon) iconBtn.replaceChildren(ic(C.resolveIcon(c), 18)); markDirty(); },
+          onblur: (e) => { if (!c.name.trim()) { c.name = 'Untitled'; e.target.value = c.name; markDirty(); } }
+        }),
+        h('div', { class: 'money-input cat-amt' }, h('span', null, '$'), amt),
+        h('div', { class: 'money-input cat-pct' }, pctNum, h('span', null, '%')),
+        h('div', { class: 'row-actions' },
+          h('button', { class: 'icon-btn', title: 'Move up', disabled: index === 0, onclick: () => moveCategory(index, -1) }, ic('up', 15)),
+          h('button', { class: 'icon-btn', title: 'Move down', disabled: index === d.categories.length - 1, onclick: () => moveCategory(index, 1) }, ic('downArrow', 15)),
+          h('button', { class: 'icon-btn', title: 'Remove category', onclick: () => removeCategory(index) }, ic('trash', 15)))),
+      h('div', { class: 'cat-line wrap' }, range, rollBtn, fixBtn, carry, stampSlot));
+    state.rowEls.set(c.id, { row, amt, pctNum, range, carry, stampSlot, iconBtn, cat: c });
+    syncRowPct(c.id, true);
+    renderCarry(c.id, snapCat);
+    renderStamp(c.id);
+    return row;
+  }
+
+  function setRange(range, p) { range.value = String(p); range.style.setProperty('--p', p + '%'); }
+
+  function syncRowPct(id, force) {
+    const r = state.rowEls.get(id);
+    if (!r) return;
+    const inc = state.draft.incomeCents;
+    const p = inc > 0 ? (r.cat.allocatedCents / inc) * 100 : 0;
+    if (force || document.activeElement !== r.pctNum) r.pctNum.value = pctText(p);
+    if (document.activeElement !== r.range) setRange(r.range, Math.min(100, p));
+    r.range.disabled = inc <= 0;
+    r.pctNum.disabled = inc <= 0;
+  }
+
+  function renderCarry(id, snapCat) {
+    const r = state.rowEls.get(id);
+    if (!r) return;
+    r.carry.replaceChildren();
+    r.carry.className = 'carry';
+    if (snapCat && snapCat.rollover && snapCat.carry !== 0) {
+      r.carry.classList.add(snapCat.carry > 0 ? 'pos' : 'neg');
+      r.carry.append(ic('repeat', 12), money(snapCat.carry), ' carried');
+      r.carry.title = 'Carried from last month: effective budget ' + fmt(snapCat.effective);
+    }
+  }
+
+  function renderStamp(id) {
+    const r = state.rowEls.get(id);
+    if (!r) return;
+    r.stampSlot.replaceChildren();
+    if (!r.cat.fixed_recurring) return;
+    const snapCat = state.snap && state.snap.categories.find((x) => x.id === id);
+    if (snapCat && snapCat.fixedStamped) {
+      r.stampSlot.append(h('button', { class: 'btn small stamp-btn done', disabled: true, title: 'Already logged this month' }, ic('checkCircle', 14), 'Logged'));
+    } else {
+      r.stampSlot.append(h('button', { class: 'btn small stamp-btn', title: 'Add this bill to this month’s spending', onclick: () => stampFixed(id) }, ic('check', 14), 'Log ', money(r.cat.allocatedCents)));
+    }
+  }
+
+  function updatePlanFromSnap() {
+    state.rowEls.forEach((r, id) => {
+      renderCarry(id, state.snap.categories.find((x) => x.id === id));
+      renderStamp(id);
+    });
+  }
+
+  function highlightCat(id) {
+    state.rowEls.forEach((r, rid) => r.row.classList.toggle('hl', rid === id));
+    document.querySelectorAll('#planDonut .donut-seg').forEach((el) => el.classList.toggle('hl', el.dataset.id === id));
+  }
+
+  function updatePlanDerived() {
+    const d = state.draft;
+    if (!d) return;
+    const { segs, alloc, unalloc, total } = planSegments(d);
+    const over = unalloc < 0;
+    const rings = [{ radius: 104, thickness: 30, total, segments: segs }];
+    if (over) rings.push({ radius: 126, thickness: 7, track: false, total: alloc, segments: [{ value: d.incomeCents, color: 'transparent' }, { id: '__over__', label: 'Over-allocated', value: -unalloc, color: C.OVER_COLOR }] });
+    const center = over ? [fmtShort(-unalloc), 'over-allocated', true, true]
+      : [d.incomeCents > 0 ? Math.round((alloc / d.incomeCents) * 100) + '%' : '—', 'of income planned', false, false];
+    const donutEl = $('#planDonut');
+    if (donutEl) donutEl.replaceChildren(donut(272, rings, center, highlightCat, (id) => {
+      const r = state.rowEls.get(id);
+      if (r) { r.amt.focus(); r.amt.select(); r.row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }));
+    const sum = $('#planSummary');
+    if (sum) sum.replaceChildren(
+      stat('Planned', 'pie', money(alloc), '', d.incomeCents > 0 ? pctText((alloc / d.incomeCents) * 100) + '% of income' : ''),
+      stat(over ? 'Over by' : 'Unallocated', over ? 'alert' : 'wallet', money(Math.abs(unalloc)), over ? 'bad' : (unalloc === 0 && d.incomeCents > 0 ? 'good' : ''),
+        over ? 'reduce a category' : unalloc === 0 && d.incomeCents > 0 ? 'every dollar has a job' : 'still to assign'));
+    const leg = $('#planLegend');
+    if (leg) leg.replaceChildren(...d.categories.map((c) => h('span', null, h('span', { class: 'dot', style: { background: c.color } }), c.name)),
+      ...(unalloc > 0 ? [h('span', null, h('span', { class: 'dot', style: { background: C.UNALLOCATED_COLOR } }), 'Unallocated')] : []));
+    const ur = $('#unallocRow');
+    if (ur) {
+      ur.className = 'unalloc-row' + (over ? ' over' : '');
+      ur.replaceChildren(ic(over ? 'alert' : 'wallet', 18),
+        h('span', { class: 'grow' }, over ? 'Over-allocated: categories add up to more than income' : 'Unallocated'),
+        money(Math.abs(unalloc)),
+        h('span', { class: 'muted small' }, d.incomeCents > 0 ? pctText((Math.abs(unalloc) / d.incomeCents) * 100) + '%' : ''));
+    }
+  }
+
+  function setSaveState(kind, msg) {
+    const el = $('#saveState');
+    if (!el) return;
+    el.className = 'save-state ' + kind;
+    const text = kind === 'saving' ? 'Saving…' : kind === 'dirty' ? 'Unsaved changes' : kind === 'error' ? 'Save failed: ' + msg : 'Saved';
+    el.replaceChildren(ic(kind === 'error' ? 'alert' : kind === 'saved' ? 'check' : 'clock', 13), text);
+    el.title = 'plan-' + state.month + '.json';
+  }
+
+  function markDirty() {
+    state.draftVersion++;
+    updatePlanDerived();
+    setSaveState('dirty');
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(flushSave, 700);
+  }
+
+  async function flushSave() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = null;
+    if (state.savePromise) await state.savePromise;
+    if (!state.draft || !isDirty()) return;
+    const version = state.draftVersion;
+    const plan = clone(state.draft);
+    setSaveState('saving');
+    state.savePromise = (async () => {
+      try {
+        const snap = await api.savePlan(plan);
+        state.savedVersion = version;
+        if (snap.month === state.month) { state.snap = snap; updatePlanFromSnap(); renderJotCats(); renderBanners(); }
+        setSaveState(isDirty() ? 'dirty' : 'saved');
+      } catch (e) { setSaveState('error', e.message); }
+    })();
+    await state.savePromise;
+    state.savePromise = null;
+  }
+
+  async function createPlan(mode) {
+    try {
+      const snap = await api.createPlan(state.month, mode);
+      state.draft = null; state.draftVersion = state.savedVersion = 0;
+      applySnapshot(snap);
+      renderPlan();
+      toast(mode === 'clone' ? 'Cloned last month’s plan' : 'Plan created', false, mode === 'clone' ? 'copy' : 'sparkles');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  function addCategory() {
+    const d = state.draft;
+    const used = d.categories.map((c) => c.color);
+    const color = C.PALETTE.find((p) => used.indexOf(p) === -1) || C.PALETTE[d.categories.length % C.PALETTE.length];
+    const cat = { id: C.newCategoryId('New category', d.categories.map((c) => c.id)), name: 'New category', color, icon: '', allocatedCents: 0, rollover: false, fixed_recurring: false };
+    d.categories.push(cat);
+    markDirty();
+    renderPlan();
+    const r = state.rowEls.get(cat.id);
+    if (r) { const n = r.row.querySelector('.cat-name'); n.focus(); n.select(); r.row.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  function moveCategory(i, delta) {
+    const arr = state.draft.categories;
+    const j = i + delta;
+    if (j < 0 || j >= arr.length) return;
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    markDirty();
+    renderPlan();
+  }
+
+  async function removeCategory(i) {
+    const cat = state.draft.categories[i];
+    const used = state.snap.transactions.filter((t) => t.cat_id === cat.id).length;
+    const msg = used ? plural(used, 'transaction') + ' this month use “' + cat.name + '”. They’ll stay, shown as Uncategorized.' : '“' + cat.name + '” has no spending this month.';
+    if (!(await confirmBox('Remove ' + cat.name + '?', msg, 'Remove', true, 'trash'))) return;
+    state.draft.categories.splice(i, 1);
+    markDirty();
+    renderPlan();
+  }
+
+  async function stampFixed(id) {
+    await flushSave();
+    try {
+      const snap = await api.stampFixed(state.month, id);
+      applySnapshot(snap);
+      const cat = snap.categories.find((c) => c.id === id);
+      toast('Logged ' + (state.privacy ? cat.name : fmt(cat.allocated) + ' for ' + cat.name), false, 'checkCircle');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function stampAll() {
+    await flushSave();
+    const todo = state.snap.categories.filter((c) => c.fixed_recurring && !c.fixedStamped && c.allocated > 0);
+    if (!todo.length) { toast('All fixed bills are already logged for ' + C.monthLabel(state.month), false, 'check'); return; }
+    let snap = state.snap;
+    try {
+      for (const c of todo) snap = await api.stampFixed(state.month, c.id);
+      applySnapshot(snap);
+      toast('Logged ' + plural(todo.length, 'fixed bill'), false, 'checkCircle');
+    } catch (e) { toast(e.message, true); reload(); }
+  }
+
+  // icon & colour picker
+  function openLook(cat) {
+    const dlg = $('#lookDialog');
+    const draw = () => {
+      const key = C.resolveIcon(cat);
+      $('#lookPreview').replaceChildren(chip(key, cat.color, 'lg'));
+      $('#lookTitle').textContent = cat.name;
+      $('#lookSub').textContent = cat.icon ? 'Custom icon' : 'Icon picked automatically from the name';
+      $('#lookColors').replaceChildren(
+        ...C.PALETTE.map((c) => h('button', { class: c.toUpperCase() === cat.color.toUpperCase() ? 'sel' : '', style: { background: c }, title: c,
+          onclick: () => { cat.color = c; changed(); } })),
+        h('label', { title: 'Custom colour' }, ic('palette', 15),
+          h('input', { type: 'color', value: cat.color, oninput: (e) => { cat.color = e.target.value.toUpperCase(); changed(); } })));
+      $('#lookIcons').replaceChildren(...IC.CATEGORY_KEYS.map((k) => h('button', {
+        class: k === key ? 'sel' : '', style: { '--c': cat.color }, title: k, onclick: () => { cat.icon = k; changed(); }
+      }, ic(k, 20))));
+    };
+    const changed = () => {
+      draw();
+      const r = state.rowEls.get(cat.id);
+      if (r) { r.iconBtn.style.setProperty('--c', cat.color); r.iconBtn.replaceChildren(ic(C.resolveIcon(cat), 18)); r.range.style.setProperty('--c', cat.color); }
+      markDirty();
+    };
+    $('#lookAuto').onclick = () => { cat.icon = ''; changed(); };
+    $('#lookDone').onclick = () => dlg.close();
+    draw();
+    dlg.showModal();
+  }
+
+  // ───────────────────────── dialogs ─────────────────────────
+  function confirmBox(title, message, okLabel, danger, icon) {
+    return new Promise((resolve) => {
+      const dlg = $('#confirmDialog');
+      $('#confirmTitle').textContent = title;
+      $('#confirmMsg').textContent = message;
+      const icEl = $('#confirmIc');
+      icEl.className = 'dialog-ic' + (danger ? ' danger' : '');
+      icEl.replaceChildren(ic(icon || (danger ? 'trash' : 'info'), 18));
+      const ok = $('#confirmOk');
+      ok.textContent = okLabel || 'OK';
+      ok.className = 'btn ' + (danger ? 'danger' : 'primary');
+      const done = (v) => { dlg.close(); ok.onclick = null; $('#confirmCancel').onclick = null; resolve(v); };
+      ok.onclick = () => done(true);
+      $('#confirmCancel').onclick = () => done(false);
+      dlg.oncancel = (e) => { e.preventDefault(); done(false); };
+      dlg.showModal();
+      ok.focus();
+    });
+  }
+
+  function openEdit(t) {
+    state.editing = t;
+    state.editCat = t.cat_id;
+    $('#editAmount').value = centsToField(t.amountCents);
+    $('#editNote').value = t.note || '';
+    $('#editDate').value = t.date;
+    const cats = (state.snap.plan ? state.snap.categories : state.snap.jotCategories).map((c) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon }));
+    if (!cats.some((c) => c.id === t.cat_id)) cats.push({ id: t.cat_id, name: t.catName + ' (not in plan)', color: t.catColor, icon: t.catIcon });
+    const box = $('#editCats');
+    const draw = () => box.replaceChildren(...cats.map((c) => h('button', {
+      type: 'button', class: c.id === state.editCat ? 'sel' : '', style: { '--c': c.color },
+      onclick: () => { state.editCat = c.id; draw(); }
+    }, chip(c.icon, c.color, 'sm'), c.name)));
+    draw();
+    const mv = () => {
+      const d = $('#editDate').value;
+      const moving = C.isValidDate(d) && C.monthOfDate(d) !== C.monthOfDate(t.date);
+      $('#editMove').hidden = !moving;
+      if (moving) $('#editMove').textContent = 'This will move it to ' + C.monthLabel(C.monthOfDate(d)) + '.';
+    };
+    $('#editDate').oninput = mv; mv();
+    $('#editError').hidden = true;
+    $('#editDialog').showModal();
+    $('#editAmount').focus();
+    $('#editAmount').select();
+  }
+
+  async function submitEdit(e) {
+    e.preventDefault();
+    const t = state.editing;
+    if (!t) return;
+    const cents = parseMoneyField($('#editAmount').value);
+    const date = $('#editDate').value;
+    const err = $('#editError');
+    if (cents === null || cents === 0) { err.textContent = 'Enter a non-zero amount'; err.hidden = false; return; }
+    if (!C.isValidDate(date)) { err.textContent = 'Pick a valid date'; err.hidden = false; return; }
+    try {
+      await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value });
+      $('#editDialog').close();
+      state.editing = null;
+      toast(C.monthOfDate(date) !== C.monthOfDate(t.date) ? 'Moved to ' + C.monthLabel(C.monthOfDate(date)) : 'Changes saved', false, 'check');
+      await reload();
+    } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  }
+
+  async function deleteTx(t) {
+    const label = (state.privacy ? '' : fmt(t.amountCents) + ' · ') + (t.note || t.catName);
+    if (!(await confirmBox('Delete this transaction?', label + '. A delete event is added to your log; the original line stays untouched, so other devices agree.', 'Delete', true, 'trash'))) return;
+    try {
+      await api.deleteTx(t.id, t.date);
+      toast('Transaction deleted', false, 'trash');
+      await reload();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ───────────────────────── SETTINGS ─────────────────────────
+  function renderSettings() {
+    const root = $('#view-settings');
+    root.replaceChildren();
+    const cfg = state.config;
+    const snap = state.snap;
+    const authorInput = h('input', { class: 'input', value: cfg.author, maxlength: '24', style: { maxWidth: '240px' } });
+    const ownFile = C.txFileName(cfg.deviceId, state.month);
+    const row = (icon, title, sub, content) => h('div', { class: 'set-row' }, h('span', { class: 'chip-ic', style: { '--c': '#7C8CFF' } }, ic(icon, 18)),
+      h('div', { class: 'lbl' }, title, sub ? h('small', null, sub) : null), h('div', null, content));
+    root.append(h('div', { class: 'settings' },
+      h('div', { class: 'card' },
+        row('folder', 'Budget folder', 'The Syncthing folder shared by every device.',
+          h('div', null, h('div', { class: 'folder-pill', style: { marginTop: 0 } }, ic('folder', 16), cfg.folderName),
+            h('div', { class: 'inline', style: { marginTop: '10px' } }, h('button', { class: 'btn small', onclick: changeFolder }, ic('folderOpen', 14), 'Change folder…')))),
+        row('user', 'Your name', 'Shown next to everything you add from this browser.',
+          h('div', { class: 'inline' }, authorInput,
+            h('button', { class: 'btn small primary', onclick: async () => {
+              try { state.config = await api.setAuthor(authorInput.value); renderChrome(); renderJot(); toast('Name updated', false, 'user'); } catch (e) { toast(e.message, true); }
+            } }, 'Save'))),
+        row('laptop', 'This device', 'Each device only ever writes its own log, which is why Syncthing never has to merge anything.',
+          h('div', null, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Writes to ', h('code', null, ownFile)))),
+        row('files', 'Logs this month', C.monthLabel(state.month),
+          h('div', { class: 'file-list' }, snap && snap.files.length ? snap.files.map((n) => h('div', { class: n === ownFile ? 'me' : '' }, n + (n === ownFile ? '  ← this device' : ''))) : 'No transaction logs yet for this month.')),
+        row('lock', 'Privacy', null,
+          h('div', { class: 'muted', style: { lineHeight: '1.55' } }, 'Epoch runs entirely in this browser tab and is forbidden from making network requests. There’s no account, no telemetry and no cloud. Your data is plain JSON in your folder, readable by any text editor.')),
+        row('heart', 'Support Epoch', 'Version ' + cfg.version,
+          h('div', null,
+            h('div', { class: 'muted', style: { lineHeight: '1.55' } }, 'Epoch is free and open source. If it helps your household, you can buy me a coffee on Ko-fi.'),
+            h('div', { style: { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' } },
+              h('a', { class: 'btn', href: 'https://ko-fi.com/lionblaze55', target: '_blank', rel: 'noopener' }, ic('coffee', 16), 'Ko-fi'),
+              h('a', { class: 'btn', href: 'https://github.com/lionblaze55/epoch/wiki', target: '_blank', rel: 'noopener' }, ic('book', 16), 'Help & wiki')))))));
+  }
+
+  async function changeFolder() {
+    try {
+      const r = await api.chooseFolder();
+      if (!r) return;
+      if (r.error) { toast(r.error, true); return; }
+      if (!(await confirmBox('Switch budget folder?', 'Switch to “' + r.dir + '”. It has ' + plural(r.planFiles, 'plan file') + ' and ' + plural(r.txFiles, 'transaction log') + '.', 'Switch', false, 'folderOpen'))) return;
+      await flushSave();
+      state.config = await api.completeSetup(null, state.config.author);
+      state.draft = null; state.planBuilt = false; state.draftVersion = state.savedVersion = 0;
+      await reload();
+      renderSettings();
+      toast('Budget folder changed', false, 'folder');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ───────────────────────── QUICK ADD ─────────────────────────
+  function renderJot() {
+    const j = $('#jot');
+    j.replaceChildren(
+      h('div', { class: 'jot-head' }, h('h3', null, ic('zap', 18), 'Quick add'), h('span', { class: 'spacer' }),
+        h('span', { class: 'badge' }, avatar(state.config.author, true), state.config.author)),
+      h('div', { class: 'jot-display', id: 'jotDisplay', title: 'Type numbers and + − × ÷, Enter to save' },
+        h('div', { class: 'jot-expr', id: 'jotExpr' }),
+        h('div', { class: 'jot-result', id: 'jotResult' }),
+        h('div', { class: 'jot-cat-line', id: 'jotCatLine' })),
+      h('div', { class: 'keypad' },
+        ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '(', ')', '00'].map((k) =>
+          h('button', { class: 'key' + (OPS.includes(k) ? ' op' : '') + (['⌫', 'C', '(', ')', '00'].includes(k) ? ' fn' : ''), title: k === '⌫' ? 'Backspace' : k === 'C' ? 'Clear' : null, onclick: () => jotKey(k) },
+            k === '⌫' ? ic('backspace', 20) : k))),
+      h('div', { class: 'jot-section' }, h('span', null, 'Category'), h('span', { class: 'money', id: 'jotLeftTotal' })),
+      h('div', { class: 'jot-cats', id: 'jotCats' }),
+      h('div', { class: 'jot-row' },
+        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
+        h('input', { class: 'input', id: 'jotDate', type: 'date', value: state.jot.date, oninput: (e) => { state.jot.date = e.target.value; } })),
+      h('button', { class: 'btn primary jot-save', id: 'jotSave', onclick: saveJot }, ic('check', 20), h('span', { id: 'jotSaveLabel' }, 'Add expense')),
+      h('div', { class: 'jot-flash', id: 'jotFlash' }),
+      h('div', { class: 'jot-hint' }, 'Type anywhere: ', h('kbd', null, '0–9'), ' ', h('kbd', null, '+ − * /'), ' then ', h('kbd', null, 'Enter')));
+    renderJotDisplay();
+    renderJotCats();
+  }
+
+  function renderJotDisplay() {
+    const e = state.jot.expr;
+    const v = C.evalExpression(e);
+    const hasOp = /[+−×÷()]/.test(e.replace(/^−/, ''));
+    $('#jotExpr').textContent = hasOp ? e : '';
+    const res = $('#jotResult');
+    res.className = 'jot-result num' + (!e || v === null ? ' dim' : '') + (v !== null && v < 0 ? ' refund' : '');
+    res.textContent = e ? (v === null ? e : fmt(C.toCents(v))) : '$0.00';
+    const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
+    const line = $('#jotCatLine');
+    line.replaceChildren();
+    if (cat) line.append(chip(cat.icon, cat.color, 'sm'), cat.name);
+    else line.append(h('span', { style: { color: 'var(--faint)' } }, 'Pick a category below'));
+    $('#jotSaveLabel').textContent = v !== null && v < 0 ? 'Add refund' : 'Add expense';
+  }
+
+  function renderJotCats() {
+    const box = $('#jotCats');
+    if (!box || !state.snap) return;
+    const snap = state.snap;
+    const cats = snap.jotCategories;
+    box.replaceChildren();
+    const lt = $('#jotLeftTotal');
+    if (lt) lt.textContent = snap.plan ? fmt(snap.totals.effective - snap.totals.spent) + ' left' : '';
+    if (!cats.length) {
+      box.append(h('div', { class: 'jot-empty' }, 'No categories yet. ', h('button', { class: 'btn small', onclick: () => setView('plan') }, 'Make a plan')));
+      return;
+    }
+    if (state.jot.catId && !cats.some((c) => c.id === state.jot.catId)) state.jot.catId = null;
+    const byId = new Map(snap.categories.map((c) => [c.id, c]));
+    cats.forEach((c) => {
+      const v = byId.get(c.id);
+      const frac = v && v.effective > 0 ? Math.min(1, v.spent / v.effective) : 0;
+      box.append(h('button', {
+        class: 'jot-cat' + (state.jot.catId === c.id ? ' sel' : ''), style: { '--c': c.color }, title: c.name,
+        onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; renderJotCats(); renderJotDisplay(); }
+      },
+        chip(c.icon, c.color, 'sm'),
+        h('span', { class: 'nm' }, c.name),
+        v ? h('span', { class: 'lf money' + (v.remaining < 0 ? ' neg' : '') }, v.remaining < 0 ? fmtShort(-v.remaining) + ' over' : fmtShort(v.remaining) + ' left') : h('span', { class: 'lf' }, ' '),
+        v ? h('span', { class: 'mini' }, h('i', { class: v.remaining < 0 ? 'over' : '', style: { width: (frac * 100) + '%' } })) : null));
+    });
+  }
+
+  function jotKey(k) {
+    let e = state.jot.expr;
+    const last = e.slice(-1);
+    const seg = e.split(/[+−×÷()]/).pop();
+    if (k === 'C') e = '';
+    else if (k === '⌫') e = e.slice(0, -1);
+    else if (OPS.includes(k)) {
+      if (!e || last === '(') { if (k === '−') e += k; }
+      else if (OPS.includes(last)) e = e.slice(0, -1) + k;
+      else e += k;
+    } else if (k === '.') {
+      if (!seg.includes('.') && last !== ')') e += seg ? '.' : '0.';
+    } else if (k === '(') {
+      if (!e || OPS.includes(last) || last === '(') e += k;
+    } else if (k === ')') {
+      const open = (e.match(/\(/g) || []).length - (e.match(/\)/g) || []).length;
+      if (open > 0 && !OPS.includes(last) && last !== '(') e += k;
+    } else {
+      if (last === ')') return;
+      const dec = seg.split('.')[1];
+      if (dec !== undefined && dec.length + k.length > 2) return;
+      if (seg === '0' && k !== '.') e = e.slice(0, -1);
+      e += k;
+    }
+    state.jot.expr = e.slice(0, 48);
+    renderJotDisplay();
+  }
+
+  function jotFlash(msg, isErr) {
+    const f = $('#jotFlash');
+    f.replaceChildren();
+    if (msg) f.append(ic(isErr ? 'alert' : 'checkCircle', 15), msg);
+    f.className = 'jot-flash' + (isErr ? ' err' : '');
+    clearTimeout(jotFlash.t);
+    jotFlash.t = setTimeout(() => { f.replaceChildren(); }, isErr ? 2600 : 2600);
+  }
+
+  async function saveJot() {
+    if (state.jot.saving) return;
+    const v = C.evalExpression(state.jot.expr);
+    if (v === null || C.toCents(v) === 0) { jotFlash('Enter an amount', true); return; }
+    const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
+    if (!cat) { jotFlash('Pick a category', true); return; }
+    if (!C.isValidDate(state.jot.date)) { jotFlash('Pick a valid date', true); return; }
+    state.jot.saving = true;
+    try {
+      const cents = C.toCents(v);
+      const res = await api.addTx({ date: state.jot.date, cat_id: cat.id, amountCents: cents, note: state.jot.note.trim() });
+      const disp = $('#jotDisplay');
+      disp.classList.add('saved');
+      setTimeout(() => disp.classList.remove('saved'), 900);
+      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''));
+      state.jot.expr = ''; state.jot.note = ''; state.jot.catId = null; state.jot.date = C.localDateISO();
+      $('#jotNote').value = ''; $('#jotDate').value = state.jot.date;
+      await reload();
+      renderJotDisplay();
+    } catch (e) {
+      jotFlash(e.message, true);
+    } finally {
+      state.jot.saving = false;
+    }
+  }
+
+  function onKeyDown(e) {
+    if ($('#app').hidden || document.querySelector('dialog[open]')) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const map = { '*': '×', x: '×', X: '×', '/': '÷', '-': '−', '+': '+', ',': '.', '.': '.', '(': '(', ')': ')' };
+    let k = null;
+    if (/^[0-9]$/.test(e.key)) k = e.key;
+    else if (map[e.key]) k = map[e.key];
+    else if (e.key === 'Backspace') k = '⌫';
+    else if (e.key === 'Escape') k = 'C';
+    else if (e.key === 'Enter') { e.preventDefault(); saveJot(); return; }
+    if (k) { e.preventDefault(); jotKey(k); }
+  }
+
+  // ───────────────────────── gates ─────────────────────────
+  function showOnly(id) { ['setup', 'reconnect', 'unsupported', 'app'].forEach((n) => { $('#' + n).hidden = n !== id; }); }
+
+  function showSetup() {
+    showOnly('setup');
+    const cfg = state.config;
+    if (cfg.author) $('#setupAuthor').value = cfg.author;
+    const update = () => { $('#setupDone').disabled = !(state.setupDir && $('#setupAuthor').value.trim()); };
+    $('#setupAuthor').oninput = update;
+    $('#setupAuthor').onkeydown = (e) => { if (e.key === 'Enter' && !$('#setupDone').disabled) $('#setupDone').click(); };
+    $('#setupPick').onclick = async () => {
+      try {
+        const r = await api.chooseFolder();
+        if (!r) return;
+        const pill = $('#setupFolder');
+        pill.hidden = false;
+        const err = $('#setupError');
+        if (r.error) {
+          state.setupDir = null; pill.replaceChildren(ic('folder', 16), r.dir); err.textContent = r.error; err.hidden = false;
+        } else {
+          state.setupDir = r.dir; err.hidden = true;
+          pill.replaceChildren(h('span', { class: 'ok' }, ic('checkCircle', 16)), h('b', null, r.dir),
+            h('span', { class: 'muted' }, r.planFiles || r.txFiles ? '· found ' + plural(r.planFiles, 'plan') + ', ' + plural(r.txFiles, 'log') : '· empty folder, a fresh budget starts here'));
+        }
+        update();
+      } catch (e) { toast(e.message, true); }
+    };
+    $('#setupDone').onclick = async () => {
+      try { state.config = await api.completeSetup(state.setupDir, $('#setupAuthor').value); showApp(); }
+      catch (e) { const err = $('#setupError'); err.textContent = e.message; err.hidden = false; }
+    };
+    update();
+    $('#setupAuthor').focus();
+  }
+
+  function showReconnect() {
+    showOnly('reconnect');
+    $('#reconnectName').textContent = api.savedFolderName();
+    $('#reconnectBtn').onclick = async () => {
+      try { state.config = await api.reconnect(); showApp(); }
+      catch (e) { const err = $('#reconnectError'); err.textContent = e.message; err.hidden = false; }
+    };
+    $('#reconnectOther').onclick = () => showSetup();
+  }
+
+  let appBound = false;
+  function showApp() {
+    showOnly('app');
+    if (!appBound) {
+      appBound = true;
+      document.querySelectorAll('.nav-item').forEach((t) => t.addEventListener('click', () => setView(t.dataset.view)));
+      $('#prevMonth').addEventListener('click', () => setMonth(C.prevMonth(state.month)));
+      $('#nextMonth').addEventListener('click', () => setMonth(C.nextMonth(state.month)));
+      $('#thisMonth').addEventListener('click', () => setMonth(C.localMonth()));
+      $('#privacyBtn').addEventListener('click', () => {
+        state.privacy = !state.privacy;
+        api.setPrivacy(state.privacy);
+        renderChrome();
+        if (state.view !== 'plan') renderView();
+        toast(state.privacy ? 'Privacy on: amounts hidden. Click the eye to show them.' : 'Amounts visible', false, state.privacy ? 'eyeOff' : 'eye');
+      });
+      $('#editForm').addEventListener('submit', submitEdit);
+      $('#editCancel').addEventListener('click', () => { $('#editDialog').close(); state.editing = null; });
+      document.addEventListener('keydown', onKeyDown);
+      api.onFolderChanged(() => reload());
+      setInterval(() => {
+        const t = C.localDateISO();
+        if (t !== state.today) {
+          if (state.jot.date === state.today) { state.jot.date = t; const d = $('#jotDate'); if (d) d.value = t; }
+          state.today = t;
+          reload();
+        }
+      }, 30000);
+      // Plan edits save after 0.7 s; flush when the tab is hidden and warn before closing mid-save.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+      window.addEventListener('beforeunload', (e) => { if (isDirty()) { flushSave(); e.preventDefault(); e.returnValue = ''; } });
+    }
+    renderJot();
+    setView(state.view);
+    reload();
+  }
+
+  async function init() {
+    hydrateStatic(document);
+    const status = await api.init();
+    state.config = await api.getConfig();
+    state.privacy = state.config.privacy;
+    if (status === 'unsupported') showOnly('unsupported');
+    else if (status === 'reconnect') showReconnect();
+    else if (status === 'setup') showSetup();
+    else showApp();
+  }
+
+  init().catch((e) => { document.body.textContent = 'Failed to start: ' + e.message; });
+})();

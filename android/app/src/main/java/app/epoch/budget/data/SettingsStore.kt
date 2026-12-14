@@ -1,0 +1,53 @@
+package app.epoch.budget.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import app.epoch.budget.core.Ledger
+import kotlinx.coroutines.flow.first
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "epoch_settings")
+
+data class AppSettings(
+    val treeUri: String?,
+    val deviceId: String,
+    val author: String,
+    val privacy: Boolean,
+)
+
+/** Local-only app config (never inside the sync folder). */
+class SettingsStore(private val context: Context) {
+    private object Keys {
+        val TREE_URI = stringPreferencesKey("tree_uri")
+        val DEVICE_ID = stringPreferencesKey("device_id")
+        val AUTHOR = stringPreferencesKey("author")
+        val PRIVACY = booleanPreferencesKey("privacy")
+    }
+
+    /** Loads settings, creating the persistent device id on first launch (e.g. "android-a8f3"). */
+    suspend fun load(): AppSettings {
+        val prefs = context.dataStore.data.first()
+        val existing = prefs[Keys.DEVICE_ID]
+        val deviceId: String = if (existing.isNullOrEmpty()) {
+            val fresh = Ledger.sanitizeDeviceId("android-" + Ledger.randomHex(4))
+            context.dataStore.edit { it[Keys.DEVICE_ID] = fresh }
+            fresh
+        } else {
+            existing
+        }
+        return AppSettings(
+            treeUri = prefs[Keys.TREE_URI],
+            deviceId = deviceId,
+            author = prefs[Keys.AUTHOR] ?: "",
+            privacy = prefs[Keys.PRIVACY] ?: false,
+        )
+    }
+
+    suspend fun setFolder(uri: String) { context.dataStore.edit { it[Keys.TREE_URI] = uri } }
+    suspend fun setAuthor(name: String) { context.dataStore.edit { it[Keys.AUTHOR] = name } }
+    suspend fun setPrivacy(on: Boolean) { context.dataStore.edit { it[Keys.PRIVACY] = on } }
+}

@@ -1,0 +1,3 @@
+# Epoch is small: pre-compile all of the app's own code. Compose/AndroidX profiles are merged in from the libraries.
+HSPLapp/epoch/budget/**->**(**)**
+Lapp/epoch/budget/**;

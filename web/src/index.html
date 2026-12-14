@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <!-- connect-src 'none': the page cannot make any network request. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Epoch</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%23232937' stroke-width='7'/%3E%3Cpath d='M18.70 5.85A10.5 10.5 0 0 1 26.46 16.92' fill='none' stroke='%237C8CFF' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M22.63 24.14A10.5 10.5 0 0 1 10.43 24.90' fill='none' stroke='%2334D399' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M5.73 18.20A10.5 10.5 0 0 1 10.60 6.99' fill='none' stroke='%23F5A524' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ───────── First-run setup ───────── -->
+  <div id="setup" class="gate" hidden>
+    <div class="gate-card">
+      <div class="gate-brand"><span class="logo-slot" data-size="44"></span><div><div class="wordmark">Epoch</div><div class="tagline">Your household budget, in sync. Plain files, zero cloud.</div></div></div>
+
+      <div class="step">
+        <div class="step-ic" data-ic="folder"></div>
+        <div class="step-body">
+          <h3>Pick your Syncthing budget folder</h3>
+          <p>Use the same shared folder on every device, for example <code>~/Sync/Budget</code>. Your browser will ask to let this page edit files in it.</p>
+          <button id="setupPick" class="btn"><span data-ic="folderOpen"></span>Choose folder…</button>
+          <div id="setupFolder" class="folder-pill" hidden></div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-ic" data-ic="user"></div>
+        <div class="step-body">
+          <h3>Who's logging on this device?</h3>
+          <p>Shown next to everything you add, so the household can see who bought what.</p>
+          <input id="setupAuthor" class="input" maxlength="24" placeholder="e.g. Sam, Wife, Husband" autocomplete="off" />
+        </div>
+      </div>
+
+      <div id="setupError" class="error-text" hidden></div>
+      <button id="setupDone" class="btn primary wide" disabled>Start budgeting</button>
+      <div class="gate-foot"><span data-ic="lock"></span>Nothing leaves your devices. Syncthing moves the files; Epoch never touches the network.</div>
+    </div>
+  </div>
+
+  <!-- ───────── Reconnect after a browser restart ───────── -->
+  <div id="reconnect" class="gate" hidden>
+    <div class="gate-card narrow">
+      <div class="gate-brand"><span class="logo-slot" data-size="44"></span><div><div class="wordmark">Epoch</div><div class="tagline">Welcome back</div></div></div>
+      <p class="muted">For your privacy, the browser needs one click before Epoch can open your budget folder again.</p>
+      <div class="folder-pill"><span data-ic="folder"></span><span id="reconnectName"></span></div>
+      <div id="reconnectError" class="error-text" hidden></div>
+      <button id="reconnectBtn" class="btn primary wide">Open budget folder</button>
+      <button id="reconnectOther" class="btn ghost wide">Use a different folder…</button>
+      <div class="gate-foot"><span data-ic="info"></span>In Chrome, choose “Allow on every visit” to skip this step next time.</div>
+    </div>
+  </div>
+
+  <!-- ───────── Browser without the File System Access API ───────── -->
+  <div id="unsupported" class="gate" hidden>
+    <div class="gate-card narrow">
+      <div class="gate-brand"><span class="logo-slot" data-size="44"></span><div><div class="wordmark">Epoch</div><div class="tagline">Your household budget, in sync.</div></div></div>
+      <div class="notice"><span data-ic="alert"></span><div><b>This browser can't open local folders.</b><br />
+        Epoch reads and writes your Syncthing folder directly, which needs the File System Access API.
+        Open this file in <b>Chrome</b>, <b>Edge</b>, <b>Brave</b>, <b>Vivaldi</b> or <b>Opera</b> on Linux or Windows.</div></div>
+    </div>
+  </div>
+
+  <!-- ───────── Main app ───────── -->
+  <div id="app" class="app" hidden>
+    <aside class="sidebar">
+      <div class="side-brand"><span class="logo-slot" data-size="30"></span><span class="wordmark sm">Epoch</span></div>
+      <nav class="nav">
+        <button class="nav-item" data-view="insights"><span data-ic="gauge"></span><span class="nav-label">Insights</span></button>
+        <button class="nav-item" data-view="plan"><span data-ic="pie"></span><span class="nav-label">Plan</span></button>
+        <button class="nav-item" data-view="activity"><span data-ic="list"></span><span class="nav-label">Activity</span><span class="nav-count" id="activityCount"></span></button>
+        <button class="nav-item" data-view="settings"><span data-ic="settings"></span><span class="nav-label">Settings</span></button>
+      </nav>
+      <div class="side-foot">
+        <div class="sync-line" id="syncStatus"></div>
+        <div class="who"><span class="avatar" id="authorAvatar"></span><div><div class="who-name" id="authorName"></div><div class="who-dev" id="deviceName"></div></div></div>
+      </div>
+    </aside>
+
+    <section class="center">
+      <header class="topbar">
+        <div class="month-switch">
+          <button id="prevMonth" class="icon-btn" title="Previous month"><span data-ic="left"></span></button>
+          <div class="month-label"><span id="monthLabel"></span><span id="monthSub" class="month-sub"></span></div>
+          <button id="nextMonth" class="icon-btn" title="Next month"><span data-ic="right"></span></button>
+          <button id="thisMonth" class="btn ghost small">Today</button>
+        </div>
+        <div class="top-right">
+          <h1 id="viewTitle" class="view-title"></h1>
+          <button id="privacyBtn" class="icon-btn" title="Hide amounts"></button>
+        </div>
+      </header>
+      <div id="banners" class="banners"></div>
+      <main class="main">
+        <section id="view-insights" class="view" hidden></section>
+        <section id="view-plan" class="view" hidden></section>
+        <section id="view-activity" class="view" hidden></section>
+        <section id="view-settings" class="view" hidden></section>
+      </main>
+    </section>
+
+    <aside id="jot" class="jot"></aside>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <dialog id="editDialog" class="dialog">
+      <form method="dialog" id="editForm">
+        <div class="dialog-head"><span class="dialog-ic" data-ic="edit"></span><h3>Edit transaction</h3></div>
+        <label class="field"><span>Amount</span>
+          <div class="money-input"><span>$</span><input id="editAmount" autocomplete="off" /></div></label>
+        <div class="field"><span>Category</span><div id="editCats" class="cat-pick"></div></div>
+        <div class="field-row">
+          <label class="field grow"><span>Note</span><input id="editNote" class="input" maxlength="200" /></label>
+          <label class="field"><span>Date</span><input id="editDate" type="date" class="input" /></label>
+        </div>
+        <p id="editMove" class="hint warn" hidden></p>
+        <p class="hint">Edits are added as new events; the original line in the log is never rewritten.</p>
+        <div id="editError" class="error-text" hidden></div>
+        <div class="dialog-actions">
+          <button type="button" id="editCancel" class="btn ghost">Cancel</button>
+          <button type="submit" id="editSave" class="btn primary">Save changes</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="confirmDialog" class="dialog small">
+      <div class="dialog-head"><span id="confirmIc" class="dialog-ic"></span><h3 id="confirmTitle"></h3></div>
+      <p id="confirmMsg" class="muted"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirmCancel" class="btn ghost">Cancel</button>
+        <button type="button" id="confirmOk" class="btn primary">OK</button>
+      </div>
+    </dialog>
+
+    <dialog id="lookDialog" class="dialog">
+      <div class="dialog-head"><span id="lookPreview"></span><div><h3 id="lookTitle">Icon &amp; colour</h3><p class="muted small" id="lookSub"></p></div></div>
+      <div class="look-colors" id="lookColors"></div>
+      <div class="look-icons" id="lookIcons"></div>
+      <div class="dialog-actions">
+        <button type="button" id="lookAuto" class="btn ghost">Auto icon</button>
+        <span class="spacer"></span>
+        <button type="button" id="lookDone" class="btn primary">Done</button>
+      </div>
+    </dialog>
+  </div>
+
+  <script src="core.js"></script>
+  <script src="icons.js"></script>
+  <script src="store.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

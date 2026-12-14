@@ -1,0 +1,48 @@
+# Insights
+
+**Insights** answers one question: how are we doing this month?
+
+## The top card
+
+- **Spent** this month, out of the total budgeted.
+- A bar showing how much of the budget is used, with a marker for how far through the month you are. If the bar is behind the marker, you're spending slower than the month is passing.
+- A status line in plain words: **On track**, **Slightly ahead** (spending a little faster than the month, but within the normal 10% range), **Ahead of pace** or **Over budget**, with the amount.
+- **Left to spend** across all categories.
+- **Safe per day**: what's left divided by the days remaining, including today. Spend this or less each day and you'll finish the month within budget.
+
+## Needs attention
+
+A short list of what to look at, if anything:
+
+- categories that are **ahead of pace** (more than 10 percentage points ahead of the month),
+- categories that are **over** their budget,
+- [fixed bills](Rollover-and-Fixed-Bills.md#fixed-bills) not logged yet this month, with a **Log it** button.
+
+If everything's fine, the card says so.
+
+## Planned vs actual
+
+Two ways to compare the plan with what you've actually spent, switched with **Side** and **Rings**:
+
+- **Side by side:** the planned pie next to the spending pie.
+- **Rings:** one chart, with the plan as the outer ring and spending as the inner ring.
+
+## Categories
+
+One card per category, with what you've spent, the amount available (including any [rollover](Rollover-and-Fixed-Bills.md#rollover)), what's left, and a pacing bar:
+
+| Bar colour | Meaning |
+|---|---|
+| Category colour | On track |
+| Amber | Ahead of pace: spent share is more than 10 points ahead of the share of the month gone |
+| Red | Over budget |
+
+Fixed bills are never shown as amber, because they're paid in one go. Spending in a category that no longer exists in the plan shows on an **Uncategorized** card.
+
+## Recent
+
+The latest few entries. Tap **See all** to go to [Activity](Activity.md).
+
+## Other months
+
+Use the arrows by the month name to look back at past months (marked **Closed month**) or ahead at planned ones (**Upcoming**). Tap the month name to come back to today.

@@ -1,0 +1,1 @@
+Epoch is free and open source (GPL-3.0). [Website](https://lionblaze55.github.io/epoch/) · [Download](https://github.com/lionblaze55/epoch/releases/latest/download/epoch.apk) · [Report a problem](https://github.com/lionblaze55/epoch/issues) · [Ko-fi](https://ko-fi.com/lionblaze55). This wiki is generated from `docs/wiki` in the repository; edit it there.

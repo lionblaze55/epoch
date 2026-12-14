@@ -1,0 +1,6 @@
+{"op":"add","id":"fixed-cat_housing-2026-12","ts":"2026-12-01T15:00:00.000Z","date":"2026-12-01","device":"android-a8f3","author":"Wife","cat_id":"cat_housing","amount":2100,"note":"Fixed: Mortgage"}
+{"op":"add","id":"1f136492-7dc4-464b-af1e-a2066e59bfc5","ts":"2026-12-03T15:00:00.000Z","date":"2026-12-03","device":"android-a8f3","author":"Wife","cat_id":"cat_groceries","amount":184.2,"note":"Costco"}
+{"op":"add","id":"19a9b73c-11f2-4f4c-bfd6-77805ffd5444","ts":"2026-12-14T15:00:00.000Z","date":"2026-12-14","device":"android-a8f3","author":"Wife","cat_id":"cat_groceries","amount":84.5,"note":"Aldi"}
+{"op":"add","id":"b4b5bb99-5b01-4a5d-9ffb-44c2c6708c5c","ts":"2026-12-11T15:00:00.000Z","date":"2026-12-11","device":"android-a8f3","author":"Wife","cat_id":"cat_kids","amount":44.99,"note":"Winter boots"}
+{"op":"add","id":"714d1716-0b98-4398-b8d3-a54a02d393fa","ts":"2026-12-13T15:00:00.000Z","date":"2026-12-13","device":"android-a8f3","author":"Wife","cat_id":"cat_fun","amount":35,"note":"Movie"}
+{"op":"add","id":"half-synced","date":"2026-12-1
