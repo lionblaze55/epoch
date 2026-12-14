@@ -1,0 +1,48 @@
+name: Website
+
+# GitHub Pages serves the docs/ folder on main. The page (docs/index.html) is edited by hand;
+# this workflow keeps the generated parts current: it rebuilds the browser version in docs/app/
+# and updates the version and APK size on the page (tools/build_site.py), then commits any change.
+# Runs after every successful release, when the web app changes, or by hand from the Actions tab.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: ['web/src/**', 'web/build.mjs', 'tools/build_site.py', '.github/workflows/website.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Update docs/
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/build_site.py
+
+      - name: Commit changes
+        run: |
+          git add docs/index.html docs/app
+          if git diff --cached --quiet; then echo "Website already up to date."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Website: update version and browser build"
+          git push

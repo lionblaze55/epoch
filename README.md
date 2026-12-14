@@ -1,4 +1,4 @@
-<p><img src="site/favicon.svg" width="64" alt=""></p>
+<p><img src="docs/favicon.svg" width="64" alt=""></p>
 
 # Epoch
 

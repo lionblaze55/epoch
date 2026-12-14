@@ -103,7 +103,7 @@
       h('div', { class: 'bar-fill ' + (status || ''), style: { width: Math.min(100, Math.max(0, frac * 100)) + '%', background: color || 'var(--accent)' } }),
       elapsed !== null ? h('div', { class: 'bar-pace', style: { left: 'calc(' + (elapsed * 100) + '% - 1px)' }, title: Math.round(elapsed * 100) + '% of the month has passed' }) : null);
   }
-  /** Epoch logo mark: a ring of three arcs with even gaps (same geometry as site/favicon.svg). */
+  /** Epoch logo mark: a ring of three arcs with even gaps (same geometry as docs/favicon.svg). */
   function logoMark(size) {
     const svg = s('svg', { width: size, height: size, viewBox: '0 0 32 32', 'aria-hidden': 'true' });
     svg.append(s('circle', { cx: 16, cy: 16, r: 10.5, fill: 'none', stroke: '#232937', 'stroke-width': 7 }));

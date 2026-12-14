@@ -14,7 +14,7 @@ The **Release** workflow then:
 2. builds the release APK and `Epoch.html`,
 3. publishes a release tagged `v1.1.0` with `epoch.apk` and `Epoch.html` attached, the changelog section as notes, and a Ko-fi link.
 
-The **Website** workflow then rebuilds the site so it shows the new version and APK size. If a release for that version already exists, nothing happens, so pushing other changes is safe.
+The **Website** workflow then updates `docs/` so the site shows the new version and APK size, and the browser version on the site matches the release. If a release for that version already exists, nothing happens, so pushing other changes is safe.
 
 To retry a failed release, open the Actions tab, pick **Release** and click **Run workflow**.
 

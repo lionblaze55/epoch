@@ -170,7 +170,7 @@ fun StatusPill(c: CategoryView) = when {
 /** Epoch logo mark: a ring of three arcs (same geometry as the web favicon). */
 @Composable
 fun LogoMark(size: Dp) {
-    // Same ring as the launcher icon and site/favicon.svg: three arcs with even gaps.
+    // Same ring as the launcher icon and docs/favicon.svg: three arcs with even gaps.
     Canvas(Modifier.size(size)) {
         val s = this.size.width / 32f
         val stroke = 7f * s

@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Assemble the website into _site/ for GitHub Pages (or a local preview).
+"""Update the website in docs/, which GitHub Pages serves from the main branch.
 
-- copies site/ (the page, favicon, .nojekyll),
-- copies the screenshots from docs/screenshots/ into _site/img/, so they live in one place,
-- builds the browser version (web/build.mjs) and puts it at _site/app/, so "Open in your
-  browser" works straight from the website,
-- fills in __VERSION__ from versionName in android/app/build.gradle.kts,
-- fills in __APK_SIZE__ from the size of epoch.apk in the latest GitHub release
-  (left out if the release can't be reached, e.g. offline).
+docs/index.html is the page itself and is edited by hand. This script only:
 
-    python3 tools/build_site.py           # then open _site/index.html
+- rebuilds the browser version (web/build.mjs) into docs/app/index.html, so "Open in your
+  browser" always runs the current code,
+- updates the version (from versionName in android/app/build.gradle.kts) and the APK size
+  (from epoch.apk in the latest GitHub release) in the page's data-release and data-version
+  spans. If the release can't be reached (offline, or before the first release), the size is
+  left out,
+- checks that every image the page uses exists.
+
+    python3 tools/build_site.py           # then open docs/index.html
+
+The Website workflow runs it after every release and commits any change.
 """
 import json
 import os
@@ -20,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "_site"
+DOCS = ROOT / "docs"
 REPO = os.environ.get("GITHUB_REPOSITORY", "lionblaze55/epoch")
 
 
@@ -51,30 +55,23 @@ def apk_size() -> str | None:
 
 
 def main():
-    if OUT.exists():
-        shutil.rmtree(OUT)
-    shutil.copytree(ROOT / "site", OUT)
-    (OUT / "img").mkdir(exist_ok=True)
-    for f in sorted((ROOT / "docs/screenshots").glob("*.webp")):
-        shutil.copy2(f, OUT / "img" / f.name)
-    (OUT / ".nojekyll").touch()
-
     # The browser version, as one self-contained page.
     subprocess.run(["node", "build.mjs"], cwd=ROOT / "web", check=True)
-    (OUT / "app").mkdir()
-    shutil.copy2(ROOT / "web/dist/Epoch.html", OUT / "app/index.html")
+    (DOCS / "app").mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "web/dist/Epoch.html", DOCS / "app/index.html")
 
-    page = OUT / "index.html"
+    page = DOCS / "index.html"
     html = page.read_text()
     v, size = version(), apk_size()
-    html = html.replace("__VERSION__", v)
-    html = html.replace("__APK_SIZE__", size) if size else html.replace(" · __APK_SIZE__", "")
+    release = f"v{v} · {size}" if size else f"v{v}"
+    html = re.sub(r"(<small data-release>)[^<]*(</small>)", rf"\g<1>{release}\g<2>", html)
+    html = re.sub(r"(<span data-version>)[^<]*(</span>)", rf"\g<1>v{v}\g<2>", html)
     page.write_text(html)
 
-    missing = [src for src in re.findall(r'src="(img/[^"]+)"', html) if not (OUT / src).exists()]
+    missing = [src for src in re.findall(r'src="([^"]+\.(?:webp|png|svg))"', html) if not (DOCS / src).exists()]
     if missing:
-        raise SystemExit(f"Images referenced but not in docs/screenshots: {missing}")
-    print(f"Built {OUT.relative_to(ROOT)}: version {v}, APK size {size or 'unknown'}")
+        raise SystemExit(f"Images referenced by docs/index.html but missing: {missing}")
+    print(f"Updated docs/: version {v}, APK size {size or 'unknown'}")
 
 
 if __name__ == "__main__":

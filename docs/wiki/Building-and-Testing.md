@@ -48,11 +48,13 @@ They all run on the JVM with Robolectric, so no phone or emulator is needed.
 
 ## Website
 
+GitHub Pages serves the `docs/` folder on `main`. The page is `docs/index.html`; edit it directly and open it in a browser to preview. It uses the screenshots in `docs/screenshots/`.
+
 ```sh
-python3 tools/build_site.py    # → _site/, open _site/index.html
+python3 tools/build_site.py
 ```
 
-It copies `site/`, the screenshots and a fresh build of the browser page (at `_site/app/`), and fills in the version and APK size.
+This rebuilds the browser version into `docs/app/` and updates the version and APK size shown on the page. The **Website** workflow runs it after every release and commits the result, so you rarely need to run it yourself.
 
 ## Wiki
 

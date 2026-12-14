@@ -6,9 +6,11 @@ Epoch is two apps that share a file format, not a backend. Each has its own copy
 epoch/
   android/        Kotlin + Jetpack Compose app
   web/            the browser page, built into one HTML file
-  site/           the website (lionblaze55.github.io/epoch)
-  docs/wiki/      this wiki
-  docs/screenshots/
+  docs/           the website (lionblaze55.github.io/epoch), served by GitHub Pages
+    index.html    the page itself
+    app/          the browser version, built from web/
+    screenshots/
+    wiki/         this wiki
   tools/          icon generator, site builder, docs checker
 ```
 
