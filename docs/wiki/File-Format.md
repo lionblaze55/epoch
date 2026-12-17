@@ -6,7 +6,7 @@ Everything Epoch knows is in these files. They're plain UTF-8 text, so you can r
 
 | File | Contents |
 |---|---|
-| `plan-YYYY-MM.json` | The plan for one month |
+| `plan-YYYY-MM.json` | The plan for one month. Months without one use the newest plan before them |
 | `tx-<device>-YYYY-MM.jsonl` | One device's changes for one month, one JSON object per line |
 
 Anything else in the folder is ignored, including Syncthing's `.sync-conflict-` copies and its temporary files.

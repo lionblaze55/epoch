@@ -8,7 +8,13 @@
 - A bar showing how much of the budget is used, with a marker for how far through the month you are. If the bar is behind the marker, you're spending slower than the month is passing.
 - A status line in plain words: **On track**, **Slightly ahead** (spending a little faster than the month, but within the normal 10% range), **Ahead of pace** or **Over budget**, with the amount.
 - **Left to spend** across all categories.
-- **Safe per day**: what's left divided by the days remaining, including today. Spend this or less each day and you'll finish the month within budget.
+- **Month-end forecast**: how far under or over budget you'll finish if spending carries on like it has so far. For a finished month this shows how it actually ended.
+
+### How the forecast works
+
+Fixed bills count at their planned amount (or what you actually paid, if that was more), whether or not they're logged yet. Every other category is projected from how fast you've been spending in it this month. During the first week there's too little to go on, so the forecast starts from your plan and shifts to your real spending day by day. That way a big shop on the 2nd doesn't make it panic.
+
+If you move money into savings once a month, mark the savings category as a [fixed bill](Rollover-and-Fixed-Bills.md#fixed-bills), so the forecast counts the full amount even before you've logged it. The exact formula is on [Budget maths](Budget-Maths.md#month-end-forecast).
 
 ## Needs attention
 

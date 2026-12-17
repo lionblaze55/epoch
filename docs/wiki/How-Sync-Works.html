@@ -204,7 +204,7 @@
 <h2 id="fixed-bills-logged-twice">Fixed bills logged twice<a class="headerlink" href="#fixed-bills-logged-twice" title="Link to this section">#</a></h2>
 <p>When you log a <a href="Rollover-and-Fixed-Bills.html#fixed-bills">fixed bill</a>, its id isn't random: it's <code>fixed-&lt;category&gt;-&lt;month&gt;</code>, for example <code>fixed-cat_housing-2026-12</code>. If two devices both log the mortgage while offline, both write an add with the same id, and the "first add wins" rule keeps just one. If you delete it and log it again, the new one gets <code>-r2</code>, <code>-r3</code> and so on.</p>
 <h2 id="the-plan-file">The plan file<a class="headerlink" href="#the-plan-file" title="Link to this section">#</a></h2>
-<p>The plan is the one file more than one device can write. It changes rarely and on purpose, so Epoch handles it differently:</p>
+<p>The plan is the one file more than one device can write. It changes rarely and on purpose, so Epoch handles it differently. A new month doesn't create a plan file at all: it uses the newest plan before it, and gets a file only when someone changes its plan. So the start of a month never has two devices racing to create the same file.</p>
 <ul>
 <li>It's written whole, never appended. In the browser that's through a temporary file that's swapped in; on Android it's truncated and rewritten.</li>
 <li>If two devices change it while apart, Syncthing keeps both and names one a conflict copy. Epoch uses the main file and shows a banner.</li>

@@ -18,7 +18,12 @@ Changing the date to another month moves the entry to that month. Behind the sce
 
 ## Deleting an entry
 
-Tap the bin icon and confirm. Deletes can't be undone from the app.
+Tap the bin icon next to an entry, or **Delete** in the edit screen. Epoch then shows exactly what's about to go (amount, category, date and who added it) and warns you before anything happens:
+
+- the entry is removed on **every device** that shares the budget, and
+- it **can't be undone**.
+
+Nothing is deleted unless you tap **Delete transaction**. Cancel is always the safe choice. If you delete something by mistake, add it again from the Add tab.
 
 ## Who can change what
 

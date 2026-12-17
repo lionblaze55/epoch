@@ -105,6 +105,14 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
 
     fun writePlan(plan: Plan) {
         val name = Ledger.planFileName(plan.month)
+        // Never overwrite a plan file that exists but can't be read yet (Syncthing may be mid-copy).
+        // A month running on an earlier month's plan has no file, so its first save creates one.
+        known[name]?.let { e ->
+            val text = folder.readText(e)
+            if (text != null && text.isNotBlank() && runCatching { JSONObject(text) }.isFailure) {
+                throw IllegalStateException("$name is still arriving from another device. Try again in a moment.")
+            }
+        }
         invalidate(name)
         folder.writeText(name, Ledger.serializePlan(plan.copy(updatedAt = Ledger.nowTs())), known[name]?.docId)
     }

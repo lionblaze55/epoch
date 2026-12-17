@@ -157,14 +157,17 @@ try {
   await shot(page, '37-plan-over-allocated');
   await page.fill('#incomeInput', '6500');
   await sleep(1300);
+  // A new month needs no setup: it runs on December's plan until something changes.
   await page.click('#nextMonth');
-  await page.waitForSelector('text=Plan January 2027');
-  await shot(page, '38-plan-new-month');
-  await page.click('button:has-text("Clone December 2026")');
-  await page.waitForSelector('#view-plan .cat-row');
-  await sleep(2300);
-  await shot(page, '39-plan-cloned-with-rollover', { height: 1650 });
+  await page.waitForSelector('#planNote');
+  if (fs.existsSync(path.join(FOLDER, 'plan-2027-01.json'))) throw new Error('January should not have a plan file yet');
+  await shot(page, '38-plan-new-month-carried-over');
+  await page.fill('#incomeInput', '6800');
+  await page.waitForSelector('#planNote', { state: 'detached', timeout: 8000 });
+  if (!fs.existsSync(path.join(FOLDER, 'plan-2027-01.json'))) throw new Error('Editing January should create its plan file');
+  await shot(page, '39-plan-own-version', { height: 1650 });
   await page.click('.nav-item[data-view="insights"]');
+  await page.waitForSelector('text=Month-end forecast');
   await shot(page, '40-insights-upcoming-month');
   await page.click('#prevMonth');
   await page.waitForSelector('#view-insights .hero');
@@ -189,6 +192,14 @@ try {
   await shot(page, '53-delete-confirm');
   await page.click('#confirmOk');
   await sleep(500);
+  // Delete is also in the edit dialog, behind the same warning. Cancel leaves everything as it was.
+  await page.locator('#view-activity .tx:has-text("Pho night") button[title="Edit"]').click();
+  await page.click('#editDelete');
+  await page.waitForSelector('#confirmWarn:not([hidden])');
+  await shot(page, '55-delete-from-edit');
+  await page.click('#confirmCancel');
+  await page.click('#editCancel');
+  await page.waitForSelector('#view-activity .tx:has-text("Pho night")');
 
   // ── Live sync: a line arrives from the phone via Syncthing ──
   fs.appendFileSync(path.join(FOLDER, 'tx-android-a8f3-2026-12.jsonl'),

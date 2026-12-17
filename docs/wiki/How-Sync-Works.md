@@ -48,7 +48,7 @@ When you log a [fixed bill](Rollover-and-Fixed-Bills.md#fixed-bills), its id isn
 
 ## The plan file
 
-The plan is the one file more than one device can write. It changes rarely and on purpose, so Epoch handles it differently:
+The plan is the one file more than one device can write. It changes rarely and on purpose, so Epoch handles it differently. A new month doesn't create a plan file at all: it uses the newest plan before it, and gets a file only when someone changes its plan. So the start of a month never has two devices racing to create the same file.
 
 - It's written whole, never appended. In the browser that's through a temporary file that's swapped in; on Android it's truncated and rewritten.
 - If two devices change it while apart, Syncthing keeps both and names one a conflict copy. Epoch uses the main file and shows a banner.

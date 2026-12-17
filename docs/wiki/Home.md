@@ -10,10 +10,10 @@ This wiki explains what every screen does and how it works underneath. If you're
 |---|---|
 | [Getting started](Getting-Started.md) | Installing on Android and in the browser, and the first-run setup |
 | [Syncing with Syncthing](Syncing-with-Syncthing.md) | Sharing the budget folder between phones and computers, step by step |
-| [Planning a month](Planning-a-Month.md) | Income, categories, the pie, icons and colours, starting a new month |
+| [Planning a month](Planning-a-Month.md) | Income, categories, the pie, icons and colours, how new months work |
 | [Rollover and fixed bills](Rollover-and-Fixed-Bills.md) | Carrying leftovers into next month, and logging regular bills in one tap |
 | [Adding expenses](Adding-Expenses.md) | The keypad, maths, refunds, notes and dates |
-| [Insights](Insights.md) | Pace, left to spend, safe per day, needs attention and the charts |
+| [Insights](Insights.md) | Pace, left to spend, the month-end forecast, needs attention and the charts |
 | [Activity](Activity.md) | Searching, filtering, editing and deleting entries |
 | [Settings and privacy mode](Settings-and-Privacy.md) | Your name, the folder, privacy mode, and what Epoch never does |
 | [Troubleshooting](Troubleshooting.md) | Banners, warnings and fixes for common problems |
@@ -25,7 +25,7 @@ This wiki explains what every screen does and how it works underneath. If you're
 |---|---|
 | [How sync works](How-Sync-Works.md) | Why there are no sync conflicts, and the exact merge rules |
 | [File format](File-Format.md) | The plan file and the transaction logs, field by field |
-| [Budget maths](Budget-Maths.md) | How carry-over, pacing and "safe per day" are worked out |
+| [Budget maths](Budget-Maths.md) | How carry-over, pacing and the forecast are worked out |
 
 ## Working on the code
 

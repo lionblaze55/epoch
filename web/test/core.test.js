@@ -155,3 +155,77 @@ test('writePlan is atomic and leaves no temp file', () => {
   assert.deepStrictEqual(names, ['plan-2026-12.json']);
   assert.strictEqual(repo.readPlan(dir, '2026-12').plan.income, 10);
 });
+
+test('plans carry forward to months without their own plan', () => {
+  const dir = tmpDir();
+  const plan = (m, alloc) => C.serializePlan({
+    month: m, incomeCents: 500000, updated_at: '2026-01-01T00:00:00.000Z',
+    categories: [
+      { id: 'cat_g', name: 'Groceries', color: '#4CAF50', allocatedCents: alloc, rollover: true, fixed_recurring: false },
+      { id: 'cat_r', name: 'Rent', color: '#5C6BC0', allocatedCents: 150000, rollover: false, fixed_recurring: true }
+    ]
+  });
+  fs.writeFileSync(path.join(dir, 'plan-2026-10.json'), plan('2026-10', 60000));
+  repo.appendEvent(dir, 'linux-aaaa', '2026-10', C.makeAddEvent({ date: '2026-10-05', device: 'linux-aaaa', author: 'Me', cat_id: 'cat_g', amountCents: 50000 }));
+  repo.appendEvent(dir, 'linux-aaaa', '2026-11', C.makeAddEvent({ date: '2026-11-05', device: 'linux-aaaa', author: 'Me', cat_id: 'cat_g', amountCents: 70000 }));
+
+  // November and December have no plan file: they run on October's plan, and rollover keeps going through them.
+  const nov = repo.loadMonthView(dir, '2026-11', new Date(2026, 11, 20));
+  assert.strictEqual(nov.planInherited, true);
+  assert.strictEqual(nov.planSourceMonth, '2026-10');
+  assert.strictEqual(nov.plan.month, '2026-11');
+  assert.strictEqual(nov.categories.find((c) => c.id === 'cat_g').carry, 10000);
+  const dec = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 20));
+  assert.strictEqual(dec.planInherited, true);
+  assert.strictEqual(dec.categories.find((c) => c.id === 'cat_g').carry, 0); // 600+100-700
+  assert.deepStrictEqual(dec.jotCategories.map((c) => c.id), ['cat_g', 'cat_r']);
+
+  // Giving December its own plan stops the inheritance there; January then inherits December's.
+  fs.writeFileSync(path.join(dir, 'plan-2026-12.json'), plan('2026-12', 80000));
+  const jan = repo.loadMonthView(dir, '2027-01', new Date(2026, 11, 20));
+  assert.strictEqual(jan.planSourceMonth, '2026-12');
+  assert.strictEqual(jan.categories.find((c) => c.id === 'cat_g').allocated, 80000);
+  const ownDec = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 20));
+  assert.strictEqual(ownDec.planInherited, false);
+
+  // Months before the first plan have none.
+  const sep = repo.loadMonthView(dir, '2026-09', new Date(2026, 11, 20));
+  assert.strictEqual(sep.plan, null);
+  assert.strictEqual(sep.forecast.state, 'none');
+});
+
+test('month-end forecast', () => {
+  const dir = tmpDir();
+  fs.writeFileSync(path.join(dir, 'plan-2026-12.json'), C.serializePlan({
+    month: '2026-12', incomeCents: 500000, updated_at: '2026-01-01T00:00:00.000Z',
+    categories: [
+      { id: 'cat_g', name: 'Groceries', color: '#4CAF50', allocatedCents: 62000, rollover: false, fixed_recurring: false },
+      { id: 'cat_r', name: 'Rent', color: '#5C6BC0', allocatedCents: 150000, rollover: false, fixed_recurring: true }
+    ]
+  }));
+  repo.appendEvent(dir, 'linux-aaaa', '2026-12', C.makeAddEvent({ date: '2026-12-02', device: 'linux-aaaa', author: 'Me', cat_id: 'cat_g', amountCents: 40000 }));
+
+  // Day 20 of 31: groceries at $400 in 20 days = $20/day for 11 more days = $620; rent counts at its plan.
+  const late = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 20));
+  assert.strictEqual(late.forecast.state, 'current');
+  assert.strictEqual(late.categories.find((c) => c.id === 'cat_g').projected, 62000);
+  assert.strictEqual(late.categories.find((c) => c.id === 'cat_r').projected, 150000);
+  assert.strictEqual(late.forecast.projected, 212000);
+  assert.strictEqual(late.forecast.diff, 0);
+
+  // Day 2: a big early shop doesn't make the forecast explode; it leans on the plan for the first week.
+  const early = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 2));
+  const g = early.categories.find((c) => c.id === 'cat_g').projected;
+  const w = 2 / 7;
+  assert.strictEqual(g, Math.round(40000 + (w * 40000 / 2 + (1 - w) * 62000 / 31) * 29));
+  assert.ok(g < 40000 + 20000 * 29);
+
+  // Closed months report how they finished; upcoming months haven't started.
+  const closed = repo.loadMonthView(dir, '2026-12', new Date(2027, 0, 3));
+  assert.strictEqual(closed.forecast.state, 'closed');
+  assert.strictEqual(closed.forecast.projected, 40000);
+  assert.strictEqual(closed.forecast.diff, 212000 - 40000);
+  const upcoming = repo.loadMonthView(dir, '2027-01', new Date(2026, 11, 20));
+  assert.strictEqual(upcoming.forecast.state, 'upcoming');
+  assert.strictEqual(upcoming.forecast.diff, 0);
+});

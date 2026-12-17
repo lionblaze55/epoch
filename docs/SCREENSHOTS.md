@@ -78,13 +78,13 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Plan over allocated](screenshots/web-37-plan-over-allocated.webp)
 
-### Plan new month
+### Plan new month carried over
 
-![Plan new month](screenshots/web-38-plan-new-month.webp)
+![Plan new month carried over](screenshots/web-38-plan-new-month-carried-over.webp)
 
-### Plan cloned with rollover
+### Plan own version
 
-![Plan cloned with rollover](screenshots/web-39-plan-cloned-with-rollover.webp)
+![Plan own version](screenshots/web-39-plan-own-version.webp)
 
 ### Insights upcoming month
 
@@ -109,6 +109,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Live sync from phone
 
 ![Live sync from phone](screenshots/web-54-live-sync-from-phone.webp)
+
+### Delete from edit
+
+![Delete from edit](screenshots/web-55-delete-from-edit.webp)
 
 ### Privacy insights
 
@@ -252,13 +256,13 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Plan over allocated](screenshots/android-38-plan-over-allocated.webp)
 
-### Plan new month
+### Plan new month carried over
 
-![Plan new month](screenshots/android-39-plan-new-month.webp)
+![Plan new month carried over](screenshots/android-39-plan-new-month-carried-over.webp)
 
-### Plan cloned with rollover
+### Plan own version
 
-![Plan cloned with rollover](screenshots/android-40-plan-cloned-with-rollover.webp)
+![Plan own version](screenshots/android-40-plan-own-version.webp)
 
 ### Insights upcoming month
 
@@ -279,6 +283,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Activity delete confirm
 
 ![Activity delete confirm](screenshots/android-53-activity-delete-confirm.webp)
+
+### Activity delete from edit
+
+![Activity delete from edit](screenshots/android-54-activity-delete-from-edit.webp)
 
 ### Privacy insights
 

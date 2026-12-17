@@ -73,6 +73,8 @@ data class CategoryView(
     val pct: Double,
     val status: PaceStatus,
     val fixedStamped: Boolean,
+    /** Expected spending by the end of the month (see Forecast). */
+    val projected: Long = 0,
 )
 
 data class TxView(
@@ -101,6 +103,12 @@ data class Totals(
     val spent: Long,
 )
 
+/**
+ * Month-end forecast. state: "current" (this month, projected), "closed" (a past month: how it
+ * finished), "upcoming" (not started) or "none" (no plan). diff = budget - projected; positive is under.
+ */
+data class Forecast(val state: String, val projected: Long, val budget: Long, val diff: Long)
+
 data class MonthView(
     val month: String,
     val monthLabel: String,
@@ -122,6 +130,11 @@ data class MonthView(
     val partialTail: Boolean,
     val files: List<String>,
     val conflictFiles: List<String> = emptyList(),
+    /** True when this month has no plan file of its own and runs on an earlier month's plan. */
+    val planInherited: Boolean = false,
+    /** The month whose plan file is in effect (this month, or the one it carries forward from). */
+    val planSourceMonth: String? = null,
+    val forecast: Forecast = Forecast("none", 0, 0, 0),
 )
 
 data class PlanRead(val json: JSONObject?, val error: String?)
@@ -157,6 +170,10 @@ object Ledger {
     const val ROLLOVER_MAX_DEPTH = 24
     const val PLAN_LOOKBACK_MONTHS = 12
     const val PACE_TOLERANCE = 0.10
+    /** A month with no plan file of its own uses the newest plan before it, up to this far back. */
+    const val INHERIT_LOOKBACK_MONTHS = 24
+    /** For the month-end forecast: over the first week, lean on the plan rather than a few days' spending. */
+    const val FORECAST_RAMP_DAYS = 7
     val PALETTE = listOf(
         "#5B8DEF", "#34C38F", "#F5A524", "#EF5DA8", "#9B7BF4", "#22B8CF", "#F2C94C", "#C08B5C",
         "#7C8DA6", "#F06A6A", "#6C7CF0", "#8BD450", "#FF8A4C", "#2EC4B6", "#C3D94E", "#E879F9",
@@ -693,21 +710,46 @@ object Ledger {
 
     // ───────────────────────── month view ─────────────────────────
     private class MonthData(
-        val plan: Plan?, val planError: String?, val merged: MergeResult,
+        val plan: Plan?, val planSource: String?, val planError: String?, val merged: MergeResult,
         val malformed: Int, val partialTail: Boolean, val files: List<String>,
     )
+
+    /** A copy of a plan, used as-is for a later month that has no plan of its own. */
+    fun inheritPlan(src: Plan, month: String): Plan = src.copy(month = month)
 
     private data class Envelope(val allocated: Long, val carry: Long, val effective: Long, val spent: Long)
 
     fun computeMonthView(month: String, loader: MonthLoader, today: LocalDate = LocalDate.now()): MonthView {
         val dataMemo = HashMap<String, MonthData>()
         val envMemo = HashMap<String, Map<String, Envelope>?>()
+        val ownMemo = HashMap<String, Pair<Plan?, String?>>()
+        val planMonths = loader.planMonths().filter { isValidMonth(it) }.sorted()
+
+        /** The month's own plan file, if it has one and it can be read (plus its read error). */
+        fun ownPlan(m: String): Pair<Plan?, String?> = ownMemo.getOrPut(m) {
+            val p = loader.plan(m)
+            normalizePlan(p.json, m) to p.error
+        }
+
+        /** The plan a month runs on: its own, or else the newest readable plan before it (plans carry forward). */
+        fun resolvePlan(m: String): Pair<Plan, String>? {
+            ownPlan(m).first?.let { return it to m }
+            val oldest = shiftMonth(m, -INHERIT_LOOKBACK_MONTHS)
+            for (k in planMonths.indices.reversed()) {
+                val pm = planMonths[k]
+                if (pm >= m) continue
+                if (pm < oldest) break
+                val src = ownPlan(pm).first
+                if (src != null) return inheritPlan(src, m) to pm
+            }
+            return null
+        }
 
         fun monthData(m: String): MonthData = dataMemo.getOrPut(m) {
-            val p = loader.plan(m)
+            val resolved = resolvePlan(m)
             val ev = loader.events(m)
             val merged = mergeEvents(ev.entries)
-            MonthData(normalizePlan(p.json, m), p.error, merged, ev.malformed + merged.invalid, ev.partialTail, ev.files)
+            MonthData(resolved?.first, resolved?.second, ownPlan(m).second, merged, ev.malformed + merged.invalid, ev.partialTail, ev.files)
         }
 
         fun spentByCat(txs: List<Tx>): Map<String, Long> {
@@ -738,7 +780,6 @@ object Ledger {
         val cur = monthData(month)
         val env = envelopes(month, 0)
         val elapsed = monthElapsed(month, today)
-        val planMonths = loader.planMonths().filter { isValidMonth(it) }.sorted()
 
         var nearestPrev: String? = null
         val lookback = shiftMonth(month, -PLAN_LOOKBACK_MONTHS)
@@ -746,13 +787,10 @@ object Ledger {
             if (planMonths[k] < month && planMonths[k] >= lookback) { nearestPrev = planMonths[k]; break }
         }
 
-        // Newest readable plan at or before this month, else newest readable overall (identical to core.js).
-        var jotSource: String? = if (cur.plan != null) month else null
-        if (jotSource == null) {
-            jotSource = planMonths.lastOrNull { it <= month && monthData(it).plan != null }
-                ?: planMonths.lastOrNull { monthData(it).plan != null }
-        }
-        val jotPlan = jotSource?.let { if (it == month) cur.plan else monthData(it).plan }
+        // The plan in effect this month (its own or carried forward), else the newest readable plan at all
+        // (months before the first plan). Identical to core.js.
+        val jotSource: String? = if (cur.plan != null) month else planMonths.lastOrNull { ownPlan(it).first != null }
+        val jotPlan = jotSource?.let { if (it == month) cur.plan else ownPlan(it).first }
         val jotCategories = jotPlan?.categories?.map { JotCategory(it.id, it.name, it.color, resolveIcon(it)) } ?: emptyList()
 
         val nameLookup = HashMap<String, JotCategory>()
@@ -805,6 +843,37 @@ object Ledger {
             )
         }
 
+        // Month-end forecast (identical to core.js). Bills count at their planned amount (or what was paid,
+        // if more); everyday categories continue at their rate so far, blended with the planned rate in week one.
+        val curMonth = localMonth(today)
+        val forecast: Forecast
+        if (cur.plan == null) {
+            forecast = Forecast("none", spentTotal, 0, 0)
+        } else if (month < curMonth) {
+            for (i in categories.indices) categories[i] = categories[i].copy(projected = categories[i].spent)
+            forecast = Forecast("closed", spentTotal, effectiveTotal, effectiveTotal - spentTotal)
+        } else if (month > curMonth) {
+            for (i in categories.indices) categories[i] = categories[i].copy(projected = maxOf(categories[i].spent, categories[i].effective))
+            forecast = Forecast("upcoming", effectiveTotal, effectiveTotal, 0)
+        } else {
+            val daysIn = daysInMonth(month)
+            val day = today.dayOfMonth
+            val daysLeft = daysIn - day
+            val w = minOf(1.0, day.toDouble() / FORECAST_RAMP_DAYS)
+            var projected = uncategorizedSpent
+            for (i in categories.indices) {
+                val c = categories[i]
+                val p = if (c.fixedRecurring) maxOf(c.spent, c.effective) else {
+                    val actualRate = maxOf(0L, c.spent).toDouble() / day
+                    val plannedRate = maxOf(0L, c.effective).toDouble() / daysIn
+                    Math.round(c.spent + (w * actualRate + (1 - w) * plannedRate) * daysLeft)
+                }
+                categories[i] = c.copy(projected = p)
+                projected += p
+            }
+            forecast = Forecast("current", projected, effectiveTotal, effectiveTotal - projected)
+        }
+
         val income = cur.plan?.incomeCents ?: 0L
         return MonthView(
             month = month,
@@ -826,6 +895,9 @@ object Ledger {
             malformedLines = cur.malformed,
             partialTail = cur.partialTail,
             files = cur.files,
+            planInherited = cur.plan != null && cur.planSource != month,
+            planSourceMonth = cur.planSource,
+            forecast = forecast,
         )
     }
 }

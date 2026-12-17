@@ -195,14 +195,21 @@ class WalkthroughTest {
         passDebounce()
         waitFor("income restored") { vm.state.value.view!!.plan!!.incomeCents == 650_000L }
 
+        // A new month needs no setup: it runs on December's plan until something changes.
+        val janFile = File(TestDocsProvider.rootDir, "plan-2027-01.json")
         compose.onNodeWithContentDescription("Next month").performClick()
-        waitFor("january") { vm.state.value.view?.month == "2027-01" }
-        shot("39-plan-new-month")
-        tap("Clone December 2026")
-        waitFor("january plan") { vm.state.value.view?.plan != null }
+        waitFor("january, carried over") { vm.state.value.view?.month == "2027-01" && vm.state.value.view?.planInherited == true }
+        check(!janFile.exists()) { "January should not have a plan file yet" }
+        compose.onNodeWithTag("plan-inherited").assertExists()
+        shot("39-plan-new-month-carried-over")
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("6800")
+        passDebounce()
+        waitFor("january has its own plan") { vm.state.value.view?.planInherited == false }
+        check(janFile.exists()) { "Editing January should create its plan file" }
         scrollToTag("more-cat_dining")
-        shot("40-plan-cloned-with-rollover")
+        shot("40-plan-own-version")
         nav("Insights")
+        compose.onNodeWithTag("forecast").assertExists()
         shot("41-insights-upcoming-month")
         compose.onNodeWithContentDescription("Previous month").performClick()
         waitFor("december") { vm.state.value.view?.month == "2026-12" }
@@ -223,8 +230,18 @@ class WalkthroughTest {
         compose.onAllNodesWithContentDescription("Delete").onFirst().performClick()
         shot("53-activity-delete-confirm")
         val before = vm.state.value.view!!.transactions.size
-        compose.onAllNodesWithText("Delete").filterToOne(hasClickAction()).performClick()
+        compose.onNodeWithTag("confirm-delete").performClick()
         waitFor("deleted") { vm.state.value.view!!.transactions.size == before - 1 }
+
+        // Delete is also in the edit sheet, behind the same warning; confirming closes the sheet too.
+        settle()
+        list().performScrollToNode(androidx.compose.ui.test.hasText("Pho night"))
+        tap("Pho night")
+        compose.onNodeWithTag("edit-delete").performClick()
+        shot("54-activity-delete-from-edit")
+        compose.onNodeWithTag("confirm-delete").performClick()
+        waitFor("deleted from sheet") { vm.state.value.view!!.transactions.none { it.note.startsWith("Pho night") } }
+        compose.onNodeWithText("Save changes").assertDoesNotExist()
 
         // ── Privacy ──
         settle()

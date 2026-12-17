@@ -18,7 +18,7 @@ available = allocated + carry
 carry(this month) = rollover ? available(last month) − spent(last month) : 0
 ```
 
-It's recursive: last month's available amount includes its own carry, and so on back. It stops at the first month with no plan, or after 24 months. It works across years, so December carries into January.
+It's recursive: last month's available amount includes its own carry, and so on back. A month without a plan file of its own uses the newest plan before it (see [Which plan a month uses](#which-plan-a-month-uses)), so carry passes through those months too. It stops before the first plan, or after 24 months. It works across years, so December carries into January.
 
 A positive carry means money left over; a negative one means overspending being paid back.
 
@@ -46,12 +46,38 @@ For each category:
 
 The 10-point margin stops a single big shop early in the month from raising the alarm.
 
-## Left to spend and safe per day
+## Left to spend
 
 ```
 left = total available − total spent
-safe per day = max(0, left) / days left in the month, including today
 ```
+
+## Month-end forecast
+
+For the current month, each category gets a projected total:
+
+```
+fixed bill:  projected = max(spent, available)
+other:       projected = spent + rate × days left after today
+
+             rate   = w × (spent so far ÷ day of month) + (1 − w) × (available ÷ days in month)
+             w      = min(1, day of month ÷ 7)
+```
+
+The weight `w` means the projection leans on your plan in the first week and on your actual spending after that. Negative spending (more refunds than purchases) counts as zero for the rate.
+
+```
+projected total = sum of every category's projection + uncategorized spending
+forecast        = total available − projected total     (positive: under budget)
+```
+
+A finished month shows `total available − total spent`. A month that hasn't started has no forecast.
+
+## Which plan a month uses
+
+A month with its own `plan-YYYY-MM.json` uses that file. A month without one uses the newest readable plan before it, from up to 24 months back. Its income and categories are the same, and its own spending and carry are worked out as usual. The first time you change that month's plan, Epoch writes a plan file for it.
+
+If a month's plan file exists but can't be read yet (it's still syncing), Epoch shows the earlier plan's numbers in the meantime, and won't let you edit the plan until the file has arrived.
 
 ## Unallocated
 

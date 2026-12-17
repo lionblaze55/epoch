@@ -297,6 +297,12 @@
       };
       const normalized = C.normalizePlan(raw, plan.month);
       normalized.updated_at = C.nowTs();
+      // Never overwrite a plan file that exists but can't be read yet (Syncthing may be mid-copy).
+      // A month running on an earlier month's plan has no file, so its first save creates one.
+      const names = await scan();
+      if (names.indexOf(C.planFileName(plan.month)) !== -1 && readPlanSync(plan.month).error) {
+        throw new Error(C.planFileName(plan.month) + ' is still arriving from another device. Try again in a moment.');
+      }
       await writePlan(normalized);
       return loadView(plan.month);
     },
@@ -306,18 +312,8 @@
       if (names.indexOf(C.planFileName(month)) !== -1) {
         throw new Error(C.planFileName(month) + ' already exists (it may still be syncing), so it won\'t be overwritten');
       }
-      let plan;
-      if (mode === 'clone') {
-        const v = await loadView(month);
-        if (!v.nearestPrevPlanMonth) throw new Error('No earlier plan to clone');
-        const src = C.normalizePlan(readPlanSync(v.nearestPrevPlanMonth).plan, v.nearestPrevPlanMonth);
-        if (!src) throw new Error('Earlier plan could not be read');
-        plan = C.clonePlan(src, month);
-      } else if (mode === 'starter') {
-        plan = C.newPlan(month, C.starterCategories(), 0);
-      } else {
-        plan = C.newPlan(month, [], 0);
-      }
+      // Only for the very first plan: later months run on the latest plan automatically.
+      const plan = mode === 'starter' ? C.newPlan(month, C.starterCategories(), 0) : C.newPlan(month, [], 0);
       await writePlan(plan);
       return loadView(month);
     },

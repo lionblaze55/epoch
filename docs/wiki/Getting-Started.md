@@ -22,7 +22,7 @@ The browser remembers the folder. After you restart the browser it asks for one 
 
 ## Your first month
 
-If there's no plan for this month yet, the **Plan** tab offers three ways to start: **Starter categories** (a common household set such as mortgage, groceries and dining out, ready to adjust), a **Blank plan**, or, once you've used Epoch for a month, **Clone** last month. See [Planning a month](Planning-a-Month.md).
+The first time, the **Plan** tab offers two ways to start: **Starter categories** (a common household set such as mortgage, groceries and dining out, ready to adjust) or a **Blank plan**. After that, every new month uses your plan automatically, and you only change it when something changes. See [Planning a month](Planning-a-Month.md#new-months).
 
 Then add spending as it happens from the **Add** tab ([Adding expenses](Adding-Expenses.md)), and check **Insights** to see how the month is going ([Insights](Insights.md)).
 

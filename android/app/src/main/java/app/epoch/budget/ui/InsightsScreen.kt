@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.epoch.budget.core.Forecast
 import app.epoch.budget.core.CategoryView
 import app.epoch.budget.core.Ledger
 import app.epoch.budget.core.MonthView
@@ -99,14 +101,12 @@ private fun Hero(view: MonthView, privacy: Boolean) {
     val remaining = budget - t.spent
     val daysTotal = Ledger.daysInMonth(view.month)
     val dayNum = if (view.isCurrentMonth) view.today.substring(8, 10).toInt() else if (view.elapsed >= 1) daysTotal else 0
-    val daysLeft = if (view.isCurrentMonth) daysTotal - dayNum + 1 else if (view.elapsed >= 1) 0 else daysTotal
     val frac = if (budget > 0) t.spent.toDouble() / budget else if (t.spent > 0) 1.0 else 0.0
     val status = when {
         budget > 0 && t.spent > budget -> PaceStatus.OVER
         frac > view.elapsed + Ledger.PACE_TOLERANCE -> PaceStatus.AHEAD
         else -> PaceStatus.OK
     }
-    val perDay = if (daysLeft > 0) maxOf(0L, remaining) / daysLeft else 0L
     val diff = Math.round(budget * view.elapsed) - t.spent
     val statusText = when {
         view.plan == null -> "No plan for this month yet."
@@ -159,9 +159,7 @@ private fun Hero(view: MonthView, privacy: Boolean) {
             StatBox("Left to spend", "wallet", Modifier.weight(1f), sub = if (remaining < 0) "over the plan" else "all categories") {
                 MoneyText(remaining, privacy, style = MaterialTheme.typography.titleLarge, color = if (remaining < 0) EpochColors.Red else EpochColors.Green)
             }
-            StatBox("Safe per day", "calendarDays", Modifier.weight(1f), sub = if (daysLeft > 0) "next ${plural(daysLeft, "day")}" else "month is over") {
-                MoneyText(perDay, privacy, style = MaterialTheme.typography.titleLarge)
-            }
+            ForecastBox(view.forecast, privacy, Modifier.weight(1f))
         }
     }
 }
@@ -335,5 +333,38 @@ fun TxLine(t: TxView, privacy: Boolean) {
             }
         }
         MoneyText(t.amountCents, privacy, fontWeight = FontWeight.Bold, color = if (t.amountCents < 0) EpochColors.Green else Color.Unspecified)
+    }
+}
+
+/** Where the month is heading: projected spending against the budget (see Budget maths in the wiki). */
+@Composable
+private fun ForecastBox(f: Forecast, privacy: Boolean, modifier: Modifier) {
+    when (f.state) {
+        "current", "closed" -> {
+            val under = f.diff >= 0
+            val closed = f.state == "closed"
+            StatBox(
+                if (closed) "Finished" else "Month-end forecast",
+                if (closed) "checkCircle" else "trending",
+                modifier.testTag("forecast"),
+                sub = if (closed) (if (under) "under budget" else "over budget") else "if spending continues",
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    MoneyText(
+                        kotlin.math.abs(f.diff), privacy, short = true,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = if (under) EpochColors.Green else EpochColors.Red,
+                    )
+                    Text(
+                        if (under) " under" else " over", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (under) EpochColors.Green else EpochColors.Red, modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+            }
+        }
+        else -> StatBox("Month-end forecast", "trending", modifier.testTag("forecast"),
+            sub = if (f.state == "upcoming") "month hasn't started" else "needs a plan") {
+            Text("—", style = MaterialTheme.typography.titleLarge, color = EpochColors.Muted)
+        }
     }
 }

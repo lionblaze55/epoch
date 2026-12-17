@@ -174,7 +174,7 @@
 <h2 id="carry">Carry<a class="headerlink" href="#carry" title="Link to this section">#</a></h2>
 <pre><code>carry(this month) = rollover ? available(last month) − spent(last month) : 0
 </code></pre>
-<p>It's recursive: last month's available amount includes its own carry, and so on back. It stops at the first month with no plan, or after 24 months. It works across years, so December carries into January.</p>
+<p>It's recursive: last month's available amount includes its own carry, and so on back. A month without a plan file of its own uses the newest plan before it (see <a href="#which-plan-a-month-uses">Which plan a month uses</a>), so carry passes through those months too. It stops before the first plan, or after 24 months. It works across years, so December carries into January.</p>
 <p>A positive carry means money left over; a negative one means overspending being paid back.</p>
 <h2 id="spent">Spent<a class="headerlink" href="#spent" title="Link to this section">#</a></h2>
 <p>The sum of all transactions in the category this month, after <a href="How-Sync-Works.html#the-merge-rules">merging</a>. Refunds are negative and reduce it. Transactions whose category isn't in the plan count as <strong>Uncategorized</strong>.</p>
@@ -207,10 +207,25 @@
 </tbody>
 </table>
 <p>The 10-point margin stops a single big shop early in the month from raising the alarm.</p>
-<h2 id="left-to-spend-and-safe-per-day">Left to spend and safe per day<a class="headerlink" href="#left-to-spend-and-safe-per-day" title="Link to this section">#</a></h2>
+<h2 id="left-to-spend">Left to spend<a class="headerlink" href="#left-to-spend" title="Link to this section">#</a></h2>
 <pre><code>left = total available − total spent
-safe per day = max(0, left) / days left in the month, including today
 </code></pre>
+<h2 id="month-end-forecast">Month-end forecast<a class="headerlink" href="#month-end-forecast" title="Link to this section">#</a></h2>
+<p>For the current month, each category gets a projected total:</p>
+<pre><code>fixed bill:  projected = max(spent, available)
+other:       projected = spent + rate × days left after today
+
+             rate   = w × (spent so far ÷ day of month) + (1 − w) × (available ÷ days in month)
+             w      = min(1, day of month ÷ 7)
+</code></pre>
+<p>The weight <code>w</code> means the projection leans on your plan in the first week and on your actual spending after that. Negative spending (more refunds than purchases) counts as zero for the rate.</p>
+<pre><code>projected total = sum of every category's projection + uncategorized spending
+forecast        = total available − projected total     (positive: under budget)
+</code></pre>
+<p>A finished month shows <code>total available − total spent</code>. A month that hasn't started has no forecast.</p>
+<h2 id="which-plan-a-month-uses">Which plan a month uses<a class="headerlink" href="#which-plan-a-month-uses" title="Link to this section">#</a></h2>
+<p>A month with its own <code>plan-YYYY-MM.json</code> uses that file. A month without one uses the newest readable plan before it, from up to 24 months back. Its income and categories are the same, and its own spending and carry are worked out as usual. The first time you change that month's plan, Epoch writes a plan file for it.</p>
+<p>If a month's plan file exists but can't be read yet (it's still syncing), Epoch shows the earlier plan's numbers in the meantime, and won't let you edit the plan until the file has arrived.</p>
 <h2 id="unallocated">Unallocated<a class="headerlink" href="#unallocated" title="Link to this section">#</a></h2>
 <pre><code>unallocated = income − sum of allocated
 </code></pre>
@@ -227,7 +242,9 @@ safe per day = max(0, left) / days left in the month, including today
     <a href="#spent">Spent</a>
     <a href="#how-far-through-the-month">How far through the month</a>
     <a href="#pace">Pace</a>
-    <a href="#left-to-spend-and-safe-per-day">Left to spend and safe per day</a>
+    <a href="#left-to-spend">Left to spend</a>
+    <a href="#month-end-forecast">Month-end forecast</a>
+    <a href="#which-plan-a-month-uses">Which plan a month uses</a>
     <a href="#unallocated">Unallocated</a>
   </aside>
 </div>

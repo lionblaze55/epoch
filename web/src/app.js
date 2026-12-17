@@ -318,10 +318,8 @@
     const remaining = budget - t.spent;
     const daysTotal = C.daysInMonth(snap.month);
     const dayNum = snap.isCurrentMonth ? Number(snap.today.slice(8, 10)) : (snap.elapsed >= 1 ? daysTotal : 0);
-    const daysLeft = snap.isCurrentMonth ? daysTotal - dayNum + 1 : (snap.elapsed >= 1 ? 0 : daysTotal);
     const frac = budget > 0 ? t.spent / budget : (t.spent > 0 ? 1 : 0);
     const status = budget > 0 && t.spent > budget ? 'over' : (frac > snap.elapsed + C.PACE_TOLERANCE ? 'ahead' : 'ok');
-    const perDay = daysLeft > 0 ? Math.floor(Math.max(0, remaining) / daysLeft) : 0;
     const expectedByNow = Math.round(budget * snap.elapsed);
     const diff = expectedByNow - t.spent;
 
@@ -350,9 +348,21 @@
         h('div', { class: 'hero-status' }, pill, h('span', { class: 'money' }, statusText))),
       h('div', { class: 'hero-stats' },
         stat('Left to spend', 'wallet', money(remaining), remaining < 0 ? 'bad' : 'good', remaining < 0 ? 'over the plan' : 'across all categories'),
-        stat('Safe per day', 'calendarDays', money(perDay), '', daysLeft > 0 ? 'for the next ' + plural(daysLeft, 'day') : 'month is over'),
+        forecastStat(snap.forecast),
         stat('Income', 'piggy', money(t.income), '', snap.plan ? plural(snap.categories.length, 'category') : 'no plan'),
         stat('Unallocated', 'pie', money(t.unallocated), t.unallocated < 0 ? 'bad' : '', t.unallocated < 0 ? 'over-allocated' : 'not assigned yet')));
+  }
+
+  /** Where the month is heading: projected spending against the budget (see Budget maths in the wiki). */
+  function forecastStat(f) {
+    const label = 'Month-end forecast';
+    if (!f || f.state === 'none') return stat(label, 'trending', h('span', null, '—'), '', 'needs a plan');
+    if (f.state === 'upcoming') return stat(label, 'trending', h('span', null, '—'), '', 'month hasn’t started');
+    const under = f.diff >= 0;
+    const value = h('span', null, money(Math.abs(f.diff)), h('small', null, under ? ' under' : ' over'));
+    if (f.state === 'closed') return stat('Finished', 'checkCircle', value, under ? 'good' : 'bad', under ? 'under budget' : 'over budget');
+    return stat(label, 'trending', value, under ? 'good' : 'bad',
+      'if spending continues like this');
   }
 
   function stat(label, icon, valueNode, cls, sub) {
@@ -504,22 +514,20 @@
     const snap = state.snap;
     if (!snap) return;
     state.planBuilt = true;
-    if (!state.draft && snap.planError) {
+    if (snap.planError) {
       root.append(emptyState('hourglass', 'Waiting for Syncthing…',
         C.planFileName(state.month) + ' is still arriving or is damaged. This view reloads by itself, and nothing will overwrite the file.',
         [h('button', { class: 'btn', onclick: () => reload() }, ic('refresh', 16), 'Check again')]));
       return;
     }
     if (!state.draft) {
-      const prev = snap.nearestPrevPlanMonth;
-      root.append(emptyState('pie', 'Plan ' + C.monthLabel(state.month),
-        prev ? 'Start from ' + C.monthLabel(prev) + '’s income and categories (rollover balances carry over), or start fresh.'
-          : 'Split your take-home pay into categories. Start with a common household set, or build your own.',
-        [prev ? h('button', { class: 'btn primary', onclick: () => createPlan('clone') }, ic('copy', 16), 'Clone ' + C.monthLabel(prev)) : null,
-          h('button', { class: 'btn' + (prev ? '' : ' primary'), onclick: () => createPlan('starter') }, ic('sparkles', 16), 'Starter categories'),
+      root.append(emptyState('pie', 'Plan your first month',
+        'Split your take-home pay into categories. Start with a common household set, or build your own. After this, every new month uses your plan automatically.',
+        [h('button', { class: 'btn primary', onclick: () => createPlan('starter') }, ic('sparkles', 16), 'Starter categories'),
           h('button', { class: 'btn ghost', onclick: () => createPlan('blank') }, 'Blank plan')]));
       return;
     }
+    if (snap.planInherited) root.append(inheritedNote(snap));
     const d = state.draft;
 
     const incomeInput = h('input', {
@@ -734,8 +742,14 @@
     setSaveState('saving');
     state.savePromise = (async () => {
       try {
+        const wasInherited = state.snap && state.snap.month === plan.month && state.snap.planInherited;
         const snap = await api.savePlan(plan);
         state.savedVersion = version;
+        if (wasInherited && !snap.planInherited) {
+          const note = $('#planNote');
+          if (note) note.remove();
+          toast(snap.monthLabel.split(' ')[0] + ' now has its own plan', false, 'check');
+        }
         if (snap.month === state.month) { state.snap = snap; updatePlanFromSnap(); renderJotCats(); renderBanners(); }
         setSaveState(isDirty() ? 'dirty' : 'saved');
       } catch (e) { setSaveState('error', e.message); }
@@ -744,13 +758,22 @@
     state.savePromise = null;
   }
 
+  /** Explains a month that runs on an earlier month's plan, which is how new months work. */
+  function inheritedNote(snap) {
+    const from = C.monthLabel(snap.planSourceMonth);
+    const name = snap.monthLabel.split(' ')[0];
+    return h('div', { class: 'plan-note', id: 'planNote' }, ic('repeat', 16),
+      h('span', null, h('b', null, 'Using your plan from ' + from + '.'),
+        ' Change anything here and ' + name + ' keeps its own version, which later months then follow. Leave it alone and nothing changes.'));
+  }
+
   async function createPlan(mode) {
     try {
       const snap = await api.createPlan(state.month, mode);
       state.draft = null; state.draftVersion = state.savedVersion = 0;
       applySnapshot(snap);
       renderPlan();
-      toast(mode === 'clone' ? 'Cloned last month’s plan' : 'Plan created', false, mode === 'clone' ? 'copy' : 'sparkles');
+      toast('Plan created', false, 'sparkles');
     } catch (e) { toast(e.message, true); }
   }
 
@@ -837,11 +860,14 @@
   }
 
   // ───────────────────────── dialogs ─────────────────────────
-  function confirmBox(title, message, okLabel, danger, icon) {
+  function confirmBox(title, message, okLabel, danger, icon, warning) {
     return new Promise((resolve) => {
       const dlg = $('#confirmDialog');
       $('#confirmTitle').textContent = title;
-      $('#confirmMsg').textContent = message;
+      $('#confirmMsg').replaceChildren(message);
+      const warn = $('#confirmWarn');
+      warn.hidden = !warning;
+      warn.replaceChildren(...(warning ? [ic('alert', 16), h('span', null, warning)] : []));
       const icEl = $('#confirmIc');
       icEl.className = 'dialog-ic' + (danger ? ' danger' : '');
       icEl.replaceChildren(ic(icon || (danger ? 'trash' : 'info'), 18));
@@ -853,7 +879,8 @@
       $('#confirmCancel').onclick = () => done(false);
       dlg.oncancel = (e) => { e.preventDefault(); done(false); };
       dlg.showModal();
-      ok.focus();
+      // For anything destructive, the safe choice has focus, so a stray Enter doesn't delete.
+      (danger ? $('#confirmCancel') : ok).focus();
     });
   }
 
@@ -903,13 +930,24 @@
   }
 
   async function deleteTx(t) {
-    const label = (state.privacy ? '' : fmt(t.amountCents) + ' · ') + (t.note || t.catName);
-    if (!(await confirmBox('Delete this transaction?', label + '. A delete event is added to your log; the original line stays untouched, so other devices agree.', 'Delete', true, 'trash'))) return;
+    const when = new Date(t.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    const summary = h('div', null,
+      'This will permanently delete:',
+      h('div', { class: 'tx-summary' },
+        chip(t.catIcon, t.catColor, 34),
+        h('div', { class: 'tx-main' },
+          h('b', null, t.note || t.catName),
+          h('span', null, (t.note ? t.catName + ' · ' : '') + when + (t.author ? ' · added by ' + t.author : ''))),
+        h('span', { class: 'amt money' }, state.privacy ? '•••' : fmt(t.amountCents))));
+    const ok = await confirmBox('Delete this transaction?', summary, 'Delete transaction', true, 'trash',
+      'It will be removed on every device that shares this budget, and it can’t be undone.');
+    if (!ok) return false;
     try {
       await api.deleteTx(t.id, t.date);
       toast('Transaction deleted', false, 'trash');
       await reload();
-    } catch (e) { toast(e.message, true); }
+      return true;
+    } catch (e) { toast(e.message, true); return false; }
   }
 
   // ───────────────────────── SETTINGS ─────────────────────────
@@ -1172,6 +1210,11 @@
       });
       $('#editForm').addEventListener('submit', submitEdit);
       $('#editCancel').addEventListener('click', () => { $('#editDialog').close(); state.editing = null; });
+      $('#editDelete').addEventListener('click', async () => {
+        const t = state.editing;
+        if (!t) return;
+        if (await deleteTx(t)) { $('#editDialog').close(); state.editing = null; }
+      });
       document.addEventListener('keydown', onKeyDown);
       api.onFolderChanged(() => reload());
       setInterval(() => {

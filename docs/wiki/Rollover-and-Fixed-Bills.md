@@ -16,7 +16,7 @@ The carried amount appears as a small ↻ number on the category, green when it'
 
 Rollover suits categories where spending moves around from month to month but should even out: groceries, household, fun money, gifts, and savings you're building up. Leave it off for categories that should start fresh each month.
 
-Carry-overs work across years (December into January), and go back up to 24 months, stopping at the first month without a plan. The exact rule is on [Budget maths](Budget-Maths.md#carry).
+Carry-overs work across years (December into January), and go back up to 24 months. The exact rule is on [Budget maths](Budget-Maths.md#carry).
 
 ## Fixed bills
 

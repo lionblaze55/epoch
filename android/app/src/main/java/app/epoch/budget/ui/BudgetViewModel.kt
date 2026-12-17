@@ -33,7 +33,7 @@ import java.time.LocalDate
 
 enum class Tab { JOT, INSIGHTS, PLAN, ACTIVITY, SETTINGS }
 enum class SaveState { SAVED, DIRTY, SAVING, ERROR }
-enum class PlanCreateMode { CLONE, STARTER, BLANK }
+enum class PlanCreateMode { STARTER, BLANK }
 
 data class PendingFolder(val uri: String, val label: String, val planFiles: Int, val txFiles: Int)
 
@@ -402,11 +402,6 @@ class BudgetViewModel @JvmOverloads constructor(
                         throw IllegalStateException("plan-$month.json already exists (it may still be syncing), so it won't be overwritten")
                     }
                     val plan = when (mode) {
-                        PlanCreateMode.CLONE -> {
-                            val src = r.loadMonthView(month).nearestPrevPlanMonth?.let { r.readPlan(it) }
-                                ?: throw IllegalStateException("No earlier plan to clone")
-                            Ledger.clonePlan(src, month)
-                        }
                         PlanCreateMode.STARTER -> Ledger.newPlan(month, Ledger.starterCategories())
                         PlanCreateMode.BLANK -> Ledger.newPlan(month)
                     }
@@ -414,7 +409,7 @@ class BudgetViewModel @JvmOverloads constructor(
                 }
                 resetDraft()
                 reloadNow()
-                msg(if (mode == PlanCreateMode.CLONE) "Cloned last month's plan" else "Plan created")
+                msg("Plan created")
             } catch (e: Exception) {
                 msg(e.message ?: "Couldn't create plan", true)
             }
@@ -460,11 +455,14 @@ class BudgetViewModel @JvmOverloads constructor(
             if (d == null || draftVersion == savedVersion) return
             val r = repo ?: return
             val version = draftVersion
+            // The first change to a month that runs on an earlier plan gives that month its own plan file.
+            val wasInherited = _state.value.view?.let { it.month == d.month && it.planInherited } == true
             _state.update { it.copy(planSave = SaveState.SAVING) }
             try {
                 withContext(NonCancellable + Dispatchers.IO) { ioMutex.withLock { r.writePlan(d) } }
                 savedVersion = version
                 _state.update { it.copy(planSave = if (draftVersion == savedVersion) SaveState.SAVED else SaveState.DIRTY) }
+                if (wasInherited) msg("${Ledger.monthLabel(d.month).substringBefore(' ')} now has its own plan")
             } catch (e: Exception) {
                 _state.update { it.copy(planSave = SaveState.ERROR) }
                 msg("Couldn't save plan: ${e.message}", true)

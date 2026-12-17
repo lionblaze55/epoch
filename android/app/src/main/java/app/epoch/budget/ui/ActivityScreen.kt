@@ -141,7 +141,7 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
         }
 
         editing?.let { t ->
-            EditSheet(t, view, privacy, onDismiss = { editing = null }) { date, cat, cents, note ->
+            EditSheet(t, view, privacy, onDismiss = { editing = null }, onDelete = { deleting = t }) { date, cat, cents, note ->
                 vm.editTransaction(t, date, cat, cents, note)
                 editing = null
             }
@@ -149,19 +149,79 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
     }
 
     deleting?.let { t ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            icon = { EIcon("trash", tint = EpochColors.Red, size = 24.dp) },
-            title = { Text("Delete this transaction?") },
-            text = {
-                Text((if (privacy) "" else fmt(t.amountCents) + " · ") + t.note.ifEmpty { t.catName } +
-                    ". A delete event is added to your log; the original line stays untouched, so every device agrees.")
+        DeleteTxDialog(
+            t, privacy,
+            onConfirm = {
+                vm.deleteTransaction(t)
+                deleting = null
+                if (editing?.id == t.id) editing = null
             },
-            confirmButton = { TextButton(onClick = { vm.deleteTransaction(t); deleting = null }) { Text("Delete", color = EpochColors.Red, fontWeight = FontWeight.Bold) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
-            containerColor = EpochColors.Surface,
+            onDismiss = { deleting = null },
         )
     }
+}
+
+/**
+ * Asks before deleting, showing exactly what will go and warning that it's removed on every device
+ * and can't be undone. Cancel is the default-looking choice.
+ */
+@Composable
+private fun DeleteTxDialog(t: TxView, privacy: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val whenText = LocalDate.parse(t.date).format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+    val details = buildString {
+        if (t.note.isNotEmpty()) append(t.catName).append(" · ")
+        append(whenText)
+        if (t.author.isNotEmpty()) append(" · added by ").append(t.author)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { EIcon("trash", tint = EpochColors.Red, size = 24.dp) },
+        title = { Text("Delete this transaction?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("This will permanently delete:", color = EpochColors.Muted, fontSize = 14.sp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(EpochColors.Surface2)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CatChip(t.catIcon, hexColor(t.catColor), size = 34.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.note.ifEmpty { t.catName }, color = EpochColors.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(details, color = EpochColors.Muted, fontSize = 12.5.sp, lineHeight = 17.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    MoneyText(t.amountCents, privacy, color = EpochColors.Text, style = MaterialTheme.typography.titleSmall)
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(EpochColors.Red.copy(alpha = 0.10f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    EIcon("alert", tint = EpochColors.Red, size = 16.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "It will be removed on every device that shares this budget, and it can't be undone.",
+                        color = Color(0xFFFCA5A5), fontSize = 13.5.sp, lineHeight = 19.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("confirm-delete")) {
+                Text("Delete transaction", color = EpochColors.Red, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = EpochColors.Surface,
+    )
 }
 
 @Composable
@@ -221,6 +281,7 @@ private fun EditSheet(
     view: MonthView,
     privacy: Boolean,
     onDismiss: () -> Unit,
+    onDelete: () -> Unit,
     onSave: (date: String, catId: String, amountCents: Long, note: String) -> Unit,
 ) {
     var amount by remember { mutableStateOf(centsToField(tx.amountCents)) }
@@ -283,8 +344,9 @@ private fun EditSheet(
                 Text("This moves it to ${Ledger.monthLabel(Ledger.monthOfDate(date))}.", fontSize = 12.sp, color = EpochColors.Amber)
             }
             error?.let { Text(it, color = EpochColors.Red, fontSize = 13.sp) }
-            Text("Edits are added as new events; the original line in the log is never rewritten.", fontSize = 11.5.sp, color = EpochColors.Faint)
+            Text("Changes show up on every device that shares this budget.", fontSize = 11.5.sp, color = EpochColors.Faint)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SoftButton("Delete", Modifier.testTag("edit-delete"), icon = "trash", tint = EpochColors.Red) { onDelete() }
                 SoftButton("Cancel", Modifier.weight(1f)) { onDismiss() }
                 PrimaryButton("Save changes", Modifier.weight(2f), icon = "check", height = 46.dp) {
                     val cents = parseMoney(amount)

@@ -27,6 +27,9 @@ No, and it won't. That would mean sharing your bank login with a third party and
 **What currency does it use?**
 Amounts are shown in dollars. The maths works the same for any currency with cents.
 
+**Do I have to set up each month?**
+No. Each month uses your latest plan automatically. You only change it when something changes, and the change carries forward. See [New months](Planning-a-Month.md#new-months).
+
 **What does rollover mean?**
 Leftover money in a category carries into next month, and overspending is taken off next month. See [Rollover and fixed bills](Rollover-and-Fixed-Bills.md).
 

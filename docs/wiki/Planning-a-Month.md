@@ -39,15 +39,17 @@ Every category has two switches:
 
 Both are explained on [Rollover and fixed bills](Rollover-and-Fixed-Bills.md).
 
-## Starting a new month
+## New months
 
-Use the arrows next to the month name to move between months. When you reach a month with no plan, you can:
+There's nothing to set up when a new month starts. Every month uses the most recent plan before it, so your plan simply carries on, along with any rollover balances (including from December into January).
 
-- **Clone** the most recent month that has a plan. You get the same income and categories, and rollover balances carry over, including from December into January.
-- Start with **Starter categories**.
-- Start with a **Blank plan**.
+You only touch the plan when something changes. Open the month, change what you need, and that month keeps its own version from then on. Later months follow the new version, and earlier months keep theirs.
 
-You can plan ahead for next month at any time. Tap the month name to jump back to the current month.
+A month that's still using an earlier plan says so at the top of the Plan tab ("Using your plan from November"). For example, if your plan last changed in October, then November, December and January all use October's plan. If you raise the groceries amount while looking at January, January and every month after it use the new amount, and November and December stay as they were.
+
+Use the arrows next to the month name to move between months, including months ahead. Tap the month name to jump back to the current month.
+
+The very first time, before there's any plan, the Plan tab offers **Starter categories** (a common household set to adjust) or a **Blank plan**.
 
 ## When two people edit the plan
 

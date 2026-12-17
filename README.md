@@ -26,7 +26,8 @@ The Android app needs Android 8.0 or newer. The browser version works in Chrome,
 
 - **Plan the month as a pie.** Split your take-home pay between categories in dollars or percent. Unassigned money is its own slice, and the pie turns red if you've planned more than you earn.
 - **Add spending in seconds.** A big keypad that does maths (`45.20+12.80`), category tiles showing what's left in each, an optional note, and refunds.
-- **See if you're on track.** Each category has a pacing bar with a marker for how far through the month you are: amber when you're spending faster than the month is going, red when you're over. The top card shows what's left and what you can safely spend per day.
+- **See if you're on track.** Each category has a pacing bar with a marker for how far through the month you are: amber when you're spending faster than the month is going, red when you're over. The top card shows what's left and a month-end forecast: how far under or over budget you'll finish at your current pace.
+- **New months set themselves up.** Each month uses your latest plan automatically. Change it when something changes, and the change carries forward.
 - **Rollover.** Unspent money carries into next month, and so does overspending, including from December into January.
 - **Fixed bills.** Log the mortgage, rent or phone bill with one tap, and get a reminder for any you haven't logged.
 - **Made for a household.** Everyone's spending goes into one budget with a name on each entry. Filter by person or category, search notes, edit or delete anything.

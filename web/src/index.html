@@ -118,9 +118,11 @@
           <label class="field"><span>Date</span><input id="editDate" type="date" class="input" /></label>
         </div>
         <p id="editMove" class="hint warn" hidden></p>
-        <p class="hint">Edits are added as new events; the original line in the log is never rewritten.</p>
+        <p class="hint">Changes show up on every device that shares this budget.</p>
         <div id="editError" class="error-text" hidden></div>
         <div class="dialog-actions">
+          <button type="button" id="editDelete" class="btn ghost danger-text">Delete</button>
+          <span class="spacer"></span>
           <button type="button" id="editCancel" class="btn ghost">Cancel</button>
           <button type="submit" id="editSave" class="btn primary">Save changes</button>
         </div>
@@ -129,7 +131,8 @@
 
     <dialog id="confirmDialog" class="dialog small">
       <div class="dialog-head"><span id="confirmIc" class="dialog-ic"></span><h3 id="confirmTitle"></h3></div>
-      <p id="confirmMsg" class="muted"></p>
+      <div id="confirmMsg" class="muted confirm-msg"></div>
+      <div id="confirmWarn" class="confirm-warn" hidden></div>
       <div class="dialog-actions">
         <button type="button" id="confirmCancel" class="btn ghost">Cancel</button>
         <button type="button" id="confirmOk" class="btn primary">OK</button>

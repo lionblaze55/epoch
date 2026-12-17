@@ -40,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -66,7 +69,7 @@ fun planSlices(plan: Plan): Triple<List<Slice>, Long, Long> {
 fun PlanScreen(state: UiState, vm: BudgetViewModel) {
     val view = state.view ?: return
     val d = state.draft
-    if (d == null && view.planError != null) {
+    if (view.planError != null) {
         // The plan file exists but can't be parsed yet (Syncthing mid-transfer): never offer to replace it.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState("hourglass", "Waiting for Syncthing…", "plan-${view.month}.json is still arriving or is damaged. It reloads automatically and nothing will overwrite it.") {
@@ -76,18 +79,14 @@ fun PlanScreen(state: UiState, vm: BudgetViewModel) {
         return
     }
     if (d == null) {
+        // Only before the very first plan: after that, every month runs on the latest plan automatically.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val prev = view.nearestPrevPlanMonth
             EmptyState(
-                "pie", "Plan ${view.monthLabel}",
-                if (prev != null) "Start from ${Ledger.monthLabel(prev)}'s income and categories (rollover balances carry over), or start fresh."
-                else "Split your take-home pay into categories. Start with a common household set, or build your own.",
+                "pie", "Plan your first month",
+                "Split your take-home pay into categories. Start with a common household set, or build your own. " +
+                    "After this, every new month uses your plan automatically.",
             ) {
-                if (prev != null) {
-                    PrimaryButton("Clone ${Ledger.monthLabel(prev)}", Modifier.fillMaxWidth(), icon = "copy") { vm.createPlan(PlanCreateMode.CLONE) }
-                    Spacer(Modifier.height(8.dp))
-                }
-                SoftButton("Starter categories", Modifier.fillMaxWidth(), icon = "sparkles") { vm.createPlan(PlanCreateMode.STARTER) }
+                PrimaryButton("Starter categories", Modifier.fillMaxWidth(), icon = "sparkles") { vm.createPlan(PlanCreateMode.STARTER) }
                 Spacer(Modifier.height(4.dp))
                 TextButton(onClick = { vm.createPlan(PlanCreateMode.BLANK) }) { Text("Blank plan", color = EpochColors.Muted) }
             }
@@ -99,6 +98,9 @@ fun PlanScreen(state: UiState, vm: BudgetViewModel) {
     var lookFor by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (view.planInherited && view.planSourceMonth != null) {
+            item(key = "inherited") { InheritedNote(view.planSourceMonth, view.monthLabel) }
+        }
         item(key = "pie") { PieCard(d, state.privacy, selected, vm) { selected = it } }
         item(key = "head") {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -416,4 +418,31 @@ fun LookDialog(cat: Category, onDismiss: () -> Unit, onChange: (color: String, i
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = { onChange(cat.color, "") }) { Text("Auto icon", color = EpochColors.Muted) } },
     )
+}
+
+/** Explains a month that runs on an earlier month's plan, which is how new months work. */
+@Composable
+private fun InheritedNote(sourceMonth: String, monthLabel: String) {
+    val name = monthLabel.substringBefore(' ')
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .testTag("plan-inherited")
+            .clip(RoundedCornerShape(14.dp))
+            .background(EpochColors.Accent.copy(alpha = 0.09f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        EIcon("repeat", tint = EpochColors.Accent, size = 16.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = EpochColors.Text)) {
+                    append("Using your plan from ${Ledger.monthLabel(sourceMonth)}. ")
+                }
+                append("Change anything here and $name keeps its own version, which later months then follow. Leave it alone and nothing changes.")
+            },
+            fontSize = 13.sp, lineHeight = 19.sp, color = Color(0xFFC9CFF5),
+        )
+    }
 }

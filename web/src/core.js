@@ -21,6 +21,10 @@
   const ROLLOVER_MAX_DEPTH = 24;
   const PLAN_LOOKBACK_MONTHS = 12;
   const PACE_TOLERANCE = 0.10;
+  /** A month with no plan file of its own uses the newest plan before it, up to this far back. */
+  const INHERIT_LOOKBACK_MONTHS = 24;
+  /** For the month-end forecast: over the first week, lean on the plan rather than a few days' spending. */
+  const FORECAST_RAMP_DAYS = 7;
   const PALETTE = [
     '#5B8DEF', '#34C38F', '#F5A524', '#EF5DA8', '#9B7BF4', '#22B8CF', '#F2C94C', '#C08B5C',
     '#7C8DA6', '#F06A6A', '#6C7CF0', '#8BD450', '#FF8A4C', '#2EC4B6', '#C3D94E', '#E879F9'
@@ -530,18 +534,52 @@
    * }
    * All money in the result is integer cents.
    */
+  /** A copy of a plan, used as-is for a later month that has no plan of its own. */
+  function inheritPlan(src, month) {
+    return {
+      month: month, incomeCents: src.incomeCents, updatedAt: src.updatedAt,
+      categories: src.categories.map(function (c) { return Object.assign({}, c); })
+    };
+  }
+
   function computeMonthView(month, loader, now) {
     const dataMemo = new Map();
     const envMemo = new Map();
+    const ownMemo = new Map();
+    const planMonths = (loader.planMonths() || []).filter(isValidMonth).sort();
+
+    /** The month's own plan file, if it has one and it can be read. */
+    function ownPlan(m) {
+      if (!ownMemo.has(m)) {
+        const p = loader.plan(m);
+        ownMemo.set(m, { plan: p.plan ? normalizePlan(p.plan, m) : null, error: p.error || null });
+      }
+      return ownMemo.get(m);
+    }
+
+    /** The plan a month runs on: its own, or else the newest readable plan before it (plans carry forward). */
+    function resolvePlan(m) {
+      const own = ownPlan(m);
+      if (own.plan) return { plan: own.plan, source: m };
+      const oldest = shiftMonth(m, -INHERIT_LOOKBACK_MONTHS);
+      for (let k = planMonths.length - 1; k >= 0; k--) {
+        const pm = planMonths[k];
+        if (pm >= m) continue;
+        if (pm < oldest) break;
+        const src = ownPlan(pm).plan;
+        if (src) return { plan: inheritPlan(src, m), source: pm };
+      }
+      return null;
+    }
 
     function monthData(m) {
       if (!dataMemo.has(m)) {
-        const p = loader.plan(m);
-        const plan = p.plan ? normalizePlan(p.plan, m) : null;
+        const resolved = resolvePlan(m);
         const ev = loader.events(m);
         const merged = mergeEvents(ev.entries);
         dataMemo.set(m, {
-          plan: plan, planError: p.error || null, merged: merged,
+          plan: resolved ? resolved.plan : null, planSource: resolved ? resolved.source : null,
+          planError: ownPlan(m).error, merged: merged,
           malformed: (ev.malformed || 0) + merged.invalid, partialTail: !!ev.partialTail,
           files: ev.files || []
         });
@@ -578,22 +616,20 @@
     const cur = monthData(month);
     const env = envelopes(month, 0);
     const elapsed = monthElapsed(month, now);
-    const planMonths = (loader.planMonths() || []).filter(isValidMonth).sort();
 
     let nearestPrev = null;
     for (let k = planMonths.length - 1; k >= 0; k--) {
       if (planMonths[k] < month && planMonths[k] >= shiftMonth(month, -PLAN_LOOKBACK_MONTHS)) { nearestPrev = planMonths[k]; break; }
     }
 
-    // Categories for jotting: this month's plan, else the newest plan at or before it, else newest overall.
-    // Newest readable plan at or before this month, else newest readable overall (a plan file that is
-    // mid-sync and unparseable is skipped so jotting keeps working).
+    // Categories for jotting: the plan in effect this month (its own or carried forward), else the newest
+    // readable plan at all (months before the first plan). A plan file that is mid-sync and unparseable
+    // is skipped, so jotting keeps working.
     let jotSource = cur.plan ? month : null;
     if (!jotSource) {
-      for (let k = planMonths.length - 1; k >= 0; k--) { if (planMonths[k] <= month && monthData(planMonths[k]).plan) { jotSource = planMonths[k]; break; } }
-      if (!jotSource) for (let k = planMonths.length - 1; k >= 0; k--) { if (monthData(planMonths[k]).plan) { jotSource = planMonths[k]; break; } }
+      for (let k = planMonths.length - 1; k >= 0; k--) { if (ownPlan(planMonths[k]).plan) { jotSource = planMonths[k]; break; } }
     }
-    const jotPlan = jotSource ? (jotSource === month ? cur.plan : monthData(jotSource).plan) : null;
+    const jotPlan = jotSource ? (jotSource === month ? cur.plan : ownPlan(jotSource).plan) : null;
     const jotCategories = jotPlan ? jotPlan.categories.map(function (c) { return { id: c.id, name: c.name, color: c.color, icon: resolveIcon(c) }; }) : [];
 
     const nameLookup = new Map();
@@ -620,7 +656,7 @@
         categories.push({
           id: c.id, name: c.name, color: c.color, icon: resolveIcon(c), rollover: c.rollover, fixed_recurring: c.fixed_recurring,
           allocated: e.allocated, carry: e.carry, effective: e.effective, spent: e.spent,
-          remaining: e.effective - e.spent, pct: pct, status: status, fixedStamped: stamped
+          remaining: e.effective - e.spent, pct: pct, status: status, fixedStamped: stamped, projected: 0
         });
         allocatedTotal += e.allocated; effectiveTotal += e.effective; spentTotal += e.spent;
       });
@@ -642,6 +678,37 @@
       };
     });
 
+    // Month-end forecast. Closed months show how they finished; upcoming months haven't started.
+    // This month: bills count at their planned amount (or what was paid, if more); everyday categories
+    // continue at their spending rate so far, blended with the planned rate during the first week.
+    const curMonth = localMonth(now);
+    let forecast;
+    if (!cur.plan) {
+      forecast = { state: 'none', projected: spentTotal, budget: 0, diff: 0 };
+    } else if (month < curMonth) {
+      categories.forEach(function (c) { c.projected = c.spent; });
+      forecast = { state: 'closed', projected: spentTotal, budget: effectiveTotal, diff: effectiveTotal - spentTotal };
+    } else if (month > curMonth) {
+      categories.forEach(function (c) { c.projected = Math.max(c.spent, c.effective); });
+      forecast = { state: 'upcoming', projected: effectiveTotal, budget: effectiveTotal, diff: 0 };
+    } else {
+      const daysIn = daysInMonth(month);
+      const day = (now || new Date()).getDate();
+      const daysLeft = daysIn - day;
+      const w = Math.min(1, day / FORECAST_RAMP_DAYS);
+      let projected = uncategorizedSpent;
+      categories.forEach(function (c) {
+        if (c.fixed_recurring) c.projected = Math.max(c.spent, c.effective);
+        else {
+          const actualRate = Math.max(0, c.spent) / day;
+          const plannedRate = Math.max(0, c.effective) / daysIn;
+          c.projected = Math.round(c.spent + (w * actualRate + (1 - w) * plannedRate) * daysLeft);
+        }
+        projected += c.projected;
+      });
+      forecast = { state: 'current', projected: projected, budget: effectiveTotal, diff: effectiveTotal - projected };
+    }
+
     const income = cur.plan ? cur.plan.incomeCents : 0;
     return {
       month: month,
@@ -651,6 +718,8 @@
       today: localDateISO(now),
       plan: cur.plan,
       planError: cur.planError,
+      planInherited: !!cur.plan && cur.planSource !== month,
+      planSourceMonth: cur.planSource,
       nearestPrevPlanMonth: nearestPrev,
       jotCategories: jotCategories,
       jotSourceMonth: jotSource,
@@ -660,6 +729,7 @@
         income: income, allocated: allocatedTotal, unallocated: income - allocatedTotal,
         effective: effectiveTotal, spent: spentTotal
       },
+      forecast: forecast,
       transactions: transactions,
       authors: authors.sort(),
       allIds: Array.from(cur.merged.allIds),
@@ -673,6 +743,7 @@
     ICON_KEYS: ICON_KEYS, guessIcon: guessIcon, resolveIcon: resolveIcon,
     UNCATEGORIZED_ID: UNCATEGORIZED_ID, UNCATEGORIZED_COLOR: UNCATEGORIZED_COLOR,
     UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
+    INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan,
     isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,
     planFileName: planFileName, txFileName: txFileName, sanitizeDeviceId: sanitizeDeviceId,
     isValidMonth: isValidMonth, isValidDate: isValidDate, daysInMonth: daysInMonth,
