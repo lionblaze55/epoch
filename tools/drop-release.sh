@@ -41,11 +41,15 @@ echo "Building Epoch $version from $commit..."
 (cd android && ./gradlew -q assembleRelease)
 apk=android/app/build/outputs/apk/release/app-release.apk
 
-# Refuse anything signed with a debug key.
-signer=$(keytool -printcert -jarfile "$apk" 2>/dev/null | sed -n 's/^Owner: //p' | head -1)
+# Refuse anything not signed with the release key (a debug key's DN is "CN=Android Debug").
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$(sed -n 's/^sdk.dir=//p' android/local.properties 2>/dev/null)}}
+apksigner=$(ls -d "$sdk"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+if [ -z "$apksigner" ]; then echo "Can't find apksigner in the Android SDK build-tools." >&2; exit 1; fi
+signer=$("$apksigner" verify --print-certs "$apk" 2>/dev/null | sed -n 's/^Signer #1 certificate DN: //p')
 case "$signer" in
-  ""|*"Android Debug"*) echo "The APK isn't signed with the release key ($signer); not publishing." >&2; exit 1 ;;
+  ""|*"Android Debug"*) echo "The APK isn't signed with the release key (${signer:-unsigned}); not publishing." >&2; exit 1 ;;
 esac
+echo "Signed by: $signer"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
