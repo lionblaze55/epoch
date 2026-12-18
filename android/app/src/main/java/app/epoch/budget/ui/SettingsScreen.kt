@@ -36,10 +36,6 @@ import app.epoch.budget.core.Ledger
 @Composable
 fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
     val uriHandler = LocalUriHandler.current
-    val context = LocalContext.current
-    val appVersion = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-    }
     var author by remember(state.author) { mutableStateOf(state.author) }
     var newPerson by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -95,18 +91,19 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
         }
         Setting("lock", "Privacy", null) {
             Text(
-                "Epoch has no internet permission, no account, no telemetry and no cloud. Your budget is plain JSON in your folder; Syncthing moves it between your devices.",
+                "Epoch has no account, no telemetry and no cloud. Its only connection is the update check, which you can turn off under Updates. Your budget is plain JSON in your folder; Syncthing moves it between your devices.",
                 fontSize = 13.sp, color = EpochColors.Muted, lineHeight = 19.sp,
             )
         }
-        Setting("heart", "Support Epoch", "Version $appVersion") {
+        Setting("download", "Updates", null) { UpdatesSetting(state, vm) }
+        Setting("heart", "Support Epoch", null) {
             Text(
                 "Epoch is free and open source. If it helps your household, you can buy me a coffee on Ko-fi.",
                 fontSize = 13.sp, color = EpochColors.Muted, lineHeight = 19.sp,
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Opens the browser; Epoch itself still never connects to anything.
+                // Opens the browser.
                 SoftButton("Ko-fi", icon = "coffee") { uriHandler.openUri("https://ko-fi.com/lionblaze55") }
                 SoftButton("Help & wiki", icon = "book") { uriHandler.openUri("https://lionblaze55.github.io/epoch/wiki/") }
             }

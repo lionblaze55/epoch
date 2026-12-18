@@ -6,7 +6,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 
-Epoch is a household budget for Android and the browser that keeps everything in a folder you own. Plan the month as a pie, add spending in a couple of taps, and see whether you're on track. Your devices stay in sync through [Syncthing](https://syncthing.net), so there are no accounts and no servers, and the Android app doesn't even have permission to use the internet.
+Epoch is a household budget for Android and the browser that keeps everything in a folder you own. Plan the month as a pie, add spending in a couple of taps, and see whether you're on track. Your devices stay in sync through [Syncthing](https://syncthing.net), so there are no accounts and no servers, and your budget never leaves your devices. The only thing the Android app connects to is GitHub, to check for new versions, and you can turn that off.
 
 <p>
   <img src="docs/screenshots/android-91-clean-insights.webp" width="200" alt="Insights">

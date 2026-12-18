@@ -175,11 +175,21 @@
 <li><strong>People:</strong> everyone you can log spending for. Anyone who has logged something in the last few months appears on their own. Add a name here for someone who hasn't, such as a partner who doesn't use Epoch; once something is logged under that name, every device sees it.</li>
 <li><strong>This device:</strong> the device id and the log file this device writes to (for example <code>tx-android-a8f3-2026-12.jsonl</code>).</li>
 <li><strong>Privacy:</strong> a short summary of the points below.</li>
-<li><strong>Support Epoch:</strong> the version number, and links to Ko-fi and this wiki. They open in your browser; Epoch itself still doesn't connect to anything.</li>
+<li><strong>Updates</strong> (Android): your version, a Check now button, what's new in each newer release, and two switches. See <a href="#updates">Updates</a> below.</li>
+<li><strong>Support Epoch:</strong> links to Ko-fi and this wiki. They open in your browser.</li>
 </ul>
+<h2 id="updates">Updates<a class="headerlink" href="#updates" title="Link to this section">#</a></h2>
+<p>On Android, Epoch checks GitHub for a newer release each time it starts (and every 12 hours while it stays open). If there is one, a popup shows the changelog, copied from the release notes on GitHub, with three buttons:</p>
+<ul>
+<li><strong>Download</strong> opens the new <code>epoch.apk</code> in your browser. Install it over the old one; your budget lives in the sync folder, so nothing is lost.</li>
+<li><strong>Later</strong> hides the popup until Epoch is next started.</li>
+<li><strong>Don't show again</strong> turns the popup off for good. Epoch still checks, and Settings → Updates still shows when a new version is out, but nothing pops up. Turn <strong>Show a popup for new versions</strong> back on there to get it back.</li>
+</ul>
+<p>Switching off <strong>Check for updates automatically</strong> stops Epoch from connecting at all. You can still press <strong>Check now</strong> whenever you like.</p>
+<p>The check is a single anonymous request to <code>api.github.com</code> for the list of Epoch releases. Nothing about you or your budget is sent. The browser page never checks for updates; the hosted page is always the latest version, and a downloaded <code>Epoch.html</code> only changes if you download it again.</p>
 <h2 id="what-epoch-never-does">What Epoch never does<a class="headerlink" href="#what-epoch-never-does" title="Link to this section">#</a></h2>
 <ul>
-<li><strong>No internet.</strong> The Android app has no internet permission, so Android won't let it connect anywhere. The browser page has a security policy that blocks every network request.</li>
+<li><strong>No sending your data anywhere.</strong> Your budget only ever goes into your folder. The one connection the Android app makes is the <a href="#updates">update check</a>, which downloads GitHub's list of Epoch releases and can be turned off. The browser page has a security policy that blocks every network request.</li>
 <li><strong>No accounts, ads, analytics or tracking.</strong></li>
 <li><strong>No hidden storage.</strong> Everything is in plain files in your folder, readable in any text editor. The only things kept outside it are small settings on each device: your name, the device id, the privacy setting and which folder to use.</li>
 </ul>
@@ -192,6 +202,7 @@
     <div class="label">On this page</div>
     <a href="#privacy-mode">Privacy mode</a>
     <a href="#settings">Settings</a>
+    <a href="#updates">Updates</a>
     <a href="#what-epoch-never-does">What Epoch never does</a>
   </aside>
 </div>

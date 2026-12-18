@@ -3,12 +3,13 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Epoch needs NO runtime permissions: the sync folder is reached through the Storage
-      Access Framework (ACTION_OPEN_DOCUMENT_TREE + takePersistableUriPermission).
-      INTERNET is explicitly stripped so no dependency can merge it in: zero network,
-      enforced by the OS.
+      Epoch needs no runtime permissions: the sync folder is reached through the Storage Access
+      Framework (ACTION_OPEN_DOCUMENT_TREE + takePersistableUriPermission).
+      INTERNET is only for the update check (data/UpdateChecker.kt): one anonymous request to
+      GitHub's public releases list, which can be turned off in Settings. Budget data never
+      leaves the device. ACCESS_NETWORK_STATE is stripped so no dependency can merge it in.
     -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application

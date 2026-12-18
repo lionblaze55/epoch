@@ -11,6 +11,9 @@ import app.epoch.budget.core.Plan
 import app.epoch.budget.core.TxView
 import app.epoch.budget.data.AppSettings
 import app.epoch.budget.data.BudgetRepository
+import app.epoch.budget.data.UpdateResult
+import app.epoch.budget.data.UpdateChecker
+import app.epoch.budget.data.ReleaseSource
 import app.epoch.budget.data.SettingsStore
 import app.epoch.budget.data.SyncFolder
 import kotlinx.coroutines.CancellationException
@@ -69,6 +72,17 @@ data class UiState(
     val extraPeople: List<String> = emptyList(),
     /** How the category cards on Insights are ordered. */
     val catSort: CatSort = CatSort.PLAN,
+    /** The installed version, e.g. "1.1.1". */
+    val appVersion: String = "",
+    val updateCheckOn: Boolean = true,
+    val updatePopupOn: Boolean = true,
+    /** The last successful update check, or null before the first one. */
+    val update: UpdateResult? = null,
+    val updateChecking: Boolean = false,
+    /** Why the last manual check failed, shown in Settings. */
+    val updateError: String? = null,
+    /** "Later" on the popup hides it until the app is next started. */
+    val updatePopupDismissed: Boolean = false,
     /** Who new spending is logged for, picked from the avatar in the top bar ("" = you). */
     val actingAs: String = "",
     /** Insights: "" shows the whole household, a name shows that person. */
@@ -105,8 +119,69 @@ class BudgetViewModel @JvmOverloads constructor(
     private var savedVersion = 0
     private var foreground = false
 
+    /** Where update checks ask; tests replace it with a fake. */
+    internal var releaseSource: ReleaseSource = UpdateChecker.github("Epoch-Android")
+    private var updateLoop: Job? = null
+
     init {
+        val v = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+        _state.update { it.copy(appVersion = v) }
+        releaseSource = UpdateChecker.github("Epoch-Android/$v")
         if (autoBoot) viewModelScope.launch { boot() }
+    }
+
+    // ───────────────────────── updates ─────────────────────────
+    // The app's only network request: on launch (and every 12 hours while it stays open) it asks
+    // GitHub's public releases list whether there's a newer version. Nothing about the budget is sent.
+
+    private fun startUpdateLoop() {
+        updateLoop?.cancel()
+        if (!_state.value.updateCheckOn) return
+        updateLoop = viewModelScope.launch {
+            while (true) {
+                checkForUpdates(manual = false)
+                delay(12 * 60 * 60 * 1000L)
+            }
+        }
+    }
+
+    /** Checks now. A failed automatic check stays quiet; a failed manual one says why. */
+    fun checkForUpdates(manual: Boolean = true) {
+        if (_state.value.updateChecking) return
+        val current = _state.value.appVersion.ifEmpty { "0" }
+        _state.update { it.copy(updateChecking = true, updateError = if (manual) null else it.updateError) }
+        viewModelScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { UpdateChecker.check(current, releaseSource) } }
+            _state.update { st ->
+                result.fold(
+                    { r -> st.copy(updateChecking = false, update = r, updateError = null) },
+                    { e -> st.copy(updateChecking = false, updateError = if (manual) "Couldn't reach GitHub. Check your connection and try again." else st.updateError) },
+                )
+            }
+            if (manual) result.onSuccess { r ->
+                if (!r.available) msg("You're on the latest version (${r.current})")
+            }
+        }
+    }
+
+    /** Test seam: as if the app had just been started again. */
+    @androidx.annotation.VisibleForTesting
+    internal fun restoreUpdatePopupForTest() = _state.update { it.copy(updatePopupDismissed = false) }
+
+    /** "Later": hide the popup until the next launch. */
+    fun dismissUpdatePopup() = _state.update { it.copy(updatePopupDismissed = true) }
+
+    /** "Don't show again" on the popup, or the switch in Settings. */
+    fun setUpdatePopup(on: Boolean) {
+        _state.update { it.copy(updatePopupOn = on, updatePopupDismissed = !on || it.updatePopupDismissed) }
+        viewModelScope.launch { settingsStore.setUpdatePopup(on) }
+        if (!on) msg("Update popups are off. You can turn them back on in Settings.")
+    }
+
+    fun setUpdateCheck(on: Boolean) {
+        _state.update { it.copy(updateCheckOn = on) }
+        viewModelScope.launch { settingsStore.setUpdateCheck(on) }
+        if (on) startUpdateLoop() else { updateLoop?.cancel(); updateLoop = null }
     }
 
     /** Test seam: run the real ViewModel against an injected repository (e.g. a test SAF provider). */
@@ -127,7 +202,9 @@ class BudgetViewModel @JvmOverloads constructor(
     private suspend fun boot(setupError: String? = null) {
         val s = settingsStore.load()
         settings = s
-        _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy, extraPeople = s.extraPeople, catSort = CatSort.entries.firstOrNull { c -> c.name == s.catSort } ?: CatSort.PLAN) }
+        _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy, extraPeople = s.extraPeople, catSort = CatSort.entries.firstOrNull { c -> c.name == s.catSort } ?: CatSort.PLAN,
+            updateCheckOn = s.updateCheck, updatePopupOn = s.updatePopup) }
+        startUpdateLoop()
         val uriStr = s.treeUri
         if (uriStr.isNullOrEmpty() || s.author.isBlank()) {
             _state.update { it.copy(loading = false, needsSetup = true, setupError = setupError) }

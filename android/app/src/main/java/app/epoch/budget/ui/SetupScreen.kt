@@ -108,7 +108,7 @@ fun SetupScreen(state: UiState, vm: BudgetViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     EIcon("lock", tint = EpochColors.Faint, size = 14.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text("Epoch has no internet permission. Syncthing moves the files.", color = EpochColors.Faint, fontSize = 12.sp)
+                    Text("Your budget never leaves your devices. Syncthing moves the files.", color = EpochColors.Faint, fontSize = 12.sp)
                 }
             }
         }

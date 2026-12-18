@@ -27,6 +27,9 @@ Not yet. On a Mac or Windows computer you can use the browser version.
 **Can I use it on a computer without internet?**
 Yes. Download [Epoch.html](https://github.com/lionblaze55/epoch/releases/latest/download/Epoch.html) and open the file. It never needs a connection.
 
+**Does the app connect to the internet?**
+Only to check GitHub for new versions of Epoch, and you can turn that off in Settings → Updates. Your budget is never sent anywhere. The browser page doesn't connect at all.
+
 **Does it connect to my bank?**
 No, and it won't. That would mean sharing your bank login with a third party and sending your data through the cloud, which is exactly what Epoch avoids. You add spending yourself, which also makes you more aware of it.
 

@@ -21,7 +21,7 @@ Start with these wiki pages (also [on the website](https://lionblaze55.github.io
 - **Change both cores together.** Anything in `web/src/core.js` has a twin in `android/.../core/Ledger.kt`. They must give identical results on the same files, so a change to one needs the same change to the other, plus a test.
 - **Never break existing files.** New fields need defaults, and readers must accept files written by older versions.
 - **A device only writes its own log.** Nothing may rewrite or append to another device's `tx-` file. Shared edits go in as new `edit` or `delete` lines.
-- **No network access.** No analytics, crash reporting, fonts or anything else from the internet. The Android manifest removes `INTERNET`, and the page's CSP blocks requests; keep it that way.
+- **No network access, apart from the update check.** No analytics, crash reporting, fonts or anything else from the internet. The one exception is the Android update check (`data/UpdateChecker.kt`), which fetches GitHub's public release list, sends nothing about the user and can be switched off. Don't add any other request, and never send budget data anywhere. The page's CSP blocks all requests; keep it that way.
 - **Never rename a category icon name** (`cart`, `paw`, ...). Plan files store them.
 - **User-facing text** is plain and specific, and the same on both platforms.
 

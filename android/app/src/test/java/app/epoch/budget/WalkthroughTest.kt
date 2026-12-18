@@ -1,5 +1,6 @@
 package app.epoch.budget
 
+import androidx.compose.ui.test.performScrollTo
 import android.Manifest
 import android.content.pm.ProviderInfo
 import android.provider.DocumentsContract
@@ -26,6 +27,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.epoch.budget.data.AppSettings
 import app.epoch.budget.data.BudgetRepository
+import app.epoch.budget.data.ReleaseSource
+import app.epoch.budget.data.ReleaseInfo
 import app.epoch.budget.data.SyncFolder
 import app.epoch.budget.ui.BudgetViewModel
 import app.epoch.budget.ui.CatSort
@@ -325,6 +328,36 @@ class WalkthroughTest {
         settle()
         nav("Settings")
         shot("70-settings")
+
+        // Updates: a fake GitHub with a newer version (tests never touch the network).
+        vm.releaseSource = ReleaseSource {
+            listOf(
+                ReleaseInfo("9.1.0", "- **Budgets for two months at once.** Plan ahead with ease.\n- Faster sync", "https://example.invalid/9.1.0", "https://example.invalid/epoch.apk", ""),
+                ReleaseInfo("9.0.0", "- New icons", "https://example.invalid/9.0.0", null, ""),
+                ReleaseInfo("0.9.0", "- Too old to show", "https://example.invalid/0.9.0", null, ""),
+            )
+        }
+        vm.checkForUpdates(manual = false)
+        waitFor("update found") { vm.state.value.update?.available == true }
+        compose.onNodeWithTag("update-popup").assertExists()
+        compose.onNodeWithText("Too old to show", substring = true).assertDoesNotExist()
+        shot("74-update-popup")
+        compose.onNodeWithTag("update-later").performClick()
+        waitFor("popup hidden for now") { vm.state.value.updatePopupDismissed }
+        compose.onNodeWithTag("update-popup").assertDoesNotExist()
+        check(vm.state.value.updatePopupOn) { "Later must not turn the popup off" }
+
+        // "Don't show again" turns the popup off for good; only Settings brings it back.
+        vm.restoreUpdatePopupForTest()
+        compose.onNodeWithTag("update-never").performClick()
+        waitFor("popup off") { !vm.state.value.updatePopupOn }
+        compose.onNodeWithTag("update-popup").assertDoesNotExist()
+        settle()
+        list().performScrollToNode(hasTestTag("update-check-now"))
+        shot("75-settings-updates")
+        compose.onNodeWithTag("switch-update-popup").performScrollTo().performClick()
+        waitFor("popup back on") { vm.state.value.updatePopupOn }
+        compose.onNodeWithTag("update-popup").assertDoesNotExist() // it comes back from the next launch
 
         val own = File(dir, "tx-android-a8f3-2026-12.jsonl").readText()
         assertTrue(own.contains("\"amount\":58"))

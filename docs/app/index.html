@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- connect-src 'none': the page cannot make any network request. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'sha256-pZT+SBHzI0FlCTwlTc1dY+FZLTKGQnGea9qLdU9aqf4=' 'sha256-FRcU5w2OP0kCUCOUZToQAeqnQjRyCYZcEOuh9xpP/ds=' 'sha256-C86ndDacTnE5oVOCkaeIRFOxiX5+PzzOeUFuUaqC3oU=' 'sha256-tj5R0Y194NnXHMAF3pyFUih6MFHr6peYR8qekjUUyfc='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+        content="default-src 'none'; script-src 'sha256-pZT+SBHzI0FlCTwlTc1dY+FZLTKGQnGea9qLdU9aqf4=' 'sha256-FRcU5w2OP0kCUCOUZToQAeqnQjRyCYZcEOuh9xpP/ds=' 'sha256-711QJk2jWmQb763WD3U7QyePRxT0xlPZvvS8EVgS94E=' 'sha256-tj5R0Y194NnXHMAF3pyFUih6MFHr6peYR8qekjUUyfc='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Epoch</title>
@@ -1572,7 +1572,7 @@ svg.daily text.today { fill: var(--text); font-weight: 700; }
       deviceId: deviceId(),
       folderName: dir ? dir.name : '',
       privacy: ls(LS.privacy) === '1',
-      version: '1.1.1'
+      version: '1.2.0'
     };
   }
 

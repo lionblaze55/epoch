@@ -372,6 +372,14 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Settings](screenshots/android-70-settings.webp)
 
+### Update available
+
+![Update available](screenshots/android-74-update-popup.webp)
+
+### Settings: updates
+
+![Settings: updates](screenshots/android-75-settings-updates.webp)
+
 ### Clean add
 
 ![Clean add](screenshots/android-90-clean-add.webp)

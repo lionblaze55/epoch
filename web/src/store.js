@@ -76,7 +76,7 @@
       deviceId: deviceId(),
       folderName: dir ? dir.name : '',
       privacy: ls(LS.privacy) === '1',
-      version: '1.1.1'
+      version: '1.2.0'
     };
   }
 

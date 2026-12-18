@@ -4,6 +4,15 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
+### Added
+- **Update check (Android).** Epoch checks GitHub for new releases when it starts. If there's one, a popup shows what changed, straight from the release notes, with a Download button.
+- **Settings → Updates.** See your version, check now, read what's new, and choose whether Epoch checks automatically and whether it shows the popup. "Don't show again" on the popup turns the popup off until you switch it back on here.
+
+### Changed
+- The Android app now has permission to use the internet, only for the update check. It downloads GitHub's public list of releases and sends nothing about you or your budget. The browser page still blocks every network request.
+
 ## [1.1.1] - 2026-12-18
 
 - **Signed with Epoch's permanent release key.** From this version on, updates install over the previous version. Versions 1.0.0 and 1.1.0 were signed with a temporary key, so coming from those you need to uninstall once, install this, and pick your budget folder again. Your budget is safe in the folder.

@@ -45,7 +45,7 @@ Writes are serialised with the Web Locks API, so two tabs can't interleave lines
 | `data` | `SyncFolder` (Storage Access Framework: list, read, append, write), `BudgetRepository` (reads the folder for a month, caching unchanged files and their parsed contents), `SettingsStore` (DataStore: folder, name, device id, privacy) |
 | `ui` | `BudgetViewModel` (state, polling, saving), one file per screen, `Components.kt` (shared pieces), `Charts.kt` (the donuts), `Theme.kt`, `IconRes.kt` (generated) |
 
-The manifest removes the `INTERNET` permission. Storage work runs on a background thread behind a mutex. Plan edits are saved 800 ms after you stop typing.
+The manifest keeps `INTERNET` for one thing only: the update check in `data/UpdateChecker.kt`, which reads GitHub's public release list. `ACCESS_NETWORK_STATE` is removed so no library can merge it in. Storage work runs on a background thread behind a mutex. Plan edits are saved 800 ms after you stop typing.
 
 ## Icons
 

@@ -13,10 +13,23 @@ Privacy mode only changes what's on screen. Your files are untouched.
 - **People:** everyone you can log spending for. Anyone who has logged something in the last few months appears on their own. Add a name here for someone who hasn't, such as a partner who doesn't use Epoch; once something is logged under that name, every device sees it.
 - **This device:** the device id and the log file this device writes to (for example `tx-android-a8f3-2026-12.jsonl`).
 - **Privacy:** a short summary of the points below.
-- **Support Epoch:** the version number, and links to Ko-fi and this wiki. They open in your browser; Epoch itself still doesn't connect to anything.
+- **Updates** (Android): your version, a Check now button, what's new in each newer release, and two switches. See [Updates](#updates) below.
+- **Support Epoch:** links to Ko-fi and this wiki. They open in your browser.
+
+## Updates
+
+On Android, Epoch checks GitHub for a newer release each time it starts (and every 12 hours while it stays open). If there is one, a popup shows the changelog, copied from the release notes on GitHub, with three buttons:
+
+- **Download** opens the new `epoch.apk` in your browser. Install it over the old one; your budget lives in the sync folder, so nothing is lost.
+- **Later** hides the popup until Epoch is next started.
+- **Don't show again** turns the popup off for good. Epoch still checks, and Settings → Updates still shows when a new version is out, but nothing pops up. Turn **Show a popup for new versions** back on there to get it back.
+
+Switching off **Check for updates automatically** stops Epoch from connecting at all. You can still press **Check now** whenever you like.
+
+The check is a single anonymous request to `api.github.com` for the list of Epoch releases. Nothing about you or your budget is sent. The browser page never checks for updates; the hosted page is always the latest version, and a downloaded `Epoch.html` only changes if you download it again.
 
 ## What Epoch never does
 
-- **No internet.** The Android app has no internet permission, so Android won't let it connect anywhere. The browser page has a security policy that blocks every network request.
+- **No sending your data anywhere.** Your budget only ever goes into your folder. The one connection the Android app makes is the [update check](#updates), which downloads GitHub's list of Epoch releases and can be turned off. The browser page has a security policy that blocks every network request.
 - **No accounts, ads, analytics or tracking.**
 - **No hidden storage.** Everything is in plain files in your folder, readable in any text editor. The only things kept outside it are small settings on each device: your name, the device id, the privacy setting and which folder to use.

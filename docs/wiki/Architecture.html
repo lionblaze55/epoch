@@ -254,7 +254,7 @@
 </tr>
 </tbody>
 </table>
-<p>The manifest removes the <code>INTERNET</code> permission. Storage work runs on a background thread behind a mutex. Plan edits are saved 800 ms after you stop typing.</p>
+<p>The manifest keeps <code>INTERNET</code> for one thing only: the update check in <code>data/UpdateChecker.kt</code>, which reads GitHub's public release list. <code>ACCESS_NETWORK_STATE</code> is removed so no library can merge it in. Storage work runs on a background thread behind a mutex. Plan edits are saved 800 ms after you stop typing.</p>
 <h2 id="icons">Icons<a class="headerlink" href="#icons" title="Link to this section">#</a></h2>
 <p>Both apps use the same <a href="https://lucide.dev">Lucide</a> icons (ISC licence). <code>tools/gen-icons.mjs</code> turns one list of names into <code>web/src/icons.js</code>, the Android vector drawables (<code>res/drawable/lc_*.xml</code>) and <code>IconRes.kt</code>:</p>
 <pre><code class="language-sh">npm i lucide-static@0.468.0
