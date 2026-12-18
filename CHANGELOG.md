@@ -4,6 +4,8 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
 - **Insights says more, in plain words.** Each category card now says where it's heading ("on pace to finish $36 under") and how it compares with the same point last month. The top card has a "Vs last month" comparison.
 - **The line on the bars explains itself.** It marks today; hover over a bar (or tap it on a phone) for what that means for that bar. The unlabelled "today" legend is gone, and fixed bills no longer show a pace line.
 - **Sort the category cards**: plan order, needs attention first, most spent, most of budget used, least left, biggest change from last month, or name.
