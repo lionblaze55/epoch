@@ -22,9 +22,14 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "There are uncommitted changes; commit and push them first so the release matches main." >&2
   exit 1
 fi
-if ! git merge-base --is-ancestor "$commit" "$(git rev-parse '@{u}' 2>/dev/null || echo none)" 2>/dev/null; then
-  echo "This commit isn't on the remote yet; push main first." >&2
-  exit 1
+# The release is tagged on this commit, so it has to be on GitHub's main already.
+remote_head=$(git ls-remote origin refs/heads/main | cut -f1)
+if [ "$commit" != "$remote_head" ]; then
+  git fetch -q origin "$remote_head" 2>/dev/null || true
+  if ! git merge-base --is-ancestor "$commit" "$remote_head" 2>/dev/null; then
+    echo "This commit isn't on GitHub's main yet; push it first." >&2
+    exit 1
+  fi
 fi
 if [ ! -f android/keystore.properties ] && [ -z "${EPOCH_KEYSTORE:-}" ]; then
   echo "No release key: create android/keystore.properties or set the EPOCH_KEYSTORE variables." >&2
