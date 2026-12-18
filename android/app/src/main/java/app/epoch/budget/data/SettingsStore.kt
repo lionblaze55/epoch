@@ -19,6 +19,8 @@ data class AppSettings(
     val privacy: Boolean,
     /** People added on this device before they have any spending in the logs. */
     val extraPeople: List<String> = emptyList(),
+    /** How the category cards on Insights are ordered (a CatSort name). */
+    val catSort: String = "PLAN",
 )
 
 /** Local-only app config (never inside the sync folder). */
@@ -29,6 +31,7 @@ class SettingsStore(private val context: Context) {
         val AUTHOR = stringPreferencesKey("author")
         val PRIVACY = booleanPreferencesKey("privacy")
         val PEOPLE = stringPreferencesKey("people") // names, one per line
+        val CAT_SORT = stringPreferencesKey("cat_sort")
     }
 
     /** Loads settings, creating the persistent device id on first launch (e.g. "android-a8f3"). */
@@ -48,11 +51,13 @@ class SettingsStore(private val context: Context) {
             author = prefs[Keys.AUTHOR] ?: "",
             privacy = prefs[Keys.PRIVACY] ?: false,
             extraPeople = (prefs[Keys.PEOPLE] ?: "").split('\n').filter { it.isNotBlank() },
+            catSort = prefs[Keys.CAT_SORT] ?: "PLAN",
         )
     }
 
     suspend fun setFolder(uri: String) { context.dataStore.edit { it[Keys.TREE_URI] = uri } }
     suspend fun setAuthor(name: String) { context.dataStore.edit { it[Keys.AUTHOR] = name } }
     suspend fun setPrivacy(on: Boolean) { context.dataStore.edit { it[Keys.PRIVACY] = on } }
+    suspend fun setCatSort(name: String) { context.dataStore.edit { it[Keys.CAT_SORT] = name } }
     suspend fun setExtraPeople(names: List<String>) { context.dataStore.edit { it[Keys.PEOPLE] = names.joinToString("\n") } }
 }

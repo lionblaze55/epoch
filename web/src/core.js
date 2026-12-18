@@ -654,7 +654,7 @@
         categories.push({
           id: c.id, name: c.name, color: c.color, icon: resolveIcon(c), rollover: c.rollover, fixed_recurring: c.fixed_recurring,
           allocated: e.allocated, carry: e.carry, effective: e.effective, spent: e.spent,
-          remaining: e.effective - e.spent, pct: pct, status: status, fixedStamped: stamped, projected: 0
+          remaining: e.effective - e.spent, pct: pct, status: status, fixedStamped: stamped, projected: 0, prevSpent: 0
         });
         allocatedTotal += e.allocated; effectiveTotal += e.effective; spentTotal += e.spent;
       });
@@ -738,6 +738,25 @@
       forecast = { state: 'current', projected: projected, budget: effectiveTotal, diff: effectiveTotal - projected };
     }
 
+    // Compared with the same point last month: this month so far against last month up to the same day
+    // (a finished month is compared with all of the month before). One-tap fixed bills are left out,
+    // because the day they get logged moves around and would swamp the comparison.
+    const cutoffDay = month < curMonth ? 31 : (month > curMonth ? 0 : (now || new Date()).getDate());
+    const prevByCat = new Map();
+    let prevTotal = 0;
+    let prevAny = false;
+    monthData(shiftMonth(month, -1)).merged.transactions.forEach(function (t) {
+      if (t.id.indexOf('fixed-') === 0) return;
+      prevAny = true;
+      if (parseInt(t.date.slice(8, 10), 10) > cutoffDay) return;
+      prevByCat.set(t.cat_id, (prevByCat.get(t.cat_id) || 0) + t.amountCents);
+      prevTotal += t.amountCents;
+    });
+    let curEveryday = 0;
+    transactions.forEach(function (t) { if (t.id.indexOf('fixed-') !== 0) curEveryday += t.amountCents; });
+    categories.forEach(function (c) { c.prevSpent = prevByCat.get(c.id) || 0; });
+    const compare = { has: prevAny && cutoffDay > 0, current: curEveryday, previous: prevTotal, day: cutoffDay };
+
     const income = cur.plan ? cur.plan.incomeCents : 0;
     return {
       month: month,
@@ -758,6 +777,7 @@
         effective: effectiveTotal, spent: spentTotal
       },
       forecast: forecast,
+      compare: compare,
       transactions: transactions,
       authors: authors.sort(),
       people: people,

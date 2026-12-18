@@ -262,3 +262,24 @@ test('people, per-person spending and logging for someone else', () => {
   assert.deepStrictEqual(v.byPerson.map((p) => [p.name, p.spent, p.count]), [['Jo', 8000, 2]]);
   assert.strictEqual(v.byPerson[0].categories[0].id, 'cat_g');
 });
+
+test('comparison with the same point last month', () => {
+  const dir = tmpDir();
+  fs.writeFileSync(path.join(dir, 'plan-2026-11.json'), C.serializePlan({
+    month: '2026-11', incomeCents: 500000, updated_at: '2026-01-01T00:00:00.000Z',
+    categories: [{ id: 'cat_g', name: 'Groceries', color: '#4CAF50', allocatedCents: 60000, rollover: false, fixed_recurring: false }]
+  }));
+  const add = (m, o) => repo.appendEvent(dir, 'linux-aaaa', m, C.makeAddEvent(Object.assign({ device: 'linux-aaaa', author: 'Me', cat_id: 'cat_g' }, o)));
+  add('2026-11', { date: '2026-11-05', amountCents: 1000 });
+  add('2026-11', { date: '2026-11-20', amountCents: 2000 });
+  add('2026-11', { date: '2026-11-25', amountCents: 4000 });
+  add('2026-11', { id: 'fixed-cat_r-2026-11', date: '2026-11-01', amountCents: 99999 });
+  add('2026-12', { date: '2026-12-03', amountCents: 5000 });
+
+  const mid = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 20));
+  assert.deepStrictEqual(mid.compare, { has: true, current: 5000, previous: 3000, day: 20 }); // Nov 5 and 20, not 25 or the bill
+  assert.strictEqual(mid.categories[0].prevSpent, 3000);
+  const done = repo.loadMonthView(dir, '2026-12', new Date(2027, 0, 5));
+  assert.strictEqual(done.compare.previous, 7000); // a finished month compares with all of the one before
+  assert.strictEqual(repo.loadMonthView(dir, '2026-11', new Date(2026, 11, 20)).compare.has, false); // nothing in October
+});

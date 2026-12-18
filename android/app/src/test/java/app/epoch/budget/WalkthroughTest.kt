@@ -28,6 +28,7 @@ import app.epoch.budget.data.AppSettings
 import app.epoch.budget.data.BudgetRepository
 import app.epoch.budget.data.SyncFolder
 import app.epoch.budget.ui.BudgetViewModel
+import app.epoch.budget.ui.CatSort
 import app.epoch.budget.ui.EpochApp
 import app.epoch.budget.ui.EpochTheme
 import app.epoch.budget.ui.PendingFolder
@@ -177,9 +178,22 @@ class WalkthroughTest {
         shot("22-insights-rings")
         tap("Side")
         list().performScrollToKey("c-cat_dining")
+        compose.onNodeWithTag("bar-Dining Out").performClick()
+        compose.onNodeWithText("The line marks today", substring = true).assertExists()
         shot("23-insights-categories")
-        list().performScrollToKey("recent")
-        shot("24-insights-recent")
+        list().performScrollToKey("daily")
+        shot("24-insights-by-day-and-biggest")
+        list().performScrollToKey("cat-head")
+        compose.onNodeWithTag("cat-sort").performClick()
+        compose.waitForIdle()
+        shot("24b-insights-sort-menu")
+        compose.onNodeWithTag("sort-SPENT").performClick()
+        waitFor("sorted") { vm.state.value.catSort == CatSort.SPENT }
+        settle()
+        shot("24c-insights-sorted-most-spent")
+        vm.setCatSort(CatSort.PLAN)
+        settle()
+        list().performScrollToIndex(0)
 
         // Per-person insights.
         list().performScrollToKey("who")

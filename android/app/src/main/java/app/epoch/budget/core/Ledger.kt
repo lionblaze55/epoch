@@ -77,6 +77,8 @@ data class CategoryView(
     val fixedStamped: Boolean,
     /** Expected spending by the end of the month (see Forecast). */
     val projected: Long = 0,
+    /** Spent in this category by the same day last month (one-tap fixed bills left out). */
+    val prevSpent: Long = 0,
 )
 
 data class TxView(
@@ -118,6 +120,12 @@ data class Totals(
  */
 data class Forecast(val state: String, val projected: Long, val budget: Long, val diff: Long)
 
+/**
+ * This month so far against last month up to the same day ([day]; 31 for a finished month). Both sides
+ * leave out one-tap fixed bills. [has] is false when last month has nothing to compare with.
+ */
+data class Compare(val has: Boolean, val current: Long, val previous: Long, val day: Int)
+
 data class MonthView(
     val month: String,
     val monthLabel: String,
@@ -149,6 +157,7 @@ data class MonthView(
     val byPerson: List<PersonSpend> = emptyList(),
     /** Fixed bills logged with one tap this month; counted for the household, not a person. */
     val sharedBills: Long = 0,
+    val compare: Compare = Compare(false, 0, 0, 0),
 )
 
 data class PlanRead(val json: JSONObject?, val error: String?)
@@ -918,6 +927,22 @@ object Ledger {
             forecast = Forecast("current", projected, effectiveTotal, effectiveTotal - projected)
         }
 
+        // Compared with the same point last month (identical to core.js).
+        val cutoffDay = if (month < curMonth) 31 else if (month > curMonth) 0 else today.dayOfMonth
+        val prevByCat = HashMap<String, Long>()
+        var prevTotal = 0L
+        var prevAny = false
+        for (t in monthData(shiftMonth(month, -1)).merged.transactions) {
+            if (t.id.startsWith("fixed-")) continue
+            prevAny = true
+            if (t.date.substring(8, 10).toInt() > cutoffDay) continue
+            prevByCat[t.catId] = (prevByCat[t.catId] ?: 0L) + t.amountCents
+            prevTotal += t.amountCents
+        }
+        val curEveryday = transactions.filter { !it.id.startsWith("fixed-") }.sumOf { it.amountCents }
+        for (i in categories.indices) categories[i] = categories[i].copy(prevSpent = prevByCat[categories[i].id] ?: 0L)
+        val compare = Compare(prevAny && cutoffDay > 0, curEveryday, prevTotal, cutoffDay)
+
         val income = cur.plan?.incomeCents ?: 0L
         return MonthView(
             month = month,
@@ -944,6 +969,7 @@ object Ledger {
             people = people,
             byPerson = byPerson,
             sharedBills = sharedBills,
+            compare = compare,
         )
     }
 }

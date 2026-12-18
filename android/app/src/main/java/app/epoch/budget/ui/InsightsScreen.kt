@@ -27,6 +27,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import app.epoch.budget.core.PersonSpend
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
@@ -85,39 +91,126 @@ fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
         item(key = "attention") { Attention(view, privacy, vm) }
         if (persons.size >= 2) item(key = "who") { PeopleCard(view, persons, privacy, vm) }
         item(key = "charts") { ChartsCard(view, privacy, rings) { rings = it } }
+        item(key = "daily") { DailyCard(view, privacy) }
+        item(key = "biggest") {
+            Card {
+                CardHeader("up", "Biggest purchases") {
+                    Text("All ${view.transactions.size}", color = EpochColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                        modifier = Modifier.clickable { vm.selectTab(Tab.ACTIVITY) })
+                }
+                val top = view.transactions.filter { !it.id.startsWith("fixed-") && it.amountCents > 0 }.sortedByDescending { it.amountCents }.take(5)
+                if (top.isEmpty()) Text("No spending logged yet. Tap Add to log your first purchase.", color = EpochColors.Muted, fontSize = 13.sp)
+                top.forEach { TxLine(it, privacy) }
+            }
+        }
         item(key = "cat-head") {
+            var menu by remember { mutableStateOf(false) }
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 EIcon("target", tint = EpochColors.Muted, size = 16.dp)
                 Spacer(Modifier.width(8.dp))
                 Text("Categories", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.width(2.dp).height(12.dp).background(EpochColors.Text))
-                Text(" today", fontSize = 11.sp, color = EpochColors.Muted)
-            }
-        }
-        items(view.categories, key = { "c-" + it.id }) { CategoryCard(it, view.elapsed, privacy) }
-        if (view.uncategorizedSpent != 0L) {
-            item(key = "c-uncat") {
-                CategoryCard(
-                    CategoryView(Ledger.UNCATEGORIZED_ID, "Uncategorized", Ledger.UNCATEGORIZED_COLOR, "tag", false, false, 0, 0, 0,
-                        view.uncategorizedSpent, -view.uncategorizedSpent, Double.POSITIVE_INFINITY, PaceStatus.OVER, false),
-                    view.elapsed, privacy,
-                )
-            }
-        }
-        item(key = "recent") {
-            Card {
-                CardHeader("activity", "Recent activity") {
-                    Text("See all ${view.transactions.size}", color = EpochColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                        modifier = Modifier.clickable { vm.selectTab(Tab.ACTIVITY) })
+                Box {
+                    Row(
+                        Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, EpochColors.BorderStrong, RoundedCornerShape(10.dp))
+                            .clickable { menu = true }.testTag("cat-sort").padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EIcon("sliders", tint = EpochColors.Muted, size = 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(state.catSort.label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(4.dp))
+                        EIcon("down", tint = EpochColors.Muted, size = 14.dp)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = EpochColors.Surface2) {
+                        CatSort.entries.forEach { o ->
+                            DropdownMenuItem(
+                                text = { Text(o.label, fontWeight = if (o == state.catSort) FontWeight.Bold else FontWeight.Normal) },
+                                trailingIcon = { if (o == state.catSort) EIcon("check", tint = EpochColors.Accent, size = 16.dp) },
+                                onClick = { menu = false; vm.setCatSort(o) },
+                                modifier = Modifier.testTag("sort-${o.name}"),
+                            )
+                        }
+                    }
                 }
-                val recent = view.transactions.take(5)
-                if (recent.isEmpty()) Text("No spending logged yet. Tap Add to log your first purchase.", color = EpochColors.Muted, fontSize = 13.sp)
-                recent.forEach { TxLine(it, privacy) }
             }
         }
+        val uncat = if (view.uncategorizedSpent != 0L) listOf(
+            CategoryView(Ledger.UNCATEGORIZED_ID, "Uncategorized", Ledger.UNCATEGORIZED_COLOR, "tag", false, false, 0, 0, 0,
+                view.uncategorizedSpent, -view.uncategorizedSpent, Double.POSITIVE_INFINITY, PaceStatus.OVER, false, view.uncategorizedSpent),
+        ) else emptyList()
+        fun used(c: CategoryView) = if (c.effective > 0) c.spent.toDouble() / c.effective else if (c.spent > 0) 9.0 else 0.0
+        val all = view.categories + uncat
+        val sorted = when (state.catSort) {
+            CatSort.PLAN -> all
+            CatSort.ATTENTION -> all.sortedWith(compareBy<CategoryView> { when (it.status) { PaceStatus.OVER -> 0; PaceStatus.AHEAD -> 1; else -> 2 } }.thenByDescending { used(it) })
+            CatSort.SPENT -> all.sortedByDescending { it.spent }
+            CatSort.USED -> all.sortedByDescending { used(it) }
+            CatSort.LEFT -> all.sortedBy { it.remaining }
+            CatSort.CHANGE -> all.sortedByDescending { kotlin.math.abs(it.spent - it.prevSpent) }
+            CatSort.NAME -> all.sortedBy { it.name.lowercase() }
+        }
+        items(sorted, key = { "c-" + it.id }) { CategoryCard(it, view, privacy) }
     }
 }
+
+/** Everyday spending per day of the month (one-tap fixed bills left out so they don't flatten the rest). */
+@Composable
+private fun DailyCard(view: MonthView, privacy: Boolean) {
+    val days = Ledger.daysInMonth(view.month)
+    val perDay = LongArray(days)
+    view.transactions.forEach { if (!it.id.startsWith("fixed-")) perDay[it.date.substring(8, 10).toInt() - 1] += it.amountCents }
+    val today = if (view.isCurrentMonth) view.today.substring(8, 10).toInt() else if (view.elapsed >= 1) days else 0
+    val max = maxOf(1L, perDay.max())
+    val total = perDay.sum()
+    val topIdx = perDay.indices.maxByOrNull { perDay[it] } ?: 0
+    val quiet = perDay.take(today).count { it == 0L }
+    Card(Modifier.testTag("daily-card")) {
+        CardHeader("activity", "Spending by day") { Text("bills not included", fontSize = 11.5.sp, color = EpochColors.Faint) }
+        Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+            val gap = 2.dp.toPx()
+            val bw = (size.width - gap * (days - 1)) / days
+            for (i in 0 until days) {
+                val day = i + 1
+                val v = perDay[i]
+                val bh = if (v > 0) maxOf(3.dp.toPx(), v.toFloat() / max * size.height) else 2.dp.toPx()
+                val color = when {
+                    day == today -> EpochColors.Accent2
+                    day > today -> EpochColors.Surface2
+                    v > 0 -> EpochColors.Accent.copy(alpha = 0.8f)
+                    else -> EpochColors.Surface3
+                }
+                drawRoundRect(color, topLeft = Offset(i * (bw + gap), size.height - bh), size = Size(bw, bh), cornerRadius = CornerRadius(minOf(3.dp.toPx(), bw / 2)))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Text("1", fontSize = 10.5.sp, color = EpochColors.Faint)
+            Spacer(Modifier.weight(1f))
+            if (today in 1..days) Text("today (the ${ordinal(today)}) is the lighter bar", fontSize = 10.5.sp, color = EpochColors.Faint)
+            Spacer(Modifier.weight(1f))
+            Text("$days", fontSize = 10.5.sp, color = EpochColors.Faint)
+        }
+        Spacer(Modifier.height(8.dp))
+        val m: (Long) -> String = { if (privacy) "$•••" else Ledger.formatMoney(it) }
+        Text(
+            buildString {
+                append("${m(total / maxOf(1, today))} a day on average")
+                if (total > 0) append(" · biggest day: the ${ordinal(topIdx + 1)} (${m(perDay[topIdx])})")
+                if (today > 0) append(" · $quiet no-spend ${if (quiet == 1) "day" else "days"}")
+            },
+            fontSize = 12.5.sp, color = EpochColors.Muted, lineHeight = 18.sp,
+        )
+    }
+}
+
+private fun ordinal(n: Int): String = "$n" + when {
+    n % 100 in 11..13 -> "th"
+    n % 10 == 1 -> "st"
+    n % 10 == 2 -> "nd"
+    n % 10 == 3 -> "rd"
+    else -> "th"
+}
+
 
 @Composable
 private fun Hero(view: MonthView, privacy: Boolean) {
@@ -155,8 +248,8 @@ private fun Hero(view: MonthView, privacy: Boolean) {
             Text(" budgeted", color = EpochColors.Muted, fontSize = 14.sp)
         }
         Spacer(Modifier.height(10.dp))
-        PaceBar(
-            frac, if (view.isCurrentMonth) view.elapsed else null,
+        ExplainedBar(
+            "The budget", frac, view,
             when (status) {
                 PaceStatus.OVER -> Brush.linearGradient(listOf(EpochColors.Red, EpochColors.Red))
                 PaceStatus.AHEAD -> Brush.linearGradient(listOf(EpochColors.Amber, EpochColors.Amber))
@@ -165,7 +258,7 @@ private fun Hero(view: MonthView, privacy: Boolean) {
             thick = true,
         )
         Row {
-            Text(if (view.isCurrentMonth) "Day $dayNum of $daysTotal" else view.monthLabel, fontSize = 11.5.sp, color = EpochColors.Faint)
+            Text(if (view.isCurrentMonth) "Day $dayNum of $daysTotal · tap the bar for what the line means" else view.monthLabel, fontSize = 11.5.sp, color = EpochColors.Faint)
             Spacer(Modifier.weight(1f))
             Text("${Math.round(frac * 100)}% used", fontSize = 11.5.sp, color = EpochColors.Faint)
         }
@@ -185,6 +278,25 @@ private fun Hero(view: MonthView, privacy: Boolean) {
                 MoneyText(remaining, privacy, style = MaterialTheme.typography.titleLarge, color = if (remaining < 0) EpochColors.Red else EpochColors.Green)
             }
             ForecastBox(view.forecast, privacy, Modifier.weight(1f))
+        }
+        // Everyday spending so far against the same point last month.
+        if (view.compare.has) {
+            val d = view.compare.current - view.compare.previous
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().testTag("compare").clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.035f))
+                    .border(1.dp, EpochColors.Border, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EIcon(if (d > 0) "up" else if (d < 0) "down" else "calendar", tint = if (d > 0) EpochColors.Red else if (d < 0) EpochColors.Green else EpochColors.Muted, size = 16.dp)
+                Spacer(Modifier.width(10.dp))
+                val amount = if (privacy) "$•••" else Ledger.formatMoney(kotlin.math.abs(d))
+                val whenText = if (view.forecast.state == "current") "by day ${view.compare.day} last month" else "the month before"
+                Text(
+                    if (d == 0L) "Same as $whenText, bills aside" else "$amount ${if (d > 0) "more" else "less"} than $whenText, bills aside",
+                    fontSize = 13.sp, color = EpochColors.Text,
+                )
+            }
         }
     }
 }
@@ -305,7 +417,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun CategoryCard(c: CategoryView, elapsed: Double, privacy: Boolean) {
+private fun CategoryCard(c: CategoryView, view: MonthView, privacy: Boolean) {
     val frac = if (c.effective > 0) c.spent.toDouble() / c.effective else if (c.spent > 0) 1.0 else 0.0
     val color = hexColor(c.color)
     Column(
@@ -325,7 +437,9 @@ private fun CategoryCard(c: CategoryView, elapsed: Double, privacy: Boolean) {
             Text("of ", color = EpochColors.Muted, fontSize = 12.5.sp)
             MoneyText(c.effective, privacy, color = EpochColors.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        PaceBar(frac, elapsed, statusBrush(c.status, color))
+        // Bills are paid in one go, so a pace line would only mislead there.
+        if (c.fixedRecurring || c.id == Ledger.UNCATEGORIZED_ID) PaceBar(frac, null, statusBrush(c.status, color))
+        else ExplainedBar(c.name, frac, view, statusBrush(c.status, color))
         Row(verticalAlignment = Alignment.CenterVertically) {
             MoneyText(kotlin.math.abs(c.remaining), privacy, fontWeight = FontWeight.SemiBold, color = if (c.remaining < 0) EpochColors.Red else EpochColors.Text,
                 style = MaterialTheme.typography.bodySmall)
@@ -336,7 +450,28 @@ private fun CategoryCard(c: CategoryView, elapsed: Double, privacy: Boolean) {
                 Spacer(Modifier.width(4.dp))
                 MoneyText(c.carry, privacy, color = EpochColors.Muted, style = MaterialTheme.typography.bodySmall)
                 Text(" carried", fontSize = 12.sp, color = EpochColors.Muted)
-            } else Text("${Math.round(frac * 100)}%", fontSize = 12.sp, color = EpochColors.Muted)
+            } else Text("${Math.round(frac * 100)}% used", fontSize = 12.sp, color = EpochColors.Muted)
+        }
+        // A plain sentence about where the category is heading, and how it compares with last month.
+        val m: (Long) -> String = { if (privacy) "$•••" else Ledger.formatMoney(kotlin.math.abs(it)) }
+        val notes = ArrayList<Pair<String, Boolean>>()
+        if (c.id == Ledger.UNCATEGORIZED_ID) notes += "Spending in categories that aren't in this month's plan" to false
+        else {
+            if (view.forecast.state == "current") {
+                if (c.fixedRecurring) notes += (if (c.fixedStamped) "Bill paid" else "Bill not logged yet") to false
+                else (c.effective - c.projected).let { d -> notes += "On pace to finish ${m(d)} ${if (d < 0) "over" else "under"}" to (d < 0) }
+            }
+            if (view.compare.has && !c.fixedRecurring && (c.prevSpent != 0L || c.spent != 0L)) {
+                val d = c.spent - c.prevSpent
+                val whenText = if (view.forecast.state == "current") "this point last month" else "the month before"
+                notes += (if (d == 0L) "Same as $whenText" else "${m(d)} ${if (d > 0) "more" else "less"} than $whenText") to false
+            }
+        }
+        if (notes.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(EpochColors.Border))
+            Spacer(Modifier.height(8.dp))
+            notes.forEach { (text, bad) -> Text(text, fontSize = 12.sp, lineHeight = 17.sp, color = if (bad) EpochColors.Red else EpochColors.Muted) }
         }
     }
 }
@@ -535,6 +670,34 @@ private fun ForecastBox(f: Forecast, privacy: Boolean, modifier: Modifier) {
         else -> StatBox("Month-end forecast", "trending", modifier.testTag("forecast"),
             sub = if (f.state == "upcoming") "month hasn't started" else "needs a plan") {
             Text("—", style = MaterialTheme.typography.titleLarge, color = EpochColors.Muted)
+        }
+    }
+}
+
+/** A pace bar whose line (today) explains itself when you tap the bar. Past and future months have no line. */
+@Composable
+private fun ExplainedBar(name: String, frac: Double, view: MonthView, fill: Brush, thick: Boolean = false) {
+    if (!view.isCurrentMonth) { PaceBar(frac, null, fill, thick = thick); return }
+    var open by remember { mutableStateOf(false) }
+    PaceBar(frac, view.elapsed, fill, Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open }.testTag("bar-$name"), thick = thick)
+    if (open) {
+        val used = Math.round(frac * 100)
+        val gone = Math.round(view.elapsed * 100)
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(10.dp)).background(EpochColors.Surface3).padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            EIcon("info", tint = EpochColors.Accent, size = 14.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "The line marks today, day ${view.today.substring(8, 10).toInt()} of ${Ledger.daysInMonth(view.month)} ($gone% of the month). " +
+                    "$name is $used% used, so " + when {
+                        used > gone -> "it's being spent faster than the month is passing."
+                        used < gone -> "it's being spent slower than the month is passing."
+                        else -> "it's right on pace."
+                    },
+                fontSize = 12.sp, lineHeight = 17.sp, color = Color(0xFFD5D9E3),
+            )
         }
     }
 }

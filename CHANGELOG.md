@@ -4,6 +4,11 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+- **Insights says more, in plain words.** Each category card now says where it's heading ("on pace to finish $36 under") and how it compares with the same point last month. The top card has a "Vs last month" comparison.
+- **The line on the bars explains itself.** It marks today; hover over a bar (or tap it on a phone) for what that means for that bar. The unlabelled "today" legend is gone, and fixed bills no longer show a pace line.
+- **Sort the category cards**: plan order, needs attention first, most spent, most of budget used, least left, biggest change from last month, or name.
+- **Spending by day** chart and **Biggest purchases** replace the "Recent activity" list, which only repeated the Activity tab.
+
 - **Log spending for someone else.** Tap the avatar at the top right of Add to switch who you're logging for, including a partner who doesn't use Epoch. It stays switched until you switch back. Entries record whose spending it is and who typed it in, and you can change the person when editing.
 - **Each person's spending on Insights.** A "Who spent what" card, and a view of one person's month: total, average and biggest purchase, where it went and their purchases. One-tap fixed bills count as shared, not against whoever tapped.
 - **Tidier category picker on Add.** Slim one-line tiles that keep the coloured used-so-far bar; the amount left shows once you pick one; fixed bills are folded away behind "Show bills". In the browser the keypad now sits below the categories, like on the phone.

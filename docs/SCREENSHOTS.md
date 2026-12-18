@@ -30,6 +30,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights rings](screenshots/web-12-insights-rings.webp)
 
+### Insights bar explained
+
+![Insights bar explained](screenshots/web-12a-insights-bar-explained.webp)
+
+### Insights sorted most spent
+
+![Insights sorted most spent](screenshots/web-12b-insights-sorted-most-spent.webp)
+
+### Insights by day and biggest
+
+![Insights by day and biggest](screenshots/web-12c-insights-by-day-and-biggest.webp)
+
 ### Insights who spent what
 
 ![Insights who spent what](screenshots/web-13-insights-who-spent-what.webp)
@@ -248,9 +260,17 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights categories](screenshots/android-23-insights-categories.webp)
 
-### Insights recent
+### Insights by day and biggest
 
-![Insights recent](screenshots/android-24-insights-recent.webp)
+![Insights by day and biggest](screenshots/android-24-insights-by-day-and-biggest.webp)
+
+### Insights sort menu
+
+![Insights sort menu](screenshots/android-24b-insights-sort-menu.webp)
+
+### Insights sorted most spent
+
+![Insights sorted most spent](screenshots/android-24c-insights-sorted-most-spent.webp)
 
 ### Insights who spent what
 

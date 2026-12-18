@@ -73,6 +73,15 @@ forecast        = total available − projected total     (positive: under budge
 
 A finished month shows `total available − total spent`. A month that hasn't started has no forecast.
 
+## Compared with last month
+
+```
+this month  = everything spent so far this month
+last month  = everything spent last month up to the same day of the month
+```
+
+Both leave out fixed bills logged with one tap. A finished month is compared with the whole of the month before. Each category gets the same comparison.
+
 ## Spending per person
 
 Each transaction counts toward its `author`. Fixed bills logged with one tap (their ids start with `fixed-`) are left out and totalled separately as shared bills. A person's share is their total divided by everyone's totals (ignoring anyone whose total is negative because of refunds).

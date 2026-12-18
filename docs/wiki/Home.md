@@ -13,7 +13,7 @@ This wiki explains what every screen does and how it works underneath. If you're
 | [Planning a month](Planning-a-Month.md) | Income, categories, the pie, icons and colours, how new months work |
 | [Rollover and fixed bills](Rollover-and-Fixed-Bills.md) | Carrying leftovers into next month, and logging regular bills in one tap |
 | [Adding expenses](Adding-Expenses.md) | The keypad, maths, refunds, logging for someone else, notes and dates |
-| [Insights](Insights.md) | Pace, the month-end forecast, each person's spending, needs attention and the charts |
+| [Insights](Insights.md) | Pace, the forecast, last month's comparison, spending by day, each person's spending and sorting categories |
 | [Activity](Activity.md) | Searching, filtering, editing and deleting entries |
 | [Settings and privacy mode](Settings-and-Privacy.md) | Your name, the folder, privacy mode, and what Epoch never does |
 | [Troubleshooting](Troubleshooting.md) | Banners, warnings and fixes for common problems |

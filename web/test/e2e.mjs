@@ -106,6 +106,18 @@ try {
   await page.click('.seg button:has-text("Rings")');
   await shot(page, '12-insights-rings');
   await page.click('.seg button:has-text("Side by side")');
+  // Hovering (or tapping) a bar explains the line through it.
+  await page.locator('.cat-card .bar.clickable').first().scrollIntoViewIfNeeded();
+  await page.locator('.cat-card:has-text("Groceries") .bar.clickable').hover();
+  await page.waitForSelector('.cat-card:has-text("Groceries") .bar-tip', { state: 'visible' });
+  await shot(page, '12a-insights-bar-explained');
+  // Sorting the category cards.
+  await page.selectOption('#catSort', 'spent');
+  await page.locator('#catSort').scrollIntoViewIfNeeded();
+  await shot(page, '12b-insights-sorted-most-spent');
+  await page.selectOption('#catSort', 'plan');
+  await page.locator('#dailyCard').scrollIntoViewIfNeeded();
+  await shot(page, '12c-insights-by-day-and-biggest');
   // Per-person insights: pick someone to see only their spending.
   await page.locator('#peopleCard').scrollIntoViewIfNeeded();
   await shot(page, '13-insights-who-spent-what');

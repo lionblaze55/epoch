@@ -169,10 +169,11 @@
 <h2 id="the-top-card">The top card<a class="headerlink" href="#the-top-card" title="Link to this section">#</a></h2>
 <ul>
 <li><strong>Spent</strong> this month, out of the total budgeted.</li>
-<li>A bar showing how much of the budget is used, with a marker for how far through the month you are. If the bar is behind the marker, you're spending slower than the month is passing.</li>
-<li>A status line in plain words: <strong>On track</strong>, <strong>Slightly ahead</strong> (spending a little faster than the month, but within the normal 10% range), <strong>Ahead of pace</strong> or <strong>Over budget</strong>, with the amount.</li>
+<li>A bar showing how much of the budget is used. The thin line through it marks <strong>today</strong>: how far through the month you are. If the coloured part stops short of the line, you're spending slower than the month is passing; past it, faster. Hover over the bar (or tap it on a phone) and Epoch says this in words.</li>
+<li>A status line: <strong>On track</strong>, <strong>Slightly ahead</strong> (a little faster than the month, but within the normal 10% range), <strong>Ahead of pace</strong> or <strong>Over budget</strong>, with the amount.</li>
 <li><strong>Left to spend</strong> across all categories.</li>
 <li><strong>Month-end forecast</strong>: how far under or over budget you'll finish if spending carries on like it has so far. For a finished month this shows how it actually ended.</li>
+<li><strong>Vs last month</strong>: everyday spending so far compared with the same day last month, for example "$120 less than by day 18 last month". Fixed bills are left out of both sides, because the day they get logged moves around.</li>
 </ul>
 <h3 id="how-the-forecast-works">How the forecast works<a class="headerlink" href="#how-the-forecast-works" title="Link to this section">#</a></h3>
 <p>Fixed bills count at their planned amount (or what you actually paid, if that was more), whether or not they're logged yet. Every other category is projected from how fast you've been spending in it this month. During the first week there's too little to go on, so the forecast starts from your plan and shifts to your real spending day by day. That way a big shop on the 2nd doesn't make it panic.</p>
@@ -199,8 +200,12 @@
 <li><strong>Side by side:</strong> the planned pie next to the spending pie.</li>
 <li><strong>Rings:</strong> one chart, with the plan as the outer ring and spending as the inner ring.</li>
 </ul>
+<h2 id="spending-by-day">Spending by day<a class="headerlink" href="#spending-by-day" title="Link to this section">#</a></h2>
+<p>A bar for each day of the month, with today highlighted, plus your daily average, your biggest day and how many no-spend days you've had. Fixed bills are left out so one mortgage payment doesn't flatten everything else.</p>
+<h2 id="biggest-purchases">Biggest purchases<a class="headerlink" href="#biggest-purchases" title="Link to this section">#</a></h2>
+<p>The five largest purchases of the month, since a handful of big ones usually explain most of a month.</p>
 <h2 id="categories">Categories<a class="headerlink" href="#categories" title="Link to this section">#</a></h2>
-<p>One card per category, with what you've spent, the amount available (including any <a href="Rollover-and-Fixed-Bills.html#rollover">rollover</a>), what's left, and a pacing bar:</p>
+<p>One card per category, with what you've spent, the amount available (including any <a href="Rollover-and-Fixed-Bills.html#rollover">rollover</a>), what's left, and a bar with the same "today" line as the top card. Hover or tap the bar for an explanation.</p>
 <table class="table">
 <thead>
 <tr>
@@ -223,9 +228,14 @@
 </tr>
 </tbody>
 </table>
-<p>Fixed bills are never shown as amber, because they're paid in one go. Spending in a category that no longer exists in the plan shows on an <strong>Uncategorized</strong> card.</p>
-<h2 id="recent">Recent<a class="headerlink" href="#recent" title="Link to this section">#</a></h2>
-<p>The latest few entries. Tap <strong>See all</strong> to go to <a href="Activity.html">Activity</a>.</p>
+<p>Under the bar, each card says where the category is heading and how it compares with last month:</p>
+<ul>
+<li>"On pace to finish $36 under" (or over), from the same projection as the month-end forecast.</li>
+<li>"$20 less than this point last month" (or more).</li>
+</ul>
+<p>Fixed bills just say whether they've been paid, and have no pace line, because they're paid in one go.</p>
+<p>Use <strong>Sort</strong> to order the cards: plan order, needs attention first, most spent, most of budget used, least left, biggest change from last month, or by name. Epoch remembers your choice.</p>
+<p>Spending in a category that no longer exists in the plan shows on an <strong>Uncategorized</strong> card.</p>
 <h2 id="other-months">Other months<a class="headerlink" href="#other-months" title="Link to this section">#</a></h2>
 <p>Use the arrows by the month name to look back at past months (marked <strong>Closed month</strong>) or ahead at planned ones (<strong>Upcoming</strong>). Tap the month name to come back to today.</p>
     </article>
@@ -239,8 +249,9 @@
     <a href="#each-persons-spending">Each person's spending</a>
     <a href="#needs-attention">Needs attention</a>
     <a href="#planned-vs-actual">Planned vs actual</a>
+    <a href="#spending-by-day">Spending by day</a>
+    <a href="#biggest-purchases">Biggest purchases</a>
     <a href="#categories">Categories</a>
-    <a href="#recent">Recent</a>
     <a href="#other-months">Other months</a>
   </aside>
 </div>

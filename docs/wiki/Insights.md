@@ -5,10 +5,11 @@
 ## The top card
 
 - **Spent** this month, out of the total budgeted.
-- A bar showing how much of the budget is used, with a marker for how far through the month you are. If the bar is behind the marker, you're spending slower than the month is passing.
-- A status line in plain words: **On track**, **Slightly ahead** (spending a little faster than the month, but within the normal 10% range), **Ahead of pace** or **Over budget**, with the amount.
+- A bar showing how much of the budget is used. The thin line through it marks **today**: how far through the month you are. If the coloured part stops short of the line, you're spending slower than the month is passing; past it, faster. Hover over the bar (or tap it on a phone) and Epoch says this in words.
+- A status line: **On track**, **Slightly ahead** (a little faster than the month, but within the normal 10% range), **Ahead of pace** or **Over budget**, with the amount.
 - **Left to spend** across all categories.
 - **Month-end forecast**: how far under or over budget you'll finish if spending carries on like it has so far. For a finished month this shows how it actually ended.
+- **Vs last month**: everyday spending so far compared with the same day last month, for example "$120 less than by day 18 last month". Fixed bills are left out of both sides, because the day they get logged moves around.
 
 ### How the forecast works
 
@@ -44,9 +45,17 @@ Two ways to compare the plan with what you've actually spent, switched with **Si
 - **Side by side:** the planned pie next to the spending pie.
 - **Rings:** one chart, with the plan as the outer ring and spending as the inner ring.
 
+## Spending by day
+
+A bar for each day of the month, with today highlighted, plus your daily average, your biggest day and how many no-spend days you've had. Fixed bills are left out so one mortgage payment doesn't flatten everything else.
+
+## Biggest purchases
+
+The five largest purchases of the month, since a handful of big ones usually explain most of a month.
+
 ## Categories
 
-One card per category, with what you've spent, the amount available (including any [rollover](Rollover-and-Fixed-Bills.md#rollover)), what's left, and a pacing bar:
+One card per category, with what you've spent, the amount available (including any [rollover](Rollover-and-Fixed-Bills.md#rollover)), what's left, and a bar with the same "today" line as the top card. Hover or tap the bar for an explanation.
 
 | Bar colour | Meaning |
 |---|---|
@@ -54,11 +63,16 @@ One card per category, with what you've spent, the amount available (including a
 | Amber | Ahead of pace: spent share is more than 10 points ahead of the share of the month gone |
 | Red | Over budget |
 
-Fixed bills are never shown as amber, because they're paid in one go. Spending in a category that no longer exists in the plan shows on an **Uncategorized** card.
+Under the bar, each card says where the category is heading and how it compares with last month:
 
-## Recent
+- "On pace to finish $36 under" (or over), from the same projection as the month-end forecast.
+- "$20 less than this point last month" (or more).
 
-The latest few entries. Tap **See all** to go to [Activity](Activity.md).
+Fixed bills just say whether they've been paid, and have no pace line, because they're paid in one go.
+
+Use **Sort** to order the cards: plan order, needs attention first, most spent, most of budget used, least left, biggest change from last month, or by name. Epoch remembers your choice.
+
+Spending in a category that no longer exists in the plan shows on an **Uncategorized** card.
 
 ## Other months
 

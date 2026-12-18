@@ -37,6 +37,17 @@ enum class PlanCreateMode { STARTER, BLANK }
 
 data class PendingFolder(val uri: String, val label: String, val planFiles: Int, val txFiles: Int)
 
+/** Ways to order the category cards on Insights. Sorting is stable, so ties keep plan order. */
+enum class CatSort(val label: String) {
+    PLAN("Plan order"),
+    ATTENTION("Needs attention first"),
+    SPENT("Most spent"),
+    USED("Most of budget used"),
+    LEFT("Least left"),
+    CHANGE("Biggest change from last month"),
+    NAME("Name"),
+}
+
 data class UiState(
     val loading: Boolean = true,
     val needsSetup: Boolean = false,
@@ -56,6 +67,8 @@ data class UiState(
     val busy: Boolean = false,
     /** People added on this device before they have any spending in the logs. */
     val extraPeople: List<String> = emptyList(),
+    /** How the category cards on Insights are ordered. */
+    val catSort: CatSort = CatSort.PLAN,
     /** Who new spending is logged for, picked from the avatar in the top bar ("" = you). */
     val actingAs: String = "",
     /** Insights: "" shows the whole household, a name shows that person. */
@@ -114,7 +127,7 @@ class BudgetViewModel @JvmOverloads constructor(
     private suspend fun boot(setupError: String? = null) {
         val s = settingsStore.load()
         settings = s
-        _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy, extraPeople = s.extraPeople) }
+        _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy, extraPeople = s.extraPeople, catSort = CatSort.entries.firstOrNull { c -> c.name == s.catSort } ?: CatSort.PLAN) }
         val uriStr = s.treeUri
         if (uriStr.isNullOrEmpty() || s.author.isBlank()) {
             _state.update { it.copy(loading = false, needsSetup = true, setupError = setupError) }
@@ -325,6 +338,11 @@ class BudgetViewModel @JvmOverloads constructor(
     fun setActingAs(name: String) {
         _state.update { it.copy(actingAs = if (name == it.author) "" else name) }
         msg(if (name.isEmpty() || name == _state.value.author) "Logging as yourself" else "Logging for $name until you switch back")
+    }
+
+    fun setCatSort(sort: CatSort) {
+        _state.update { it.copy(catSort = sort) }
+        viewModelScope.launch { settingsStore.setCatSort(sort.name) }
     }
 
     fun setInsightPerson(name: String) = _state.update { it.copy(insightPerson = name) }

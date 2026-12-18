@@ -25,6 +25,7 @@
     jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false },
     actingAs: '', // who new spending is logged for, switched from the avatar on Quick add ('' = you)
     whoMenu: false,
+    catSort: (function () { try { return localStorage.getItem('epoch.catSort') || 'plan'; } catch (e) { return 'plan'; } })(),
     person: '', // Insights: '' shows the whole household, a name shows that person
     filters: { cat: '', author: '', q: '' },
     setupDir: null,
@@ -325,22 +326,82 @@
     root.append(h('div', { class: 'grid-2 split' }, chartsCard(snap), attentionCard(snap)));
     if (persons.length >= 2) root.append(peopleCard(snap, persons));
 
-    const cards = snap.categories.map((c) => categoryCard(c, snap.elapsed));
+    root.append(h('div', { class: 'grid-2 split' }, dailyCard(snap), biggestCard(snap)));
+
+    const list = snap.categories.slice();
     if (snap.uncategorizedSpent !== 0) {
-      cards.push(categoryCard({ id: C.UNCATEGORIZED_ID, name: 'Uncategorized', color: C.UNCATEGORIZED_COLOR, icon: 'tag',
-        spent: snap.uncategorizedSpent, effective: 0, remaining: -snap.uncategorizedSpent, carry: 0, status: 'over' }, snap.elapsed));
+      list.push({ id: C.UNCATEGORIZED_ID, name: 'Uncategorized', color: C.UNCATEGORIZED_COLOR, icon: 'tag', uncategorized: true,
+        spent: snap.uncategorizedSpent, effective: 0, remaining: -snap.uncategorizedSpent, carry: 0, status: 'over', projected: snap.uncategorizedSpent, prevSpent: 0 });
     }
+    const sorter = CAT_SORTS[state.catSort] || CAT_SORTS.plan;
+    if (sorter.cmp) list.sort(sorter.cmp); // Array.sort is stable, so ties keep plan order
+    const sortSelect = h('select', { class: 'input select small', id: 'catSort', title: 'Sort categories',
+      onchange: (e) => { state.catSort = e.target.value; try { localStorage.setItem('epoch.catSort', state.catSort); } catch (err) { /* private mode */ } renderInsights(); } },
+      Object.keys(CAT_SORTS).map((k) => h('option', Object.assign({ value: k }, k === state.catSort ? { selected: 'selected' } : {}), CAT_SORTS[k].label)));
     root.append(h('div', null,
       h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories'), h('span', { class: 'spacer' }),
-        h('span', { class: 'legend-row' }, h('span', null, h('i'), 'today'),
-          h('span', { class: 'pill ahead' }, 'ahead'), h('span', { class: 'pill over' }, 'over'))),
-      cards.length ? h('div', { class: 'grid-3' }, cards) : h('p', { class: 'muted' }, 'No categories in this month’s plan.')));
+        h('label', { class: 'sort-label' }, ic('sliders', 14), 'Sort', sortSelect)),
+      list.length ? h('div', { class: 'grid-3' }, list.map((c) => categoryCard(c, snap))) : h('p', { class: 'muted' }, 'No categories in this month’s plan.')));
+  }
 
-    const recent = snap.transactions.slice(0, 6);
-    root.append(h('div', { class: 'card' },
-      h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), 'Recent activity'), h('span', { class: 'spacer' }),
-        h('button', { class: 'btn ghost small', onclick: () => setView('activity') }, 'See all ' + snap.transactions.length, ic('right', 14))),
-      recent.length ? recent.map((t) => txRow(t)) : h('p', { class: 'muted' }, 'No spending logged yet. Use Quick add on the right.')));
+  const usedFrac = (c) => (c.effective > 0 ? c.spent / c.effective : (c.spent > 0 ? 9 : 0));
+  const STATUS_RANK = { over: 0, ahead: 1, ok: 2 };
+  /** Ways to order the category cards on Insights. */
+  const CAT_SORTS = {
+    plan: { label: 'Plan order', cmp: null },
+    attention: { label: 'Needs attention first', cmp: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || usedFrac(b) - usedFrac(a) },
+    spent: { label: 'Most spent', cmp: (a, b) => b.spent - a.spent },
+    used: { label: 'Most of budget used', cmp: (a, b) => usedFrac(b) - usedFrac(a) },
+    left: { label: 'Least left', cmp: (a, b) => a.remaining - b.remaining },
+    change: { label: 'Biggest change from last month', cmp: (a, b) => Math.abs(b.spent - b.prevSpent) - Math.abs(a.spent - a.prevSpent) },
+    name: { label: 'Name', cmp: (a, b) => a.name.localeCompare(b.name) }
+  };
+
+  /** Everyday spending per day of the month (one-tap fixed bills left out so they don't flatten the rest). */
+  function dailyCard(snap) {
+    const days = C.daysInMonth(snap.month);
+    const perDay = new Array(days).fill(0);
+    snap.transactions.forEach((t) => { if (t.id.indexOf('fixed-') !== 0) perDay[Number(t.date.slice(8, 10)) - 1] += t.amountCents; });
+    const today = snap.isCurrentMonth ? Number(snap.today.slice(8, 10)) : (snap.elapsed >= 1 ? days : 0);
+    const max = Math.max(1, Math.max.apply(null, perDay));
+    const W = 560, H = 150, gap = 3, bw = (W - gap * (days - 1)) / days;
+    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + (H + 18), class: 'daily', role: 'img', 'aria-label': 'Spending by day' });
+    perDay.forEach((v, i) => {
+      const day = i + 1;
+      const bh = v > 0 ? Math.max(3, Math.round(v / max * H)) : 2;
+      const date = snap.month + '-' + String(day).padStart(2, '0');
+      const rect = s('rect', { x: i * (bw + gap), y: H - bh, width: bw, height: bh, rx: Math.min(3, bw / 2),
+        class: day === today ? 'today' : (day > today ? 'future' : (v > 0 ? 'on' : 'zero')) });
+      const tip = s('title'); tip.textContent = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ': ' + (state.privacy ? '•••' : fmt(v));
+      rect.append(tip);
+      svg.append(rect);
+      if (day === 1 || day === today || day === days || day % 5 === 0) {
+        const tx = s('text', { x: i * (bw + gap) + bw / 2, y: H + 14, 'text-anchor': 'middle', class: day === today ? 'today' : '' });
+        tx.textContent = day === today ? 'today' : String(day);
+        if (!(day !== today && Math.abs(day - today) < 2)) svg.append(tx);
+      }
+    });
+    const spentDays = Math.max(1, today);
+    const total = perDay.reduce((a, v) => a + v, 0);
+    const top = perDay.indexOf(Math.max.apply(null, perDay));
+    const quiet = perDay.slice(0, today).filter((v) => v === 0).length;
+    return h('div', { class: 'card', id: 'dailyCard' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), 'Spending by day'), h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, 'bills not included')),
+      svg,
+      h('div', { class: 'daily-facts' },
+        h('span', null, h('b', { class: 'money' }, fmt(Math.round(total / spentDays))), ' a day on average'),
+        total > 0 ? h('span', null, 'Biggest day: ', h('b', null, new Date(snap.month + '-' + String(top + 1).padStart(2, '0') + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })), ' (', h('span', { class: 'money' }, fmt(perDay[top])), ')') : null,
+        today > 0 ? h('span', null, h('b', null, String(quiet)), ' no-spend ' + (quiet === 1 ? 'day' : 'days')) : null));
+  }
+
+  /** The purchases that moved the month the most. */
+  function biggestCard(snap) {
+    const top = snap.transactions.filter((t) => t.id.indexOf('fixed-') !== 0 && t.amountCents > 0)
+      .sort((a, b) => b.amountCents - a.amountCents).slice(0, 5);
+    return h('div', { class: 'card', id: 'biggestCard' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('up', 16), 'Biggest purchases'), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn ghost small', onclick: () => setView('activity') }, 'All ' + snap.transactions.length, ic('right', 14))),
+      top.length ? top.map((t) => txRow(t)) : h('p', { class: 'muted' }, 'No spending logged yet. Use Quick add on the right.'));
   }
 
   /** Who spent what: one row per person; click one for their own breakdown. */
@@ -439,15 +500,28 @@
         h('div', { class: 'hero-amount money' }, fmt(t.spent)),
         h('div', { class: 'hero-of' }, 'of ', h('b', { class: 'money' }, fmt(budget)), ' budgeted',
           snap.plan && t.effective !== t.allocated ? h('span', null, ' (incl. ', h('span', { class: 'money' }, fmt(t.effective - t.allocated)), ' rolled over)') : null),
-        paceBar(frac, snap.isCurrentMonth ? snap.elapsed : null, status === 'ok' ? '' : status, 'linear-gradient(90deg, #7C8CFF, #A78BFA)', true),
+        explainedBar('The budget', frac, snap, status === 'ok' ? '' : status, 'linear-gradient(90deg, #7C8CFF, #A78BFA)', true),
         h('div', { class: 'hero-scale' }, h('span', null, snap.isCurrentMonth ? 'Day ' + dayNum + ' of ' + daysTotal : snap.monthLabel),
           h('span', null, Math.round(frac * 100) + '% used')),
         h('div', { class: 'hero-status' }, pill, h('span', { class: 'money' }, statusText))),
       h('div', { class: 'hero-stats' },
         stat('Left to spend', 'wallet', money(remaining), remaining < 0 ? 'bad' : 'good', remaining < 0 ? 'over the plan' : 'across all categories'),
         forecastStat(snap.forecast),
-        stat('Income', 'piggy', money(t.income), '', snap.plan ? plural(snap.categories.length, 'category') : 'no plan'),
-        stat('Unallocated', 'pie', money(t.unallocated), t.unallocated < 0 ? 'bad' : '', t.unallocated < 0 ? 'over-allocated' : 'not assigned yet')));
+        compareStat(snap),
+        t.unallocated < 0
+          ? stat('Over-allocated', 'pie', money(-t.unallocated), 'bad', 'the plan spends more than you earn')
+          : stat('Income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
+  }
+
+  /** Everyday spending so far against the same point last month. */
+  function compareStat(snap) {
+    const c = snap.compare;
+    const label = 'Vs last month';
+    if (!c.has) return stat(label, 'calendar', h('span', null, '—'), '', 'nothing to compare yet');
+    const d = c.current - c.previous;
+    const when = snap.forecast.state === 'current' ? 'than by day ' + c.day + ' last month' : 'than the month before';
+    if (d === 0) return stat(label, 'calendar', h('span', null, 'Same'), '', 'as last month so far');
+    return stat(label, d > 0 ? 'up' : 'down', h('span', null, money(Math.abs(d)), h('small', null, d > 0 ? ' more' : ' less')), d > 0 ? 'bad' : 'good', when + ', bills aside');
   }
 
   /** Where the month is heading: projected spending against the budget (see Budget maths in the wiki). */
@@ -519,15 +593,58 @@
         : h('div', { class: 'all-good' }, ic('checkCircle', 34), h('b', null, 'Everything’s on track'), h('span', { class: 'small' }, 'No category is ahead of pace and all fixed bills are logged.')));
   }
 
-  function categoryCard(c, elapsed) {
+  /** A plain sentence about where a category is heading, and how it compares with last month. */
+  function categoryNotes(c, snap) {
+    const notes = [];
+    if (c.uncategorized) return [h('span', null, 'Spending in categories that aren’t in this month’s plan')];
+    if (snap.forecast.state === 'current') {
+      if (c.fixed_recurring) notes.push(h('span', null, c.fixedStamped ? 'Bill paid' : 'Bill not logged yet'));
+      else {
+        const d = c.effective - c.projected;
+        notes.push(h('span', { class: d < 0 ? 'bad' : '' }, 'On pace to finish ', h('b', { class: 'money' }, fmt(Math.abs(d))), d < 0 ? ' over' : ' under'));
+      }
+    }
+    if (snap.compare.has && !c.fixed_recurring && (c.prevSpent !== 0 || c.spent !== 0)) {
+      const d = c.spent - c.prevSpent;
+      const when = snap.forecast.state === 'current' ? 'this point last month' : 'the month before';
+      notes.push(h('span', null, d === 0 ? 'Same as ' + when : [h('b', { class: 'money' }, fmt(Math.abs(d))), (d > 0 ? ' more than ' : ' less than ') + when]));
+    }
+    return notes;
+  }
+
+  /** What the line on a bar means, in words, for this bar. Shown on hover or tap. */
+  function paceExplanation(name, frac, snap) {
+    const used = Math.round(frac * 100), gone = Math.round(snap.elapsed * 100);
+    const day = Number(snap.today.slice(8, 10));
+    return 'The line marks today, day ' + day + ' of ' + C.daysInMonth(snap.month) + ' (' + gone + '% of the month). ' + name + ' is ' + used + '% used, so '
+      + (used > gone ? 'it’s being spent faster than the month is passing.' : used < gone ? 'it’s being spent slower than the month is passing.' : 'it’s right on pace.');
+  }
+
+  /** A pace bar that explains itself on hover or tap: the line is today. */
+  function explainedBar(name, frac, snap, status, color, thick) {
+    if (!snap.isCurrentMonth) return paceBar(frac, null, status, color, thick);
+    // Hover shows the explanation with a mouse; a click or tap pins it open for touch screens.
+    const tip = h('div', { class: 'bar-tip', role: 'tooltip' }, ic('info', 13), h('span', null, paceExplanation(name, frac, snap)));
+    const bar = paceBar(frac, snap.elapsed, status, color, thick);
+    bar.classList.add('clickable');
+    bar.querySelector('.bar-pace').removeAttribute('title');
+    const wrap = h('div', { class: 'bar-wrap' }, bar, tip);
+    bar.onclick = () => wrap.classList.toggle('open');
+    return wrap;
+  }
+
+  function categoryCard(c, snap) {
     const frac = c.effective > 0 ? c.spent / c.effective : (c.spent > 0 ? 1 : 0);
+    const notes = categoryNotes(c, snap);
     return h('div', { class: 'cat-card' },
       h('div', { class: 'cat-card-top' }, chip(c.icon, c.color), h('div', { class: 'cat-card-name' }, c.name), statusPill(c)),
       h('div', { class: 'cat-card-amt' }, h('span', { class: 'spent money' }, fmt(c.spent)), h('span', { class: 'of' }, 'of ', money(c.effective))),
-      paceBar(frac, elapsed, c.status === 'ok' ? '' : c.status, c.color),
+      c.fixed_recurring || c.uncategorized ? paceBar(frac, null, c.status === 'ok' ? '' : c.status, c.color)
+        : explainedBar(c.name, frac, snap, c.status === 'ok' ? '' : c.status, c.color),
       h('div', { class: 'cat-card-foot' },
         h('span', { class: 'left' + (c.remaining < 0 ? ' neg' : '') }, money(Math.abs(c.remaining)), c.remaining < 0 ? ' over' : ' left'),
-        c.carry ? h('span', null, ic('repeat', 12), ' ', money(c.carry), ' carried') : h('span', null, Math.round(frac * 100) + '%')));
+        c.carry ? h('span', null, ic('repeat', 12), ' ', money(c.carry), ' carried') : h('span', null, Math.round(frac * 100) + '% used')),
+      notes.length ? h('div', { class: 'cat-card-notes' }, notes) : null);
   }
 
   function txRow(t, withActions) {
