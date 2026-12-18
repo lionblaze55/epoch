@@ -34,7 +34,7 @@ Firefox and Safari don't support opening a local folder from a web page yet. Use
 
 ## The update won't install
 
-Android only installs an update over the existing app if both are signed with the same key. If you installed a build from somewhere else (for example one you built yourself), uninstall it first, then install the new APK. Your budget is safe in your folder; just choose the folder again after installing.
+Android only installs an update over the existing app if both are signed with the same key. Versions 1.0.0 and 1.1.0 were signed with a temporary key; from 1.1.1 on, every release uses Epoch's permanent key, so if you're coming from one of those two you need to uninstall once. If you installed a build from somewhere else (for example one you built yourself), uninstall it first, then install the new APK. Your budget is safe in your folder; just choose the folder again after installing.
 
 ## It feels slow
 

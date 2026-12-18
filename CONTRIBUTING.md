@@ -41,7 +41,7 @@ Follow the existing style. Kotlin uses the official style with 4-space indents; 
 
 ## Releases
 
-Maintainers release by bumping `versionName` and `versionCode` in `android/app/build.gradle.kts`; see [Releasing](docs/wiki/Releasing.md).
+Maintainers release by bumping `versionName` and `versionCode` in `android/app/build.gradle.kts`, then running `tools/drop-release.sh` with the release key; see [Releasing](docs/wiki/Releasing.md).
 
 ## Licence
 

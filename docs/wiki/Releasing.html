@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Releasing · Epoch wiki</title>
-<meta name="description" content="Releases are built and published by GitHub Actions. You change the version number, and the rest happens on its own.">
+<meta name="description" content="Every release is signed with the same permanent key, so a new version installs over the old one. Releases are published on GitHub from a build signed with that key, so each APK can be traced to the commit it was built from.">
 <meta name="theme-color" content="#0B0D12">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <style>
@@ -165,40 +165,76 @@
     <div class="crumbs"><a href="./">Wiki</a></div>
     <article>
 <h1 id="releasing">Releasing<a class="headerlink" href="#releasing" title="Link to this section">#</a></h1>
-<p>Releases are built and published by GitHub Actions. You change the version number, and the rest happens on its own.</p>
-<h2 id="steps">Steps<a class="headerlink" href="#steps" title="Link to this section">#</a></h2>
+<p>Every release is signed with the same permanent key, so a new version installs over the old one. Releases are published on GitHub from a build signed with that key, so each APK can be traced to the commit it was built from.</p>
+<h2 id="making-a-release">Making a release<a class="headerlink" href="#making-a-release" title="Link to this section">#</a></h2>
 <ol>
-<li>In <code>android/app/build.gradle.kts</code>, raise <code>versionCode</code> by one and set <code>versionName</code> (for example <code>1.1.0</code>).</li>
-<li>Add a <code>## [1.1.0]</code> section to the top of <code>CHANGELOG.md</code> saying what changed. This becomes the release notes.</li>
+<li>Add a section for the new version at the top of <code>CHANGELOG.md</code>, for example <code>## [1.2.0] - 2027-01-10</code>, followed by what changed. This becomes the release notes.</li>
+<li>In <code>android/app/build.gradle.kts</code>, raise <code>versionCode</code> by one and set <code>versionName</code> to the same version.</li>
 <li>Commit and push to <code>main</code>.</li>
+<li>Publish it, in one of two ways (below).</li>
 </ol>
-<p>The <strong>Release</strong> workflow then:</p>
+<p>Either way, a version that already has a release is never published twice, so pushing other changes is safe.</p>
+<h3 id="from-a-signed-build-how-its-done-now">From a signed build (how it's done now)<a class="headerlink" href="#from-a-signed-build-how-its-done-now" title="Link to this section">#</a></h3>
+<p>Run:</p>
+<pre><code class="language-sh">tools/drop-release.sh
+</code></pre>
+<p>It builds <code>Epoch.html</code> and the release APK signed with the release key, then force-pushes both to the <code>apk-drop</code> branch, together with the version and the <code>main</code> commit they were built from. It stops instead if there's no release key, if you have uncommitted changes, or if the commit isn't pushed yet, so a throwaway-signed or mismatched APK can't go out.</p>
+<p>The <strong>Publish APK</strong> workflow on that branch (<code>tools/publish-apk.yml</code>, which the script copies onto the branch) then:</p>
 <ol>
-<li>runs the Android and web tests,</li>
-<li>builds the release APK and <code>Epoch.html</code>,</li>
-<li>publishes a release tagged <code>v1.1.0</code> with <code>epoch.apk</code> and <code>Epoch.html</code> attached, the changelog section as notes, and a Ko-fi link.</li>
+<li>creates the tag <code>v1.2.0</code> on the commit the build came from,</li>
+<li>publishes a GitHub release with <code>epoch.apk</code>, <code>Epoch.html</code> and <code>SHA256SUMS.txt</code>, the changelog section as notes, install instructions, the APK's checksum and the Ko-fi link,</li>
+<li>starts the <strong>Website</strong> workflow, so the site shows the new version and APK size.</li>
 </ol>
-<p>The <strong>Website</strong> workflow then updates <code>docs/</code> so the site shows the new version and APK size, and the browser version on the site matches the release. If a release for that version already exists, nothing happens, so pushing other changes is safe.</p>
-<p>To retry a failed release, open the Actions tab, pick <strong>Release</strong> and click <strong>Run workflow</strong>.</p>
+<p>The <code>apk-drop</code> branch only ever holds the latest drop, so it doesn't grow. Don't edit it by hand.</p>
+<h3 id="fully-on-github">Fully on GitHub<a class="headerlink" href="#fully-on-github" title="Link to this section">#</a></h3>
+<p>If the signing key is stored in the repository secrets (below), the <strong>Release</strong> workflow (<code>.github/workflows/release.yml</code>) does everything by itself whenever <code>versionName</code> changes on <code>main</code>: runs the tests, builds, signs, publishes and updates the website. Without the secrets it skips quietly and leaves releasing to the drop. To retry it, open the Actions tab, pick <strong>Release</strong> and click <strong>Run workflow</strong>.</p>
 <h2 id="version-numbers">Version numbers<a class="headerlink" href="#version-numbers" title="Link to this section">#</a></h2>
 <ul>
-<li>Last number for fixes only (1.0.1).</li>
-<li>Middle number for new features (1.1.0).</li>
+<li>Last number for fixes only (1.1.1).</li>
+<li>Middle number for new features (1.2.0).</li>
 <li>First number for big changes, especially anything that changes the <a href="File-Format.html">file format</a> in a way older versions can't read (2.0.0).</li>
 </ul>
 <h2 id="the-signing-key">The signing key<a class="headerlink" href="#the-signing-key" title="Link to this section">#</a></h2>
-<p>Android only installs an update over an existing app if both are signed with the same key. Without a key set up, the workflow signs with a throwaway debug key, so each release would need a reinstall. To sign every release with your own key:</p>
-<p>First, make a key once. Keep the file and its passwords somewhere safe, such as a password manager; a lost key can't be recovered.</p>
-<pre><code class="language-sh">keytool -genkeypair -v -keystore epoch-release.jks -alias epoch -keyalg RSA -keysize 4096 -validity 10000
+<p>Android only installs an update over an existing app if both are signed with the same key. Epoch's release key is <code>epoch-release.jks</code> (alias <code>epoch</code>).</p>
+<p><strong>Keep a backup of it and its password somewhere safe</strong>, such as a password manager or an encrypted drive. If it's lost, the next version can't update existing installs, and everyone would have to uninstall and reinstall. Never commit it: <code>*.jks</code> and <code>keystore.properties</code> are git-ignored.</p>
+<p>For local builds and <code>tools/drop-release.sh</code>, point Gradle at the key with <code>android/keystore.properties</code>:</p>
+<pre><code class="language-properties">storeFile=/path/to/epoch-release.jks
+storePassword=...
+keyAlias=epoch
+keyPassword=...
 </code></pre>
-<p>Then, in the repository's <strong>Settings → Secrets and variables → Actions</strong>, add:</p>
-<ul>
-<li><code>SIGNING_KEYSTORE_BASE64</code>: the output of <code>base64 -w0 epoch-release.jks</code></li>
-<li><code>SIGNING_STORE_PASSWORD</code></li>
-<li><code>SIGNING_KEY_ALIAS</code> (<code>epoch</code> in the example)</li>
-<li><code>SIGNING_KEY_PASSWORD</code></li>
-</ul>
-<p>For local release builds, put the same values in <code>android/keystore.properties</code> (<code>storeFile</code>, <code>storePassword</code>, <code>keyAlias</code>, <code>keyPassword</code>). It's git-ignored.</p>
+<p>or with the environment variables <code>EPOCH_KEYSTORE</code> (path to the file), <code>EPOCH_STORE_PASSWORD</code>, <code>EPOCH_KEY_ALIAS</code> and <code>EPOCH_KEY_PASSWORD</code>. Without either, release builds use the debug key, which is fine for testing on your own phone but can't be published.</p>
+<p>For the fully-on-GitHub route, add these in the repository's <strong>Settings → Secrets and variables → Actions</strong>:</p>
+<table class="table">
+<thead>
+<tr>
+<th>Secret</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SIGNING_KEYSTORE_BASE64</code></td>
+<td>The keystore file, base64-encoded (<code>base64 -w0 epoch-release.jks</code>)</td>
+</tr>
+<tr>
+<td><code>SIGNING_STORE_PASSWORD</code></td>
+<td>Keystore password</td>
+</tr>
+<tr>
+<td><code>SIGNING_KEY_ALIAS</code></td>
+<td>Key alias (<code>epoch</code>)</td>
+</tr>
+<tr>
+<td><code>SIGNING_KEY_PASSWORD</code></td>
+<td>Key password</td>
+</tr>
+</tbody>
+</table>
+<p>To check which key an APK was signed with:</p>
+<pre><code class="language-sh">keytool -printcert -jarfile epoch.apk
+</code></pre>
+<p>Epoch's release key has the SHA-256 fingerprint <code>8C:2B:07:27:34:B0:FA:00:C0:48:9B:D9:09:F4:8F:04:AC:FA:B3:B1:2C:46:E3:29:35:93:8D:42:36:D0:36:A4</code>.</p>
     </article>
     <nav class="pager"><a class="prev" href="Building-and-Testing.html"><small>Previous</small><span>Building and testing</span></a></nav>
     <p class="edit">Something wrong or missing? <a href="https://github.com/lionblaze55/epoch/edit/main/docs/wiki/Releasing.md">Edit this page on GitHub</a> or <a href="https://github.com/lionblaze55/epoch/issues">open an issue</a>.</p>
@@ -206,7 +242,7 @@
 
   <aside class="toc">
     <div class="label">On this page</div>
-    <a href="#steps">Steps</a>
+    <a href="#making-a-release">Making a release</a>
     <a href="#version-numbers">Version numbers</a>
     <a href="#the-signing-key">The signing key</a>
   </aside>

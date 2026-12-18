@@ -1,104 +1,113 @@
 name: Release
 
-# Publishes a GitHub release for the versionName in android/app/build.gradle.kts, with the APK
-# (epoch.apk) and the browser page (Epoch.html). Runs when that file (or this workflow) changes on
-# main, when a v* tag is pushed, or by hand from the Actions tab. A version that already has a
-# release is skipped. Steps are in docs/wiki/Releasing.md.
+# The fully-on-GitHub way to release: whenever versionName in android/app/build.gradle.kts changes
+# on main, build, sign and publish v<version> with epoch.apk, Epoch.html and checksums, then update
+# the website. It needs the signing key in the repository secrets (SIGNING_KEYSTORE_BASE64,
+# SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS, SIGNING_KEY_PASSWORD). Without them it skips quietly
+# and releasing is left to tools/drop-release.sh (the apk-drop branch), so nothing is ever signed
+# with a throwaway key. A version that already has a release is never published twice.
+# See docs/wiki/Releasing.md.
 on:
   push:
     branches: [main]
-    paths:
-      - android/app/build.gradle.kts
-      - .github/workflows/release.yml
-    tags: ["v*"]
+    paths: [android/app/build.gradle.kts]
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
-concurrency: release
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Read version
         id: version
         run: |
-          v=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
-          echo "tag=v$v" >> "$GITHUB_OUTPUT"
-          echo "name=$v" >> "$GITHUB_OUTPUT"
-          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Release v$v already exists; nothing to do."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+          v=$(sed -n 's/^ *versionName = "\(.*\)"/\1/p' android/app/build.gradle.kts)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+            echo "::notice::v$v is already released; nothing to do."
+            echo "go=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Check signing secrets
+        id: secrets
+        if: steps.version.outputs.go != 'false'
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::notice::No signing secrets; releases come from the apk-drop branch (tools/drop-release.sh)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v5
-        if: steps.version.outputs.exists == 'false'
+        if: steps.secrets.outputs.go == 'true'
         with:
           distribution: temurin
           java-version: 17
       - uses: actions/setup-node@v5
-        if: steps.version.outputs.exists == 'false'
+        if: steps.secrets.outputs.go == 'true'
         with:
           node-version: 22
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.version.outputs.exists == 'false'
+        if: steps.secrets.outputs.go == 'true'
 
-      # Optional but recommended: a permanent signing key, so new versions install over old ones.
-      # Add repository secrets SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS
-      # and SIGNING_KEY_PASSWORD. Without them the APK is signed with a throwaway debug key.
-      - name: Decode signing key
-        if: steps.version.outputs.exists == 'false' && env.KEYSTORE_B64 != ''
-        run: |
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "EPOCH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-
-      - name: Test and build the web page
-        if: steps.version.outputs.exists == 'false'
-        working-directory: web
-        run: |
-          npm test
-          node build.mjs
-          cp dist/Epoch.html ../Epoch.html
-
-      - name: Test and build the APK
-        if: steps.version.outputs.exists == 'false'
-        working-directory: android
+      - name: Test and build
+        if: steps.secrets.outputs.go == 'true'
         env:
+          EPOCH_KEYSTORE: ${{ runner.temp }}/release.jks
           EPOCH_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           EPOCH_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           EPOCH_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk ../epoch.apk
+          (cd web && npm test && node build.mjs)
+          (cd android && chmod +x gradlew && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease)
+          mkdir release
+          cp android/app/build/outputs/apk/release/app-release.apk release/epoch.apk
+          cp web/dist/Epoch.html release/Epoch.html
+          rm -f "$RUNNER_TEMP/release.jks"
 
-      - name: Release notes from CHANGELOG.md
-        if: steps.version.outputs.exists == 'false'
+      - name: Release notes
+        if: steps.secrets.outputs.go == 'true'
         run: |
-          v="${{ steps.version.outputs.name }}"
-          # The "## [x.y.z]" section of the changelog, without its heading; empty if there isn't one.
-          awk -v ver="$v" '$0 ~ "^## \\[" ver "\\]" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md || true
-          printf '\n**Download:** `epoch.apk` for Android 8.0 or newer, or `Epoch.html` to use Epoch in Chrome, Edge or another Chromium browser on your computer (you can also [open it on the website](https://lionblaze55.github.io/epoch/app/)).\n\nEnjoying Epoch? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)\n' >> notes.md
-          cat notes.md
+          v=${{ steps.version.outputs.version }}
+          awk -v v="$v" 'index($0, "## [" v "]") == 1 { f = 1; next } /^## / && f { exit } f' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "See CHANGELOG.md." > notes.md; fi
+          (cd release && sha256sum epoch.apk Epoch.html) > SHA256SUMS.txt
+          {
+            echo
+            echo "**Install:** download \`epoch.apk\` on your phone (Android 8.0 or newer) and open it. Updates install over earlier versions. For your computer, download \`Epoch.html\` or [open Epoch on the website](https://lionblaze55.github.io/epoch/app/) in Chrome, Edge or another Chromium browser."
+            echo
+            echo "SHA-256 of \`epoch.apk\`: \`$(sed -n 's/  epoch.apk$//p' SHA256SUMS.txt)\`"
+            echo
+            echo "Enjoying Epoch? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)"
+          } >> notes.md
 
       - name: Publish release
-        if: steps.version.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Epoch ${{ steps.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          files: |
-            epoch.apk
-            Epoch.html
-          make_latest: true
-          body_path: notes.md
+        if: steps.secrets.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.version.outputs.version }}
+          gh release create "v$v" release/epoch.apk release/Epoch.html SHA256SUMS.txt \
+            --title "Epoch v$v" --notes-file notes.md --target "$GITHUB_SHA" --latest
+
+      - name: Update the website
+        if: steps.secrets.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run website.yml --ref main

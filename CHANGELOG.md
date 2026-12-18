@@ -4,6 +4,11 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-18
+
+- **Signed with Epoch's permanent release key.** From this version on, updates install over the previous version. Versions 1.0.0 and 1.1.0 were signed with a temporary key, so coming from those you need to uninstall once, install this, and pick your budget folder again. Your budget is safe in the folder.
+- New release setup: releases are built and signed with the release key, published from the `apk-drop` branch, and come with a SHA-256 checksum. See the Releasing page in the wiki.
+
 ## [1.1.0] - 2026-12-18
 
 - **Insights says more, in plain words.** Each category card now says where it's heading ("on pace to finish $36 under") and how it compares with the same point last month. The top card has a "Vs last month" comparison.
