@@ -12,6 +12,12 @@ No. Epoch only needs a folder. Syncthing is what we recommend for sharing it bet
 **Can my partner and I both use it?**
 Yes, that's what it's built for. Share the folder with each other's devices and each enter your own name. See [Syncing with Syncthing](Syncing-with-Syncthing.md).
 
+**My partner doesn't use the app. Can I log their spending?**
+Yes. Tap the avatar at the top right of Add, switch to them (or add them), and what you log goes under their name. See [Logging for someone else](Adding-Expenses.md#logging-for-someone-else).
+
+**Can I see what each of us spent?**
+Yes, on [Insights](Insights.md#each-persons-spending).
+
 **What happens if we both add something at the same time?**
 Both entries are kept. Each device writes to its own file, so there's nothing to conflict. [How sync works](How-Sync-Works.md) explains why.
 

@@ -63,7 +63,8 @@ Each line is one complete JSON object. Lines are never changed or removed.
 | `device` | all | The device that wrote it |
 | `target_id` | edit, delete | The transaction being changed |
 | `date` | add, edit | The day of the purchase, `YYYY-MM-DD` |
-| `author` | add | The name of whoever added it |
+| `author` | add, edit | Whose spending it is |
+| `logged_by` | add | Who typed it in. Only written when that's someone other than `author` |
 | `cat_id` | add, edit | Category id from the plan |
 | `amount` | add, edit | Dollars. Negative for a refund |
 | `note` | add, edit | Free text, up to 200 characters |

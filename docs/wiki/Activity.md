@@ -12,7 +12,7 @@ The filters combine, so you can see, for example, everything Sam spent on dining
 
 ## Editing an entry
 
-Tap an entry to edit its amount, category, note or date. An edited entry is marked **edited**.
+Tap an entry to edit its amount, category, note or date, or to change who spent it (handy when something was logged under the wrong person). An edited entry is marked **edited**.
 
 Changing the date to another month moves the entry to that month. Behind the scenes that's saved as a delete in the old month and a new entry in the new one, because each month has its own files.
 

@@ -97,7 +97,7 @@ class SyncFolderTest {
         assertEquals(2, reread.categories.size) // truncated, no stale tail from the longer file
 
         // a brand-new month plan file is created with its exact name
-        repo.writePlan(Ledger.clonePlan(reread, "2027-01"))
+        repo.writePlan(Ledger.inheritPlan(reread, "2027-01"))
         assertTrue(File(dir, "plan-2027-01.json").exists())
         println("ANDROID_WRITTEN_DIR=" + dir.absolutePath)
     }

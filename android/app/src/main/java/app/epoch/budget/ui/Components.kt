@@ -364,11 +364,6 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
 }
 
 @Composable
-fun SyncDot(modifier: Modifier = Modifier, color: Color = EpochColors.Green) {
-    Box(modifier.size(7.dp).clip(CircleShape).background(color))
-}
-
-@Composable
 fun EmptyState(icon: String, title: String, text: String, modifier: Modifier = Modifier, actions: @Composable ColumnScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(EpochColors.Accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
@@ -380,5 +375,33 @@ fun EmptyState(icon: String, title: String, text: String, modifier: Modifier = M
         Text(text, color = EpochColors.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 20.sp)
         Spacer(Modifier.height(18.dp))
         actions()
+    }
+}
+
+/** A person as a small pill: avatar and name. Used wherever you pick or filter by person. */
+@Composable
+fun PersonChip(name: String, selected: Boolean, modifier: Modifier = Modifier, label: String = name, onClick: () -> Unit) {
+    val color = avatarColor(name)
+    Row(
+        modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) color.copy(alpha = 0.16f) else EpochColors.Surface)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) color else EpochColors.Border, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(start = 4.dp, end = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(name, 24.dp)
+        Spacer(Modifier.width(7.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (selected) EpochColors.Text else EpochColors.Muted)
+    }
+}
+
+/** A thin share bar (0..1) used in the per-person breakdowns. */
+@Composable
+fun ShareBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(EpochColors.Surface3)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
     }
 }

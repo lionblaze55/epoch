@@ -13,7 +13,7 @@
   'use strict';
   const C = root.BudgetCore;
   const POLL_MS = 3000;
-  const LS = { author: 'epoch.author', device: 'epoch.deviceId', privacy: 'epoch.privacy' };
+  const LS = { author: 'epoch.author', device: 'epoch.deviceId', privacy: 'epoch.privacy', people: 'epoch.people' };
 
   // ───────────── tiny IndexedDB key/value store for the folder handle ─────────────
   function idb(mode, fn) {
@@ -283,6 +283,20 @@
 
     setPrivacy(on) { ls(LS.privacy, on ? '1' : '0'); },
 
+    // People added on this device before they have any spending. Once something is logged under a
+    // name it travels in the logs, so every device sees it without a shared people file to conflict.
+    getPeople() {
+      try { return JSON.parse(ls(LS.people) || '[]').filter((n) => typeof n === 'string' && n); } catch (e) { return []; }
+    },
+    addPerson(name) {
+      const n = String(name || '').trim().slice(0, 24);
+      if (!n) throw new Error('Please enter a name');
+      const list = this.getPeople();
+      if (!list.some((x) => x.toLowerCase() === n.toLowerCase())) { list.push(n); ls(LS.people, JSON.stringify(list)); }
+      return n;
+    },
+    removePerson(name) { ls(LS.people, JSON.stringify(this.getPeople().filter((x) => x !== name))); },
+
     loadView: (month) => loadView(month),
 
     async savePlan(plan) {
@@ -318,26 +332,31 @@
       return loadView(month);
     },
 
-    async addTx({ date, cat_id, amountCents, note }) {
+    /** author: whose spending it is (defaults to this device's user, who is recorded as logged_by otherwise). */
+    async addTx({ date, cat_id, amountCents, note, author }) {
       assertDate(date); assertCents(amountCents);
       const cfg = config();
-      const ev = C.makeAddEvent({ date, device: cfg.deviceId, author: cfg.author, cat_id, amountCents, note: String(note || '').slice(0, 200) });
+      const who = String(author || cfg.author).trim().slice(0, 24) || cfg.author;
+      const ev = C.makeAddEvent({ date, device: cfg.deviceId, author: who, logged_by: cfg.author, cat_id, amountCents, note: String(note || '').slice(0, 200) });
       await appendEvent(C.monthOfDate(date), ev);
       return { id: ev.id, month: C.monthOfDate(date) };
     },
 
-    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note }) {
+    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author }) {
       assertDate(original_date); assertDate(date); assertCents(amountCents);
       const dev = deviceId();
       const oldMonth = C.monthOfDate(original_date);
       const newMonth = C.monthOfDate(date);
       const cleanNote = String(note || '').slice(0, 200);
+      const who = String(author || original_author || config().author).trim().slice(0, 24);
       if (oldMonth === newMonth) {
-        await appendEvent(oldMonth, C.makeEditEvent({ target_id, device: dev, date, cat_id, amountCents, note: cleanNote }));
+        const patch = { target_id, device: dev, date, cat_id, amountCents, note: cleanNote };
+        if (who && who !== original_author) patch.author = who;
+        await appendEvent(oldMonth, C.makeEditEvent(patch));
       } else {
         // Cross-month move: tombstone in the old month, re-add in the new one.
         await appendEvent(oldMonth, C.makeDeleteEvent({ target_id, device: dev }));
-        await appendEvent(newMonth, C.makeAddEvent({ date, device: dev, author: original_author || config().author, cat_id, amountCents, note: cleanNote }));
+        await appendEvent(newMonth, C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote }));
       }
       return true;
     },

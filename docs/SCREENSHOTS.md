@@ -30,6 +30,14 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights rings](screenshots/web-12-insights-rings.webp)
 
+### Insights who spent what
+
+![Insights who spent what](screenshots/web-13-insights-who-spent-what.webp)
+
+### Insights one person
+
+![Insights one person](screenshots/web-14-insights-one-person.webp)
+
 ### Quickadd needs category
 
 ![Quickadd needs category](screenshots/web-20-quickadd-needs-category.webp)
@@ -45,6 +53,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Quickadd refund
 
 ![Quickadd refund](screenshots/web-23-quickadd-refund.webp)
+
+### Quickadd bills shown
+
+![Quickadd bills shown](screenshots/web-24-quickadd-bills-shown.webp)
+
+### Quickadd switch person
+
+![Quickadd switch person](screenshots/web-25-quickadd-switch-person.webp)
+
+### Quickadd for partner
+
+![Quickadd for partner](screenshots/web-26-quickadd-for-partner.webp)
 
 ### Plan
 
@@ -200,6 +220,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Add refund](screenshots/android-15-add-refund.webp)
 
+### Add bills shown
+
+![Add bills shown](screenshots/android-16-add-bills-shown.webp)
+
+### Add switch person
+
+![Add switch person](screenshots/android-17-add-switch-person.webp)
+
+### Add for partner
+
+![Add for partner](screenshots/android-18-add-for-partner.webp)
+
 ### Insights
 
 ![Insights](screenshots/android-20-insights.webp)
@@ -219,6 +251,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Insights recent
 
 ![Insights recent](screenshots/android-24-insights-recent.webp)
+
+### Insights who spent what
+
+![Insights who spent what](screenshots/android-25-insights-who-spent-what.webp)
+
+### Insights one person
+
+![Insights one person](screenshots/android-26-insights-one-person.webp)
+
+### Insights one person categories
+
+![Insights one person categories](screenshots/android-27-insights-one-person-categories.webp)
 
 ### Plan
 

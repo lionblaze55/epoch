@@ -19,7 +19,8 @@
   const DATE_RE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
   const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
   const ROLLOVER_MAX_DEPTH = 24;
-  const PLAN_LOOKBACK_MONTHS = 12;
+  /** People who logged anything this month or in the two before it are offered when adding. */
+  const PEOPLE_LOOKBACK_MONTHS = 2;
   const PACE_TOLERANCE = 0.10;
   /** A month with no plan file of its own uses the newest plan before it, up to this far back. */
   const INHERIT_LOOKBACK_MONTHS = 24;
@@ -362,10 +363,6 @@
     return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [] };
   }
 
-  function clonePlan(src, month, now) {
-    return newPlan(month, src.categories.map(function (c) { return Object.assign({}, c); }), src.incomeCents, now);
-  }
-
   // ───────────────────────── events ─────────────────────────
   function uuidv4() {
     if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -436,6 +433,7 @@
           date: ev.date,
           device: typeof ev.device === 'string' ? ev.device : (fileDevice ? fileDevice.device : ''),
           author: typeof ev.author === 'string' ? ev.author : '',
+          logged_by: typeof ev.logged_by === 'string' ? ev.logged_by : '',
           cat_id: ev.cat_id,
           amountCents: toCents(ev.amount),
           note: typeof ev.note === 'string' ? ev.note : '',
@@ -464,6 +462,7 @@
           if (typeof p.cat_id === 'string' && p.cat_id.length) tx.cat_id = p.cat_id;
           if (typeof p.amount === 'number' && Number.isFinite(p.amount)) tx.amountCents = toCents(p.amount);
           if (typeof p.note === 'string') tx.note = p.note;
+          if (typeof p.author === 'string' && p.author.length) tx.author = p.author;
           if (isValidDate(p.date) && monthOfDate(p.date) === month) tx.date = p.date;
           tx.edited = true;
           if (typeof p.ts === 'string') tx.updated_ts = p.ts;
@@ -481,10 +480,13 @@
   }
 
   function makeAddEvent(o) {
-    return {
+    const ev = {
       op: 'add', id: o.id || uuidv4(), ts: o.ts || nowTs(), date: o.date, device: o.device,
       author: o.author || '', cat_id: o.cat_id, amountCents: o.amountCents, note: o.note || ''
     };
+    // Who typed it in, when that's someone other than the person the spending belongs to.
+    if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
+    return ev;
   }
   function makeEditEvent(o) {
     const ev = { op: 'edit', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
@@ -492,6 +494,7 @@
     if (o.cat_id !== undefined) ev.cat_id = o.cat_id;
     if (o.amountCents !== undefined) ev.amountCents = o.amountCents;
     if (o.note !== undefined) ev.note = o.note;
+    if (o.author !== undefined) ev.author = o.author;
     return ev;
   }
   function makeDeleteEvent(o) {
@@ -503,7 +506,7 @@
     const parts = ['"op":' + jsonString(ev.op)];
     function s(k) { if (ev[k] !== undefined) parts.push(jsonString(k) + ':' + jsonString(ev[k])); }
     if (ev.op === 'add') {
-      s('id'); s('ts'); s('date'); s('device'); s('author'); s('cat_id');
+      s('id'); s('ts'); s('date'); s('device'); s('author'); s('logged_by'); s('cat_id');
       parts.push('"amount":' + centsToJson(ev.amountCents));
       s('note');
     } else {
@@ -511,7 +514,7 @@
       if (ev.op === 'edit') {
         s('date'); s('cat_id');
         if (ev.amountCents !== undefined) parts.push('"amount":' + centsToJson(ev.amountCents));
-        s('note');
+        s('note'); s('author');
       }
     }
     return '{' + parts.join(',') + '}';
@@ -617,11 +620,6 @@
     const env = envelopes(month, 0);
     const elapsed = monthElapsed(month, now);
 
-    let nearestPrev = null;
-    for (let k = planMonths.length - 1; k >= 0; k--) {
-      if (planMonths[k] < month && planMonths[k] >= shiftMonth(month, -PLAN_LOOKBACK_MONTHS)) { nearestPrev = planMonths[k]; break; }
-    }
-
     // Categories for jotting: the plan in effect this month (its own or carried forward), else the newest
     // readable plan at all (months before the first plan). A plan file that is mid-sync and unparseable
     // is skipped, so jotting keeps working.
@@ -671,12 +669,43 @@
       const c = nameLookup.get(t.cat_id);
       if (t.author && authors.indexOf(t.author) === -1) authors.push(t.author);
       return {
-        id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, cat_id: t.cat_id,
+        id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, loggedBy: t.logged_by, cat_id: t.cat_id,
         amountCents: t.amountCents, note: t.note, edited: t.edited,
         catName: c ? c.name : 'Uncategorized', catColor: c ? c.color : UNCATEGORIZED_COLOR, catIcon: c ? resolveIcon(c) : 'tag',
         inPlan: planIds.has(t.cat_id)
       };
     });
+
+    // Spending per person: totals and their categories, biggest first. Names compare by code unit so
+    // both platforms order ties the same way.
+    // One-tap fixed bills (ids starting "fixed-") belong to the household, not to whoever tapped the button.
+    const personMap = new Map();
+    let sharedBills = 0;
+    transactions.forEach(function (t) {
+      if (t.id.indexOf('fixed-') === 0) { sharedBills += t.amountCents; return; }
+      const name = t.author || '';
+      if (!personMap.has(name)) personMap.set(name, { name: name, spent: 0, count: 0, cats: new Map() });
+      const p = personMap.get(name);
+      p.spent += t.amountCents; p.count++;
+      const key = t.inPlan ? t.cat_id : '';
+      if (!p.cats.has(key)) p.cats.set(key, { id: key, name: t.catName, color: t.catColor, icon: t.catIcon, spent: 0, count: 0 });
+      const pc = p.cats.get(key);
+      pc.spent += t.amountCents; pc.count++;
+    });
+    function cmpStr(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
+    const byPerson = Array.from(personMap.values()).map(function (p) {
+      const cats = Array.from(p.cats.values()).sort(function (a, b) { return b.spent - a.spent || cmpStr(a.id, b.id); });
+      return { name: p.name, spent: p.spent, count: p.count, categories: cats };
+    }).sort(function (a, b) { return b.spent - a.spent || cmpStr(a.name, b.name); });
+
+    // Everyone seen recently, so you can log for a partner even before they've spent anything this month.
+    const people = authors.slice();
+    for (let k = 1; k <= PEOPLE_LOOKBACK_MONTHS; k++) {
+      monthData(shiftMonth(month, -k)).merged.transactions.forEach(function (t) {
+        if (t.author && people.indexOf(t.author) === -1) people.push(t.author);
+      });
+    }
+    people.sort(cmpStr);
 
     // Month-end forecast. Closed months show how they finished; upcoming months haven't started.
     // This month: bills count at their planned amount (or what was paid, if more); everyday categories
@@ -720,7 +749,6 @@
       planError: cur.planError,
       planInherited: !!cur.plan && cur.planSource !== month,
       planSourceMonth: cur.planSource,
-      nearestPrevPlanMonth: nearestPrev,
       jotCategories: jotCategories,
       jotSourceMonth: jotSource,
       categories: categories,
@@ -732,6 +760,9 @@
       forecast: forecast,
       transactions: transactions,
       authors: authors.sort(),
+      people: people,
+      byPerson: byPerson,
+      sharedBills: sharedBills,
       allIds: Array.from(cur.merged.allIds),
       warnings: { malformedLines: cur.malformed, partialTail: cur.partialTail },
       files: cur.files
@@ -753,7 +784,7 @@
     toCents: toCents, centsToNumber: centsToNumber, centsToJson: centsToJson, formatMoney: formatMoney,
     evalExpression: evalExpression,
     normalizePlan: normalizePlan, serializePlan: serializePlan, newCategoryId: newCategoryId,
-    starterCategories: starterCategories, newPlan: newPlan, clonePlan: clonePlan,
+    starterCategories: starterCategories, newPlan: newPlan,
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
     makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
     serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView

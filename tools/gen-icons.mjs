@@ -32,7 +32,8 @@ export const UI = {
   pin: 'pin', checkCircle: 'circle-check', alert: 'triangle-alert', clock: 'clock', wallet: 'wallet', user: 'user',
   list: 'list', dashboard: 'layout-dashboard', copy: 'copy', cloudOff: 'cloud-off', lock: 'lock', info: 'info',
   hourglass: 'hourglass', calendarDays: 'calendar-days', up: 'arrow-up', downArrow: 'arrow-down', target: 'target',
-  trending: 'trending-up', undo: 'undo-2', files: 'files', sliders: 'sliders-horizontal', zap: 'zap'
+  trending: 'trending-up', undo: 'undo-2', files: 'files', sliders: 'sliders-horizontal', zap: 'zap',
+  users: 'users', userPlus: 'user-plus'
 };
 
 const all = { ...CATEGORY, ...UI };

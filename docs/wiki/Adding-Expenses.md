@@ -14,7 +14,17 @@ The total shows as you type. Amounts are rounded to the cent.
 
 ## Pick a category
 
-The tiles show each category with how much is **left** in it this month and a small bar of how much is used, so you can see before you tap whether it's going to push something over.
+Categories are slim one-tap tiles, in the order you've put them on the Plan tab. The thin coloured bar in each shows how much of it is used this month, and turns red once it's over. When you pick one, the line under the amount shows how much is **left** in it this month, so you can see whether this purchase pushes it over.
+
+Fixed bills are folded away, because you normally log those with one tap from Plan or Insights. Tap **Show bills** if you need one here.
+
+## Logging for someone else
+
+The avatar at the top right shows who new spending is logged for. It starts as you. Tap it to switch to anyone else in the household, and everything you add goes under their name until you switch back. While you're switched, the avatar says "for Alex" and the button reads **Add expense for Alex**, so it's hard to forget.
+
+If the person isn't in the list yet, add them: type a name at the bottom of the menu in the browser, or use **Add a person…** on Android (it opens Settings → People). They don't need to have Epoch installed.
+
+Epoch records both names: whose spending it is, and who typed it in. Activity shows "by Sam" next to entries someone else logged.
 
 ## Note and date
 

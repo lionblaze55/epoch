@@ -30,7 +30,7 @@ The Android app needs Android 8.0 or newer. The browser version works in Chrome,
 - **New months set themselves up.** Each month uses your latest plan automatically. Change it when something changes, and the change carries forward.
 - **Rollover.** Unspent money carries into next month, and so does overspending, including from December into January.
 - **Fixed bills.** Log the mortgage, rent or phone bill with one tap, and get a reminder for any you haven't logged.
-- **Made for a household.** Everyone's spending goes into one budget with a name on each entry. Filter by person or category, search notes, edit or delete anything.
+- **Made for a household.** Everyone's spending goes into one budget with a name on each entry. Log for a partner who doesn't use the app, see what each person spent, filter by person or category, and edit or delete anything.
 - **Privacy mode.** One tap hides every amount.
 - **An icon and colour for every category**, picked automatically from the name or chosen from 52 icons.
 - **Plain files you own.** A few small JSON files in your folder. Back them up however you like.

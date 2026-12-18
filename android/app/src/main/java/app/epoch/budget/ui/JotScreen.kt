@@ -39,6 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
@@ -101,6 +104,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
     var flash by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var pulse by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
+    var showBills by rememberSaveable { mutableStateOf(false) }
 
     val mv = state.view
     val cats = mv?.jotCategories.orEmpty()
@@ -129,13 +133,14 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
         val cat = selected!!
         saving = true
         scope.launch {
-            val res = vm.addTransaction(date, cat.id, cents, note)
+            val who = state.actingAs.takeIf { it.isNotEmpty() && it != state.author }
+            val res = vm.addTransaction(date, cat.id, cents, note, who)
             saving = false
             if (res == null) {
                 Haptics.confirm(view)
                 pulse++
                 val m = Ledger.monthOfDate(date)
-                flash = ((if (state.privacy) "Added to " else "Added ${fmt(cents)} to ") + cat.name +
+                flash = ((if (state.privacy) "Added to " else "Added ${fmt(cents)} to ") + cat.name + (if (who != null) " for $who" else "") +
                     (if (m != state.month) " (${Ledger.monthLabel(m)})" else "")) to false
                 expr = ""; note = ""; catId = null; date = Ledger.localDateIso()
                 focus.clearFocus()
@@ -184,6 +189,13 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                     CatChip(selected.icon, hexColor(selected.color), size = 22.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(selected.name, color = EpochColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    byId[selected.id]?.let { v ->
+                        val neg = v.remaining < 0
+                        Text(
+                            " · " + (if (state.privacy) "$•••" else fmtShort(kotlin.math.abs(v.remaining))) + (if (neg) " over" else " left"),
+                            color = if (neg) EpochColors.Red else EpochColors.Faint, fontSize = 13.sp,
+                        )
+                    }
                 } else {
                     Text("Pick a category", color = EpochColors.Faint, fontSize = 13.sp)
                 }
@@ -191,10 +203,24 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
         }
 
         // ── categories ──
+        // Everyday categories come first, as slim one-line tiles. Fixed bills are normally logged with one
+        // tap from Plan or Insights, so they stay folded away unless asked for (or one is already picked).
+        val fixedIds = if (mv?.plan != null) mv.categories.filter { it.fixedRecurring }.map { it.id }.toSet() else emptySet()
+        val everyday = cats.filter { it.id !in fixedIds }
+        val bills = cats.filter { it.id in fixedIds }
+        val foldable = everyday.isNotEmpty() && bills.isNotEmpty()
+        val billsOpen = !foldable || showBills || catId in fixedIds
         SectionLabel("Category") {
-            if (mv?.plan != null) MoneyText(mv.totals.effective - mv.totals.spent, state.privacy, color = EpochColors.Faint,
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-            if (mv?.plan != null) Text(" LEFT", color = EpochColors.Faint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (foldable) {
+                Text(
+                    if (billsOpen) "HIDE BILLS" else "SHOW ${plural(bills.size, "bill").uppercase()}",
+                    color = EpochColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                    modifier = Modifier.testTag("toggle-bills").clip(RoundedCornerShape(6.dp)).clickable {
+                        if (billsOpen && catId in fixedIds) catId = null
+                        showBills = !billsOpen
+                    }.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
         }
         if (cats.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -209,36 +235,27 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(cats, key = { it.id }) { c ->
+                items(if (billsOpen) everyday + bills else everyday, key = { it.id }) { c ->
                     val sel = c.id == catId
                     val color = hexColor(c.color)
                     val v = byId[c.id]
-                    Column(
+                    Box(
                         Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (sel) color.copy(alpha = 0.16f) else EpochColors.Surface)
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) color else EpochColors.Border, RoundedCornerShape(14.dp))
-                            .clickable { Haptics.tap(view); catId = if (sel) null else c.id }
-                            .padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 6.dp),
+                            .border(if (sel) 1.5.dp else 1.dp, if (sel) color else EpochColors.Border, RoundedCornerShape(12.dp))
+                            .clickable { Haptics.tap(view); catId = if (sel) null else c.id },
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CatChip(c.icon, color, size = 26.dp)
+                        Row(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = if (v != null) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CatChip(c.icon, color, size = 24.dp)
                             Spacer(Modifier.width(6.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
-                                if (v != null) {
-                                    val neg = v.remaining < 0
-                                    Text(
-                                        if (state.privacy) "$••• left" else if (neg) fmtShort(-v.remaining) + " over" else fmtShort(v.remaining) + " left",
-                                        fontSize = 10.5.sp, color = if (neg) EpochColors.Red else EpochColors.Muted, maxLines = 1, lineHeight = 12.sp,
-                                    )
-                                }
-                            }
+                            Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        // How much of the category is used: its colour, or red once it's over.
                         if (v != null) {
-                            Spacer(Modifier.height(5.dp))
-                            val frac = if (v.effective > 0) (v.spent.toDouble() / v.effective).coerceIn(0.0, 1.0) else 0.0
-                            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(EpochColors.Surface3)) {
+                            val frac = if (v.effective > 0) (v.spent.toDouble() / v.effective).coerceIn(0.0, 1.0) else if (v.spent > 0) 1.0 else 0.0
+                            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(EpochColors.Surface3)) {
                                 Box(Modifier.fillMaxWidth(frac.toFloat()).height(3.dp).background(if (v.remaining < 0) EpochColors.Red else color))
                             }
                         }
@@ -308,7 +325,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
             }
         }
 
-        PrimaryButton(if (refund) "Add refund" else "Add expense", Modifier.fillMaxWidth(), icon = "check", enabled = !saving, height = 52.dp) { save() }
+        PrimaryButton((if (refund) "Add refund" else "Add expense") + (if (state.actingAs.isNotEmpty()) " for ${state.actingAs}" else ""), Modifier.fillMaxWidth(), icon = "check", enabled = !saving, height = 52.dp) { save() }
         Spacer(Modifier.height(2.dp))
     }
 

@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.epoch.budget.core.Ledger
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
     val uriHandler = LocalUriHandler.current
@@ -38,6 +41,7 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
     var author by remember(state.author) { mutableStateOf(state.author) }
+    var newPerson by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) vm.switchFolder(uri)
     }
@@ -61,19 +65,33 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
                 PrimaryButton("Save", enabled = author.isNotBlank() && author != state.author, height = 48.dp) { vm.setAuthor(author) }
             }
         }
+        Setting("users", "People", "Everyone you can log spending for. Anyone who has logged something shows up here on their own.") {
+            val inLogs = state.view?.people.orEmpty()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.people.forEach { n ->
+                    val removable = n in state.extraPeople && n !in inLogs && n != state.author
+                    PersonChip(n, false, label = (if (n == state.author) "$n (you)" else n) + if (removable) "  ✕" else "") {
+                        if (removable) vm.removePerson(n)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newPerson, onValueChange = { newPerson = it.take(24) }, singleLine = true, modifier = Modifier.weight(1f),
+                    placeholder = { Text("Name", color = EpochColors.Faint) }, shape = RoundedCornerShape(14.dp), colors = fieldColors(),
+                )
+                Spacer(Modifier.width(8.dp))
+                SoftButton("Add person", icon = "userPlus") { vm.addPerson(newPerson); newPerson = "" }
+            }
+        }
         Setting("laptop", "This device", "Each device only writes its own log, so Syncthing never has to merge anything.") {
             Text(state.deviceId, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
             Text("Writes to $own", fontSize = 12.sp, color = EpochColors.Muted)
-        }
-        Setting("files", "Logs this month", Ledger.monthLabel(state.month)) {
             val files = state.view?.files.orEmpty()
-            if (files.isEmpty()) Text("No transaction logs yet for this month.", color = EpochColors.Muted, fontSize = 13.sp)
-            files.forEach {
-                Text(it + if (it == own) "  ← this phone" else "", fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                    color = if (it == own) EpochColors.Accent else EpochColors.Muted)
-            }
+            if (files.size > 1) Text("${plural(files.size, "device log")} this month", fontSize = 12.sp, color = EpochColors.Muted)
             Spacer(Modifier.height(10.dp))
-            SoftButton("Rescan now", icon = "refresh") { vm.reload() }
+            SoftButton("Check for changes now", icon = "refresh") { vm.reload() }
         }
         Setting("lock", "Privacy", null) {
             Text(

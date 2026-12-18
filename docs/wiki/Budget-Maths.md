@@ -73,6 +73,12 @@ forecast        = total available − projected total     (positive: under budge
 
 A finished month shows `total available − total spent`. A month that hasn't started has no forecast.
 
+## Spending per person
+
+Each transaction counts toward its `author`. Fixed bills logged with one tap (their ids start with `fixed-`) are left out and totalled separately as shared bills. A person's share is their total divided by everyone's totals (ignoring anyone whose total is negative because of refunds).
+
+The list of people you can log for is everyone with spending in this month or the two before it, plus any names added on the device.
+
 ## Which plan a month uses
 
 A month with its own `plan-YYYY-MM.json` uses that file. A month without one uses the newest readable plan before it, from up to 24 months back. Its income and categories are the same, and its own spending and carry are worked out as usual. The first time you change that month's plan, Epoch writes a plan file for it.

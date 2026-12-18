@@ -16,6 +16,17 @@ Fixed bills count at their planned amount (or what you actually paid, if that wa
 
 If you move money into savings once a month, mark the savings category as a [fixed bill](Rollover-and-Fixed-Bills.md#fixed-bills), so the forecast counts the full amount even before you've logged it. The exact formula is on [Budget maths](Budget-Maths.md#month-end-forecast).
 
+## Each person's spending
+
+When more than one person has spending in the month, Insights shows a **Who spent what** card: each person's total, how many purchases, what they mostly spent on, and their share.
+
+Tap a person there, or their chip at the top, to see just their month: total, average and biggest purchase, a chart and list of where it went (including what share of each category was theirs), and their purchases. Tap **Everyone** to go back.
+
+Two things to know:
+
+- Budgets are for the whole household, so a person's view shows spending, not limits.
+- Fixed bills logged with one tap, like the mortgage, aren't counted against whoever tapped the button. They show as **Shared bills** instead.
+
 ## Needs attention
 
 A short list of what to look at, if anything:

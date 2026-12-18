@@ -229,3 +229,36 @@ test('month-end forecast', () => {
   assert.strictEqual(upcoming.forecast.state, 'upcoming');
   assert.strictEqual(upcoming.forecast.diff, 0);
 });
+
+test('people, per-person spending and logging for someone else', () => {
+  const dir = tmpDir();
+  fs.writeFileSync(path.join(dir, 'plan-2026-12.json'), C.serializePlan({
+    month: '2026-12', incomeCents: 500000, updated_at: '2026-01-01T00:00:00.000Z',
+    categories: [
+      { id: 'cat_g', name: 'Groceries', color: '#4CAF50', allocatedCents: 60000, rollover: false, fixed_recurring: false },
+      { id: 'cat_r', name: 'Rent', color: '#5C6BC0', allocatedCents: 150000, rollover: false, fixed_recurring: true }
+    ]
+  }));
+  const add = (m, o) => { const ev = C.makeAddEvent(Object.assign({ device: 'linux-aaaa' }, o)); repo.appendEvent(dir, 'linux-aaaa', m, ev); return ev; };
+  add('2026-09', { date: '2026-09-03', author: 'Old', cat_id: 'cat_g', amountCents: 100 });
+  add('2026-11', { date: '2026-11-03', author: 'Alex', cat_id: 'cat_g', amountCents: 100 });
+  const mine = add('2026-12', { date: '2026-12-03', author: 'Sam', logged_by: 'Sam', cat_id: 'cat_g', amountCents: 3000 });
+  const theirs = add('2026-12', { date: '2026-12-04', author: 'Jo', logged_by: 'Sam', cat_id: 'cat_g', amountCents: 5000 });
+  add('2026-12', { id: 'fixed-cat_r-2026-12', date: '2026-12-01', author: 'Sam', cat_id: 'cat_r', amountCents: 150000 });
+
+  // logged_by is only written when it differs from the person the spending belongs to.
+  assert.ok(!('logged_by' in mine));
+  assert.ok(C.serializeEvent(theirs).includes('"author":"Jo","logged_by":"Sam"'));
+
+  let v = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 20));
+  assert.deepStrictEqual(v.people, ['Alex', 'Jo', 'Sam']); // this month and the two before; September is too old
+  assert.deepStrictEqual(v.byPerson.map((p) => [p.name, p.spent, p.count]), [['Jo', 5000, 1], ['Sam', 3000, 1]]);
+  assert.strictEqual(v.sharedBills, 150000); // the one-tap bill isn't pinned on whoever tapped it
+  assert.strictEqual(v.transactions.find((t) => t.id === theirs.id).loggedBy, 'Sam');
+
+  // Reassigning: an edit can change whose spending it is.
+  repo.appendEvent(dir, 'linux-aaaa', '2026-12', C.makeEditEvent({ target_id: mine.id, device: 'linux-aaaa', author: 'Jo' }));
+  v = repo.loadMonthView(dir, '2026-12', new Date(2026, 11, 20));
+  assert.deepStrictEqual(v.byPerson.map((p) => [p.name, p.spent, p.count]), [['Jo', 8000, 2]]);
+  assert.strictEqual(v.byPerson[0].categories[0].id, 'cat_g');
+});

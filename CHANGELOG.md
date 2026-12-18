@@ -4,6 +4,12 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+- **Log spending for someone else.** Tap the avatar at the top right of Add to switch who you're logging for, including a partner who doesn't use Epoch. It stays switched until you switch back. Entries record whose spending it is and who typed it in, and you can change the person when editing.
+- **Each person's spending on Insights.** A "Who spent what" card, and a view of one person's month: total, average and biggest purchase, where it went and their purchases. One-tap fixed bills count as shared, not against whoever tapped.
+- **Tidier category picker on Add.** Slim one-line tiles that keep the coloured used-so-far bar; the amount left shows once you pick one; fixed bills are folded away behind "Show bills". In the browser the keypad now sits below the categories, like on the phone.
+- Settings has a People list, and the two device sections are merged into one.
+- Housekeeping: one shared transaction row on Android instead of two copies, and unused code and styles removed.
+
 - **New months set themselves up.** A month without its own plan now uses your latest plan automatically, rollover included, so there's no more cloning. Change a month's plan and that change carries forward to later months. The Plan tab says when a month is using an earlier plan.
 - **Month-end forecast** replaces "Safe per day" on Insights. It shows how far under or over budget you'll finish at your current pace: fixed bills count at their planned amount, other categories at their spending rate, leaning on the plan during the first week.
 - **Clearer delete warning.** Deleting shows exactly what will go and warns that it's removed on every device and can't be undone. Cancel is the safe default. You can now also delete from the edit screen.

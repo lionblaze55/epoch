@@ -52,6 +52,8 @@ data class Tx(
     val note: String,
     val edited: Boolean,
     val updatedTs: String,
+    /** Who typed it in, when that isn't the person the spending belongs to ([author]). */
+    val loggedBy: String = "",
 )
 
 data class MergeResult(val transactions: List<Tx>, val allIds: Set<String>, val invalid: Int)
@@ -91,7 +93,14 @@ data class TxView(
     val catColor: String,
     val inPlan: Boolean,
     val catIcon: String = "tag",
+    val loggedBy: String = "",
 )
+
+/** One person's spending in a category for the month. id is "" for spending outside the plan. */
+data class PersonCategory(val id: String, val name: String, val color: String, val icon: String, val spent: Long, val count: Int)
+
+/** One person's spending for the month, with their categories biggest first. */
+data class PersonSpend(val name: String, val spent: Long, val count: Int, val categories: List<PersonCategory>)
 
 data class JotCategory(val id: String, val name: String, val color: String, val icon: String = "tag")
 
@@ -117,7 +126,6 @@ data class MonthView(
     val today: String,
     val plan: Plan?,
     val planError: String?,
-    val nearestPrevPlanMonth: String?,
     val jotCategories: List<JotCategory>,
     val jotSourceMonth: String?,
     val categories: List<CategoryView>,
@@ -135,6 +143,12 @@ data class MonthView(
     /** The month whose plan file is in effect (this month, or the one it carries forward from). */
     val planSourceMonth: String? = null,
     val forecast: Forecast = Forecast("none", 0, 0, 0),
+    /** Everyone who logged anything this month or in the two before it. */
+    val people: List<String> = emptyList(),
+    /** Spending per person this month, biggest first. */
+    val byPerson: List<PersonSpend> = emptyList(),
+    /** Fixed bills logged with one tap this month; counted for the household, not a person. */
+    val sharedBills: Long = 0,
 )
 
 data class PlanRead(val json: JSONObject?, val error: String?)
@@ -158,6 +172,7 @@ data class OutEvent(
     val catId: String? = null,
     val amountCents: Long? = null,
     val note: String? = null,
+    val loggedBy: String? = null,
 )
 
 object Ledger {
@@ -168,7 +183,8 @@ object Ledger {
     private val HEX_RE = Regex("^#[0-9A-Fa-f]{6}$")
     private val TS_RE = Regex("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d+))?(Z|[+-]\\d{2}:\\d{2})$")
     const val ROLLOVER_MAX_DEPTH = 24
-    const val PLAN_LOOKBACK_MONTHS = 12
+    /** People who logged anything this month or in the two before it are offered when adding. */
+    const val PEOPLE_LOOKBACK_MONTHS = 2
     const val PACE_TOLERANCE = 0.10
     /** A month with no plan file of its own uses the newest plan before it, up to this far back. */
     const val INHERIT_LOOKBACK_MONTHS = 24
@@ -543,7 +559,6 @@ object Ledger {
     fun newPlan(month: String, categories: List<Category> = emptyList(), incomeCents: Long = 0) =
         Plan(month, incomeCents, nowTs(), categories)
 
-    fun clonePlan(src: Plan, month: String) = newPlan(month, src.categories.map { it.copy() }, src.incomeCents)
 
     // ───────────────────────── events ─────────────────────────
     fun parseJsonl(text: String, fileName: String): ParsedJsonl {
@@ -578,8 +593,8 @@ object Ledger {
     private fun nonEmptyString(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
 
     private class MutableTx(
-        val id: String, val ts: String, var date: String, val device: String, val author: String,
-        var catId: String, var amountCents: Long, var note: String, var edited: Boolean, var updatedTs: String,
+        val id: String, val ts: String, var date: String, val device: String, var author: String,
+        var catId: String, var amountCents: Long, var note: String, var edited: Boolean, var updatedTs: String, val loggedBy: String = "",
     )
 
     fun mergeEvents(entries: List<RawEvent>): MergeResult {
@@ -611,6 +626,7 @@ object Ledger {
                         id = id, ts = ts, date = date as String,
                         device = ev.opt("device") as? String ?: (parseTxFileName(e.file)?.first ?: ""),
                         author = ev.opt("author") as? String ?: "",
+                        loggedBy = ev.opt("logged_by") as? String ?: "",
                         catId = catId, amountCents = toCents(amount),
                         note = ev.opt("note") as? String ?: "",
                         edited = false, updatedTs = ts,
@@ -639,13 +655,14 @@ object Ledger {
                     nonEmptyString(p.opt("cat_id"))?.let { tx.catId = it }
                     finiteNumber(p.opt("amount"))?.let { tx.amountCents = toCents(it) }
                     (p.opt("note") as? String)?.let { tx.note = it }
+                    nonEmptyString(p.opt("author"))?.let { tx.author = it }
                     val d = p.opt("date")
                     if (isValidDate(d) && monthOfDate(d as String) == month) tx.date = d
                     tx.edited = true
                     (p.opt("ts") as? String)?.let { tx.updatedTs = it }
                 }
             }
-            out += Tx(tx.id, tx.ts, tx.date, tx.device, tx.author, tx.catId, tx.amountCents, tx.note, tx.edited, tx.updatedTs)
+            out += Tx(tx.id, tx.ts, tx.date, tx.device, tx.author, tx.catId, tx.amountCents, tx.note, tx.edited, tx.updatedTs, tx.loggedBy)
         }
         val tsOf = HashMap<String, Long>(out.size * 2)
         for (t in out) tsOf[t.id] = tsMillis(t.ts)
@@ -663,13 +680,17 @@ object Ledger {
 
     fun makeAddEvent(
         date: String, device: String, author: String, catId: String, amountCents: Long, note: String,
-        id: String = UUID.randomUUID().toString(), ts: String = nowTs(),
-    ) = OutEvent("add", id, ts, device, date = date, author = author, catId = catId, amountCents = amountCents, note = note)
+        id: String = UUID.randomUUID().toString(), ts: String = nowTs(), loggedBy: String = "",
+    ) = OutEvent(
+        "add", id, ts, device, date = date, author = author, catId = catId, amountCents = amountCents, note = note,
+        // Who typed it in, when that's someone other than the person the spending belongs to.
+        loggedBy = loggedBy.takeIf { it.isNotEmpty() && it != author },
+    )
 
     fun makeEditEvent(
         targetId: String, device: String, date: String? = null, catId: String? = null,
-        amountCents: Long? = null, note: String? = null, ts: String = nowTs(),
-    ) = OutEvent("edit", UUID.randomUUID().toString(), ts, device, targetId = targetId, date = date, catId = catId, amountCents = amountCents, note = note)
+        amountCents: Long? = null, note: String? = null, ts: String = nowTs(), author: String? = null,
+    ) = OutEvent("edit", UUID.randomUUID().toString(), ts, device, targetId = targetId, date = date, author = author, catId = catId, amountCents = amountCents, note = note)
 
     fun makeDeleteEvent(targetId: String, device: String, ts: String = nowTs()) =
         OutEvent("delete", UUID.randomUUID().toString(), ts, device, targetId = targetId)
@@ -681,7 +702,7 @@ object Ledger {
         fun s(k: String, v: String?) { if (v != null) p += "${jsonString(k)}:${jsonString(v)}" }
         if (ev.op == "add") {
             s("id", ev.id); s("ts", ev.ts); s("date", ev.date); s("device", ev.device); s("author", ev.author ?: "")
-            s("cat_id", ev.catId)
+            s("logged_by", ev.loggedBy); s("cat_id", ev.catId)
             p += "\"amount\":${centsToJson(ev.amountCents ?: 0)}"
             s("note", ev.note ?: "")
         } else {
@@ -689,7 +710,7 @@ object Ledger {
             if (ev.op == "edit") {
                 s("date", ev.date); s("cat_id", ev.catId)
                 if (ev.amountCents != null) p += "\"amount\":${centsToJson(ev.amountCents)}"
-                s("note", ev.note)
+                s("note", ev.note); s("author", ev.author)
             }
         }
         return "{" + p.joinToString(",") + "}"
@@ -781,12 +802,6 @@ object Ledger {
         val env = envelopes(month, 0)
         val elapsed = monthElapsed(month, today)
 
-        var nearestPrev: String? = null
-        val lookback = shiftMonth(month, -PLAN_LOOKBACK_MONTHS)
-        for (k in planMonths.indices.reversed()) {
-            if (planMonths[k] < month && planMonths[k] >= lookback) { nearestPrev = planMonths[k]; break }
-        }
-
         // The plan in effect this month (its own or carried forward), else the newest readable plan at all
         // (months before the first plan). Identical to core.js.
         val jotSource: String? = if (cur.plan != null) month else planMonths.lastOrNull { ownPlan(it).first != null }
@@ -839,9 +854,38 @@ object Ledger {
             TxView(
                 t.id, t.ts, t.date, t.device, t.author, t.catId, t.amountCents, t.note, t.edited,
                 c?.name ?: "Uncategorized", c?.color ?: UNCATEGORIZED_COLOR, t.catId in planIds,
-                c?.icon ?: "tag",
+                c?.icon ?: "tag", t.loggedBy,
             )
         }
+
+        // Spending per person (identical to core.js): totals and their categories, biggest first.
+        class PC(val id: String, val name: String, val color: String, val icon: String) { var spent = 0L; var count = 0 }
+        class PP(val name: String) { var spent = 0L; var count = 0; val cats = LinkedHashMap<String, PC>() }
+        // One-tap fixed bills (ids starting "fixed-") belong to the household, not to whoever tapped the button.
+        val personMap = LinkedHashMap<String, PP>()
+        var sharedBills = 0L
+        for (t in transactions) {
+            if (t.id.startsWith("fixed-")) { sharedBills += t.amountCents; continue }
+            val p = personMap.getOrPut(t.author) { PP(t.author) }
+            p.spent += t.amountCents; p.count++
+            val key = if (t.inPlan) t.catId else ""
+            val pc = p.cats.getOrPut(key) { PC(key, t.catName, t.catColor, t.catIcon) }
+            pc.spent += t.amountCents; pc.count++
+        }
+        val byPerson = personMap.values.map { p ->
+            PersonSpend(p.name, p.spent, p.count, p.cats.values
+                .sortedWith(compareByDescending<PC> { it.spent }.thenBy { it.id })
+                .map { PersonCategory(it.id, it.name, it.color, it.icon, it.spent, it.count) })
+        }.sortedWith(compareByDescending<PersonSpend> { it.spent }.thenBy { it.name })
+
+        // Everyone seen recently, so you can log for a partner even before they've spent anything this month.
+        val people = ArrayList(authors)
+        for (k in 1..PEOPLE_LOOKBACK_MONTHS) {
+            for (t in monthData(shiftMonth(month, -k)).merged.transactions) {
+                if (t.author.isNotEmpty() && t.author !in people) people += t.author
+            }
+        }
+        people.sort()
 
         // Month-end forecast (identical to core.js). Bills count at their planned amount (or what was paid,
         // if more); everyday categories continue at their rate so far, blended with the planned rate in week one.
@@ -883,7 +927,6 @@ object Ledger {
             today = localDateIso(today),
             plan = cur.plan,
             planError = cur.planError,
-            nearestPrevPlanMonth = nearestPrev,
             jotCategories = jotCategories,
             jotSourceMonth = jotSource,
             categories = categories,
@@ -898,6 +941,9 @@ object Ledger {
             planInherited = cur.plan != null && cur.planSource != month,
             planSourceMonth = cur.planSource,
             forecast = forecast,
+            people = people,
+            byPerson = byPerson,
+            sharedBills = sharedBills,
         )
     }
 }

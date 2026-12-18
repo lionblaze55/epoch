@@ -36,7 +36,7 @@ To show the month, Epoch reads every device's log, puts all the lines in one ord
 4. Apply them in that order:
    - **add:** the first add for an id wins; later adds with the same id are ignored.
    - **delete:** the target is gone for good, whatever order things arrive in.
-   - **edit:** only the fields in the edit are changed, so the most recent edit wins for each field. An edit that would move the date into another month is ignored (see below).
+   - **edit:** only the fields in the edit (amount, category, note, date or person) are changed, so the most recent edit wins for each field. An edit that would move the date into another month is ignored (see below).
 
 ## Moving an entry to another month
 

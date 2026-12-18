@@ -27,6 +27,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import app.epoch.budget.core.PersonSpend
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -57,8 +63,27 @@ fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
     val privacy = state.privacy
     var rings by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Per-person insights: pick someone to see only their spending.
+        val persons = view.byPerson.filter { it.name.isNotEmpty() }
+        val person = state.insightPerson
+        if (persons.size >= 2 || person.isNotEmpty()) {
+            item(key = "people") {
+                val names = persons.map { it.name }.let { if (person.isNotEmpty() && person !in it) it + person else it }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Everyone", person.isEmpty(), { EIcon("users", tint = EpochColors.Muted, size = 15.dp) }) { vm.setInsightPerson("") }
+                    names.forEach { n ->
+                        PersonChip(n, n == person, Modifier.testTag("insight-$n")) { vm.setInsightPerson(if (n == person) "" else n) }
+                    }
+                }
+            }
+        }
+        if (person.isNotEmpty()) {
+            personItems(view, person, privacy, vm)
+            return@LazyColumn
+        }
         item(key = "hero") { Hero(view, privacy) }
         item(key = "attention") { Attention(view, privacy, vm) }
+        if (persons.size >= 2) item(key = "who") { PeopleCard(view, persons, privacy, vm) }
         item(key = "charts") { ChartsCard(view, privacy, rings) { rings = it } }
         item(key = "cat-head") {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -317,10 +342,18 @@ private fun CategoryCard(c: CategoryView, elapsed: Double, privacy: Boolean) {
 }
 
 /** Compact transaction line (Insights → Recent activity). */
+/**
+ * One transaction. On Insights it's a plain line; on Activity it's a card you tap to edit, with a bin
+ * ([onEdit] / [onDelete] set).
+ */
 @Composable
-fun TxLine(t: TxView, privacy: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        CatChip(t.catIcon, hexColor(t.catColor), size = 36.dp)
+fun TxLine(t: TxView, privacy: Boolean, onEdit: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
+    val base = if (onEdit != null) {
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(EpochColors.Surface).clickable(onClick = onEdit)
+            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = if (onDelete == null) 10.dp else 0.dp)
+    } else Modifier.fillMaxWidth().padding(vertical = 7.dp)
+    Row(base, verticalAlignment = Alignment.CenterVertically) {
+        CatChip(t.catIcon, hexColor(t.catColor), size = if (onEdit != null) 38.dp else 36.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(t.note.ifEmpty { t.catName }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -330,9 +363,146 @@ fun TxLine(t: TxView, privacy: Boolean) {
                 Avatar(t.author, 16.dp)
                 Spacer(Modifier.width(4.dp))
                 Text(t.author.ifEmpty { "?" }, fontSize = 12.sp, color = EpochColors.Muted, maxLines = 1)
+                val tag = when {
+                    t.loggedBy.isNotEmpty() -> "by ${t.loggedBy}"
+                    t.edited -> "edited"
+                    else -> null
+                }
+                if (tag != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(tag, fontSize = 10.sp, color = EpochColors.Faint, maxLines = 1,
+                        modifier = Modifier.border(1.dp, EpochColors.BorderStrong, RoundedCornerShape(5.dp)).padding(horizontal = 4.dp))
+                }
             }
         }
         MoneyText(t.amountCents, privacy, fontWeight = FontWeight.Bold, color = if (t.amountCents < 0) EpochColors.Green else Color.Unspecified)
+        if (onDelete != null) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) { EIcon("trash", tint = EpochColors.Faint, size = 17.dp, contentDescription = "Delete") }
+        }
+    }
+}
+
+/** Who spent what: one row per person; tap one for their own breakdown. */
+@Composable
+private fun PeopleCard(view: MonthView, persons: List<PersonSpend>, privacy: Boolean, vm: BudgetViewModel) {
+    val total = persons.sumOf { maxOf(0L, it.spent) }
+    Card(Modifier.testTag("people-card")) {
+        CardHeader("users", "Who spent what")
+        persons.forEach { p ->
+            val share = if (total > 0) maxOf(0L, p.spent).toFloat() / total else 0f
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { vm.setInsightPerson(p.name) }.testTag("person-${p.name}").padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(p.name, 34.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.name, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        MoneyText(p.spent, privacy, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        plural(p.count, "purchase") + (p.categories.firstOrNull()?.let { " · mostly ${it.name}" } ?: "") + " · ${(share * 100).toInt()}%",
+                        fontSize = 12.sp, color = EpochColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ShareBar(share, avatarColor(p.name))
+                }
+                Spacer(Modifier.width(4.dp))
+                EIcon("right", tint = EpochColors.Faint, size = 16.dp)
+            }
+        }
+        if (view.sharedBills != 0L) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CatChip("pin", EpochColors.Muted, size = 34.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Shared bills", fontWeight = FontWeight.SemiBold)
+                    Text("Fixed bills; not counted against anyone", fontSize = 12.sp, color = EpochColors.Muted)
+                }
+                MoneyText(view.sharedBills, privacy, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** One person's month: what they spent, on what, and their purchases. Budgets stay household-wide. */
+private fun LazyListScope.personItems(view: MonthView, name: String, privacy: Boolean, vm: BudgetViewModel) {
+    val p = view.byPerson.firstOrNull { it.name == name } ?: PersonSpend(name, 0, 0, emptyList())
+    val txs = view.transactions.filter { it.author == name && !it.id.startsWith("fixed-") }
+    val household = view.byPerson.sumOf { maxOf(0L, it.spent) }
+    val share = if (household > 0) maxOf(0L, p.spent).toFloat() / household else 0f
+    item(key = "p-hero") {
+        Card(Modifier.testTag("person-hero"), brush = Brush.linearGradient(listOf(Color(0xFF1B2035), EpochColors.Surface))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(name, 20.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("$name spent in ${view.monthLabel}", color = EpochColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            MoneyText(p.spent, privacy, style = MaterialTheme.typography.headlineLarge)
+            Text(
+                if (p.count == 0) "Nothing logged for $name this month."
+                else "${plural(p.count, "purchase")} · ${(share * 100).toInt()}% of everyday household spending",
+                color = EpochColors.Muted, fontSize = 13.sp,
+            )
+            if (p.count > 0) {
+                Spacer(Modifier.height(12.dp))
+                ShareBar(share, avatarColor(name))
+                Spacer(Modifier.height(12.dp))
+                val biggest = txs.maxByOrNull { it.amountCents }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatBox("Average", "receipt", Modifier.weight(1f), sub = "per purchase") {
+                        MoneyText(p.spent / p.count, privacy, short = true, style = MaterialTheme.typography.titleLarge)
+                    }
+                    StatBox("Biggest", "up", Modifier.weight(1f), sub = biggest?.let { it.note.ifEmpty { it.catName } }) {
+                        MoneyText(biggest?.amountCents ?: 0, privacy, short = true, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Fixed bills aren't included; those are shared by the household.", fontSize = 11.5.sp, color = EpochColors.Faint)
+            }
+        }
+    }
+    if (p.count == 0) return
+    item(key = "p-cats") {
+        Card {
+            CardHeader("pie", "Where it went")
+            val slices = p.categories.filter { it.spent > 0 }.map { Slice(it.id, it.name, it.spent, hexColor(it.color)) }
+            val sliceTotal = slices.sumOf { it.value }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Donut(listOf(Ring(slices, 62.dp, 18.dp)), 160.dp, if (privacy) "$•••" else fmtShort(p.spent), "spent")
+            }
+            Spacer(Modifier.height(8.dp))
+            p.categories.forEach { c ->
+                val all = if (c.id.isEmpty()) view.uncategorizedSpent else view.categories.firstOrNull { it.id == c.id }?.spent ?: 0L
+                val ofCat = if (all > 0) (maxOf(0L, c.spent) * 100 / all).toInt() else null
+                val frac = if (sliceTotal > 0) maxOf(0L, c.spent).toFloat() / sliceTotal else 0f
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CatChip(c.icon, hexColor(c.color), size = 34.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(c.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            MoneyText(c.spent, privacy, fontWeight = FontWeight.Bold)
+                        }
+                        Text(plural(c.count, "purchase") + (ofCat?.let { " · $it% of all ${c.name}" } ?: ""),
+                            fontSize = 12.sp, color = EpochColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        ShareBar(frac, hexColor(c.color))
+                    }
+                }
+            }
+        }
+    }
+    item(key = "p-tx") {
+        Card {
+            CardHeader("activity", "$name's purchases") {
+                Text("See all ${txs.size}", color = EpochColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                    modifier = Modifier.clickable { vm.setActivityPerson(name); vm.selectTab(Tab.ACTIVITY) })
+            }
+            txs.take(6).forEach { TxLine(it, privacy) }
+        }
     }
 }
 

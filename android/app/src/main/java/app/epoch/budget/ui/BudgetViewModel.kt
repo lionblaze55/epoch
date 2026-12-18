@@ -54,7 +54,19 @@ data class UiState(
     val draft: Plan? = null,
     val planSave: SaveState = SaveState.SAVED,
     val busy: Boolean = false,
-)
+    /** People added on this device before they have any spending in the logs. */
+    val extraPeople: List<String> = emptyList(),
+    /** Who new spending is logged for, picked from the avatar in the top bar ("" = you). */
+    val actingAs: String = "",
+    /** Insights: "" shows the whole household, a name shows that person. */
+    val insightPerson: String = "",
+    /** Activity's person filter ("" = everyone); set from Insights' "See all". */
+    val activityPerson: String = "",
+) {
+    /** Everyone you can log for: you first, then people seen in the logs, then names added on this device. */
+    val people: List<String>
+        get() = (listOf(author) + view?.people.orEmpty() + extraPeople).filter { it.isNotEmpty() }.distinct()
+}
 
 data class UiMessage(val text: String, val isError: Boolean = false)
 
@@ -102,7 +114,7 @@ class BudgetViewModel @JvmOverloads constructor(
     private suspend fun boot(setupError: String? = null) {
         val s = settingsStore.load()
         settings = s
-        _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy) }
+        _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy, extraPeople = s.extraPeople) }
         val uriStr = s.treeUri
         if (uriStr.isNullOrEmpty() || s.author.isBlank()) {
             _state.update { it.copy(loading = false, needsSetup = true, setupError = setupError) }
@@ -309,14 +321,47 @@ class BudgetViewModel @JvmOverloads constructor(
         return withContext(NonCancellable + Dispatchers.IO) { ioMutex.withLock { block(r) } }
     }
 
-    /** Returns null on success, or an error message. */
-    suspend fun addTransaction(date: String, catId: String, amountCents: Long, note: String): String? {
+    /** Switches who new spending is logged for; your own name (or "") switches back to you. */
+    fun setActingAs(name: String) {
+        _state.update { it.copy(actingAs = if (name == it.author) "" else name) }
+        msg(if (name.isEmpty() || name == _state.value.author) "Logging as yourself" else "Logging for $name until you switch back")
+    }
+
+    fun setInsightPerson(name: String) = _state.update { it.copy(insightPerson = name) }
+    fun setActivityPerson(name: String) = _state.update { it.copy(activityPerson = name) }
+
+    /** Adds a name you can log spending for. Returns the cleaned name, or null if it was empty. */
+    fun addPerson(name: String): String? {
+        val n = name.trim().take(24)
+        if (n.isEmpty()) return null
+        val known = _state.value.people.firstOrNull { it.equals(n, ignoreCase = true) }
+        if (known != null) return known
+        val list = _state.value.extraPeople + n
+        _state.update { it.copy(extraPeople = list) }
+        viewModelScope.launch { settingsStore.setExtraPeople(list) }
+        return n
+    }
+
+    fun removePerson(name: String) {
+        val list = _state.value.extraPeople - name
+        _state.update { it.copy(extraPeople = list) }
+        viewModelScope.launch { settingsStore.setExtraPeople(list) }
+    }
+
+    /**
+     * Returns null on success, or an error message. [person] is whose spending it is; it defaults to
+     * this device's user, who is recorded as logged_by when logging for someone else.
+     */
+    suspend fun addTransaction(date: String, catId: String, amountCents: Long, note: String, person: String? = null): String? {
         val s = settings ?: return "Not set up"
         if (!Ledger.isValidDate(date)) return "Pick a valid date"
         if (amountCents == 0L) return "Enter an amount"
         return try {
             write { r ->
-                r.append(Ledger.monthOfDate(date), Ledger.makeAddEvent(date, s.deviceId, _state.value.author, catId, amountCents, note.trim().take(200)))
+                r.append(Ledger.monthOfDate(date), Ledger.makeAddEvent(
+                    date, s.deviceId, person?.takeIf { it.isNotBlank() } ?: _state.value.author, catId, amountCents, note.trim().take(200),
+                    loggedBy = _state.value.author,
+                ))
             }
             // Confirm as soon as the line is on disk; refresh totals in the background.
             viewModelScope.launch { reloadNow() }
@@ -326,20 +371,24 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
-    fun editTransaction(tx: TxView, date: String, catId: String, amountCents: Long, note: String) {
+    fun editTransaction(tx: TxView, date: String, catId: String, amountCents: Long, note: String, person: String = tx.author) {
         val s = settings ?: return
         viewModelScope.launch {
             try {
                 val oldMonth = Ledger.monthOfDate(tx.date)
                 val newMonth = Ledger.monthOfDate(date)
                 val cleanNote = note.take(200)
+                val who = person.ifBlank { tx.author }.ifEmpty { _state.value.author }
                 write { r ->
                     if (oldMonth == newMonth) {
-                        r.append(oldMonth, Ledger.makeEditEvent(tx.id, s.deviceId, date = date, catId = catId, amountCents = amountCents, note = cleanNote))
+                        r.append(oldMonth, Ledger.makeEditEvent(
+                            tx.id, s.deviceId, date = date, catId = catId, amountCents = amountCents, note = cleanNote,
+                            author = who.takeIf { it != tx.author },
+                        ))
                     } else {
                         // Cross-month move = tombstone + re-add (each month's logs stay self-contained).
                         r.append(oldMonth, Ledger.makeDeleteEvent(tx.id, s.deviceId))
-                        r.append(newMonth, Ledger.makeAddEvent(date, s.deviceId, tx.author.ifEmpty { _state.value.author }, catId, amountCents, cleanNote))
+                        r.append(newMonth, Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote))
                     }
                 }
                 msg(if (oldMonth == newMonth) "Edit saved" else "Moved to ${Ledger.monthLabel(newMonth)}")

@@ -10,7 +10,8 @@ Privacy mode only changes what's on screen. Your files are untouched.
 
 - **Budget folder:** the folder Epoch reads and writes, with **Change folder…** to switch. Your data stays in the old folder; pick it again to go back.
 - **Your name:** shown next to everything you add from this device. Changing it doesn't change past entries.
-- **This device:** the device id, and the log file this device writes to (for example `tx-android-a8f3-2026-12.jsonl`), plus a list of every device's log for the month.
+- **People:** everyone you can log spending for. Anyone who has logged something in the last few months appears on their own. Add a name here for someone who hasn't, such as a partner who doesn't use Epoch; once something is logged under that name, every device sees it.
+- **This device:** the device id and the log file this device writes to (for example `tx-android-a8f3-2026-12.jsonl`).
 - **Privacy:** a short summary of the points below.
 - **Support Epoch:** the version number, and links to Ko-fi and this wiki. They open in your browser; Epoch itself still doesn't connect to anything.
 

@@ -30,6 +30,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -150,7 +158,45 @@ private fun TopBar(state: UiState, vm: BudgetViewModel) {
             )
         }
         Spacer(Modifier.width(4.dp))
-        Avatar(state.author, 30.dp)
+        // The avatar shows who new spending is logged for; tap it to switch to someone else in the household.
+        var menu by remember { mutableStateOf(false) }
+        val acting = state.actingAs.ifEmpty { state.author }
+        Box {
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .then(if (state.actingAs.isNotEmpty()) Modifier.background(avatarColor(acting).copy(alpha = 0.16f)) else Modifier)
+                    .clickable { menu = true }
+                    .testTag("who-switch")
+                    .padding(start = if (state.actingAs.isNotEmpty()) 10.dp else 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.actingAs.isNotEmpty()) {
+                    Text("for ${state.actingAs}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Avatar(acting, 30.dp)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = EpochColors.Surface2) {
+                Text("LOG SPENDING FOR", color = EpochColors.Faint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                state.people.forEach { n ->
+                    DropdownMenuItem(
+                        text = { Text(if (n == state.author) "$n (you)" else n, fontWeight = if (n == acting) FontWeight.Bold else FontWeight.Normal) },
+                        leadingIcon = { Avatar(n, 24.dp) },
+                        trailingIcon = { if (n == acting) EIcon("check", tint = EpochColors.Accent, size = 16.dp) },
+                        onClick = { menu = false; vm.setActingAs(n) },
+                        modifier = Modifier.testTag("switch-$n"),
+                    )
+                }
+                HorizontalDivider(color = EpochColors.Border)
+                DropdownMenuItem(
+                    text = { Text("Add a person…", color = EpochColors.Muted) },
+                    leadingIcon = { EIcon("userPlus", tint = EpochColors.Muted, size = 18.dp) },
+                    onClick = { menu = false; vm.selectTab(Tab.SETTINGS) },
+                )
+            }
+        }
     }
 }
 

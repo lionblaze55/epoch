@@ -106,6 +106,13 @@ try {
   await page.click('.seg button:has-text("Rings")');
   await shot(page, '12-insights-rings');
   await page.click('.seg button:has-text("Side by side")');
+  // Per-person insights: pick someone to see only their spending.
+  await page.locator('#peopleCard').scrollIntoViewIfNeeded();
+  await shot(page, '13-insights-who-spent-what');
+  await page.click('#peopleCard .person-row:has-text("Wife")');
+  await page.waitForSelector('#personHero');
+  await shot(page, '14-insights-one-person', { height: 1500 });
+  await page.click('#insightPeople .person:has-text("Everyone")');
 
   // ── Quick add ──
   await page.click('.month-label');
@@ -124,6 +131,33 @@ try {
   await shot(page, '23-quickadd-refund');
   await page.keyboard.press('Escape');
   await page.click('.jot-cat:has-text("Household")');
+  // Bills are folded away until asked for.
+  if (await page.locator('.jot-cat:has-text("Mortgage")').count()) throw new Error('Bills should be folded by default');
+  await page.click('#jotBills');
+  await page.waitForSelector('.jot-cat:has-text("Mortgage")');
+  await shot(page, '24-quickadd-bills-shown');
+  await page.click('#jotBills');
+  // Log something for a partner who hasn't used Epoch yet.
+  await page.click('#whoSwitch');
+  await page.waitForSelector('#whoMenu');
+  await shot(page, '25-quickadd-switch-person');
+  await page.fill('#whoNew', 'Alex');
+  await page.press('#whoNew', 'Enter');
+  await page.waitForSelector('#whoSwitch.other');
+  await page.click('.month-label');
+  await page.keyboard.type('18.50');
+  await page.click('.jot-cat:has-text("Dining Out")');
+  await page.fill('#jotNote', 'Lunch');
+  await shot(page, '26-quickadd-for-partner');
+  await page.click('#jotSave');
+  await sleep(500);
+  {
+    const line = fs.readFileSync(path.join(FOLDER, fs.readdirSync(FOLDER).find((n) => /^tx-(?!android|linux-3fa1).*2026-12\.jsonl$/.test(n))), 'utf8').trim().split('\n').pop();
+    const ev = JSON.parse(line);
+    if (ev.author !== 'Alex' || ev.logged_by !== 'Sam') throw new Error('Expected author Alex logged_by Sam, got ' + line);
+  }
+  await page.click('#whoSwitch');
+  await page.click('#whoMenu .who-item:has-text("Sam (you)")');
 
   // ── Plan ──
   await page.click('.nav-item[data-view="plan"]');
@@ -175,15 +209,16 @@ try {
   // ── Activity ──
   await page.click('.nav-item[data-view="activity"]');
   await shot(page, '50-activity', { height: 1500 });
-  await page.click('.person:has-text("Wife")');
+  await page.click('#view-activity .person:has-text("Wife")');
   await page.fill('#activitySearch', 'al');
   await shot(page, '51-activity-filtered');
   await page.fill('#activitySearch', '');
-  await page.click('.person:has-text("Everyone")');
+  await page.click('#view-activity .person:has-text("Everyone")');
   await page.locator('#view-activity .tx:has-text("Pho night")').hover();
   await page.locator('#view-activity .tx:has-text("Pho night") button[title="Edit"]').click();
   await page.fill('#editAmount', '62.40+10');
   await page.fill('#editNote', 'Pho night + tip');
+  await page.click('#editWho .person:has-text("Wife")');
   await shot(page, '52-edit-transaction');
   await page.click('#editSave');
   await sleep(500);

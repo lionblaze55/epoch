@@ -104,6 +104,8 @@ object IconRes {
         "files" to R.drawable.lc_files,
         "sliders" to R.drawable.lc_sliders,
         "zap" to R.drawable.lc_zap,
+        "users" to R.drawable.lc_users,
+        "userPlus" to R.drawable.lc_user_plus,
     )
 
     fun of(key: String): Int = map[key] ?: R.drawable.lc_tag

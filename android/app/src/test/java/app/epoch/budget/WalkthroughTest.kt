@@ -143,6 +143,31 @@ class WalkthroughTest {
         tap("Household")
         repeat(6) { compose.onNodeWithContentDescription("Backspace (hold to clear)").performClick() }
 
+        // Bills are folded away until asked for.
+        compose.onNodeWithText("Mortgage").assertDoesNotExist()
+        compose.onNodeWithTag("toggle-bills").performClick()
+        compose.onNodeWithText("Mortgage").assertExists()
+        shot("16-add-bills-shown")
+        compose.onNodeWithTag("toggle-bills").performClick()
+
+        // Log something for a partner who hasn't used Epoch yet: add them, then switch from the avatar.
+        vm.addPerson("Alex")
+        compose.onNodeWithTag("who-switch").performClick()
+        compose.waitForIdle()
+        shot("17-add-switch-person")
+        compose.onNodeWithTag("switch-Alex").performClick()
+        waitFor("acting as Alex") { vm.state.value.actingAs == "Alex" }
+        settle()
+        tapKeys("18.50")
+        tap("Dining Out")
+        shot("18-add-for-partner")
+        tap("Add expense for Alex")
+        waitFor("saved for Alex") { vm.state.value.view!!.transactions.any { it.author == "Alex" && it.amountCents == 1850L && it.loggedBy == "Wife" } }
+        compose.onNodeWithTag("who-switch").performClick()
+        compose.onNodeWithTag("switch-Wife").performClick()
+        waitFor("back to self") { vm.state.value.actingAs.isEmpty() }
+        settle()
+
         // ── Insights ──
         nav("Insights")
         shot("20-insights")
@@ -155,6 +180,20 @@ class WalkthroughTest {
         shot("23-insights-categories")
         list().performScrollToKey("recent")
         shot("24-insights-recent")
+
+        // Per-person insights.
+        list().performScrollToKey("who")
+        shot("25-insights-who-spent-what")
+        compose.onNodeWithTag("person-Me").performClick()
+        waitFor("person view") { vm.state.value.insightPerson == "Me" }
+        list().performScrollToIndex(0)
+        compose.onNodeWithTag("person-hero").assertExists()
+        shot("26-insights-one-person")
+        list().performScrollToKey("p-cats")
+        shot("27-insights-one-person-categories")
+        list().performScrollToIndex(0)
+        tap("Everyone")
+        waitFor("everyone") { vm.state.value.insightPerson.isEmpty() }
 
         // ── Plan ──
         nav("Plan")
@@ -223,8 +262,10 @@ class WalkthroughTest {
         compose.onNodeWithTag("chip-Everyone").performClick()
         list().performScrollToNode(androidx.compose.ui.test.hasText("Pho night"))
         tap("Pho night")
+        compose.onNodeWithTag("edit-who-Alex").performClick()
         shot("52-activity-edit-sheet")
-        tap("Cancel")
+        tap("Save changes")
+        waitFor("reassigned") { vm.state.value.view!!.transactions.any { it.note == "Pho night" && it.author == "Alex" } }
         settle()
         list().performScrollToIndex(0)
         compose.onAllNodesWithContentDescription("Delete").onFirst().performClick()

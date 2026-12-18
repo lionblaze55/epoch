@@ -67,7 +67,8 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
     val view = state.view ?: return
     val privacy = state.privacy
     var filterCat by rememberSaveable { mutableStateOf<String?>(null) }
-    var filterAuthor by rememberSaveable { mutableStateOf<String?>(null) }
+    // The person filter lives in the view model so Insights' "See all" can open Activity already filtered.
+    val filterAuthor = state.activityPerson.ifEmpty { null }
     var query by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<TxView?>(null) }
     var deleting by remember { mutableStateOf<TxView?>(null) }
@@ -98,9 +99,9 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { Chip("Everyone", filterAuthor == null, null) { filterAuthor = null } }
-                        items(view.authors, key = { "a-$it" }) { a ->
-                            Chip(a, filterAuthor == a, { Avatar(a, 20.dp) }) { filterAuthor = if (filterAuthor == a) null else a }
+                        item { Chip("Everyone", filterAuthor == null, null) { vm.setActivityPerson("") } }
+                        items(view.authors.let { if (filterAuthor != null && filterAuthor !in it) it + filterAuthor else it }, key = { "a-$it" }) { a ->
+                            Chip(a, filterAuthor == a, { Avatar(a, 20.dp) }) { vm.setActivityPerson(if (filterAuthor == a) "" else a) }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -136,13 +137,13 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
                         }
                     }
                 }
-                item(key = "t-" + t.id) { TxRow(t, privacy, onEdit = { editing = t }, onDelete = { deleting = t }) }
+                item(key = "t-" + t.id) { TxLine(t, privacy, onEdit = { editing = t }, onDelete = { deleting = t }) }
             }
         }
 
         editing?.let { t ->
-            EditSheet(t, view, privacy, onDismiss = { editing = null }, onDelete = { deleting = t }) { date, cat, cents, note ->
-                vm.editTransaction(t, date, cat, cents, note)
+            EditSheet(t, view, state.people, privacy, onDismiss = { editing = null }, onDelete = { deleting = t }) { date, cat, cents, note, who ->
+                vm.editTransaction(t, date, cat, cents, note, who)
                 editing = null
             }
         }
@@ -241,35 +242,6 @@ fun Chip(label: String, selected: Boolean, leading: (@Composable () -> Unit)?, o
     }
 }
 
-@Composable
-private fun TxRow(t: TxView, privacy: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(EpochColors.Surface).clickable(onClick = onEdit)
-            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CatChip(t.catIcon, hexColor(t.catColor), size = 38.dp)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(t.note.ifEmpty { t.catName }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (t.note.isNotEmpty()) t.catName else "No note", fontSize = 12.sp, color = EpochColors.Muted, maxLines = 1)
-                Text("  ·  ", fontSize = 12.sp, color = EpochColors.Faint)
-                Avatar(t.author, 16.dp)
-                Spacer(Modifier.width(4.dp))
-                Text(t.author.ifEmpty { "?" }, fontSize = 12.sp, color = EpochColors.Muted, maxLines = 1)
-                if (t.edited) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("edited", fontSize = 10.sp, color = EpochColors.Faint,
-                        modifier = Modifier.border(1.dp, EpochColors.BorderStrong, RoundedCornerShape(5.dp)).padding(horizontal = 4.dp))
-                }
-            }
-        }
-        MoneyText(t.amountCents, privacy, fontWeight = FontWeight.Bold, color = if (t.amountCents < 0) EpochColors.Green else Color.Unspecified)
-        IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) { EIcon("trash", tint = EpochColors.Faint, size = 17.dp, contentDescription = "Delete") }
-    }
-}
-
 /**
  * Bottom-sheet editor drawn in the main window (no separate dialog window), so the keyboard,
  * back gesture and screenshots all behave. Appends an `edit` event, or delete + add on a month move.
@@ -279,11 +251,14 @@ private fun TxRow(t: TxView, privacy: Boolean, onEdit: () -> Unit, onDelete: () 
 private fun EditSheet(
     tx: TxView,
     view: MonthView,
+    people: List<String>,
     privacy: Boolean,
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
-    onSave: (date: String, catId: String, amountCents: Long, note: String) -> Unit,
+    onSave: (date: String, catId: String, amountCents: Long, note: String, person: String) -> Unit,
 ) {
+    var who by remember { mutableStateOf(tx.author) }
+    val names = if (tx.author.isNotEmpty() && tx.author !in people) people + tx.author else people
     var amount by remember { mutableStateOf(centsToField(tx.amountCents)) }
     var note by remember { mutableStateOf(tx.note) }
     var date by remember { mutableStateOf(tx.date) }
@@ -335,6 +310,12 @@ private fun EditSheet(
                     Chip(o.name, o.id == catId, { CatChip(o.icon, hexColor(o.color), size = 22.dp) }) { catId = o.id }
                 }
             }
+            if (names.size >= 2) {
+                Text("Who spent it", fontSize = 12.sp, color = EpochColors.Muted, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    names.forEach { n -> PersonChip(n, n == who, Modifier.testTag("edit-who-$n")) { who = n } }
+                }
+            }
             OutlinedTextField(
                 value = note, onValueChange = { note = it.take(200) }, label = { Text("Note") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = fieldColors(),
@@ -353,7 +334,7 @@ private fun EditSheet(
                     when {
                         cents == null || cents == 0L -> error = "Enter a non-zero amount"
                         !Ledger.isValidDate(date) -> error = "Pick a valid date"
-                        else -> onSave(date, catId, cents, note)
+                        else -> onSave(date, catId, cents, note, who)
                     }
                 }
             }

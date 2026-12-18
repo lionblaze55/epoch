@@ -22,7 +22,10 @@
     rowEls: new Map(),
     privacy: false,
     chartMode: 'side',
-    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false },
+    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false },
+    actingAs: '', // who new spending is logged for, switched from the avatar on Quick add ('' = you)
+    whoMenu: false,
+    person: '', // Insights: '' shows the whole household, a name shows that person
     filters: { cat: '', author: '', q: '' },
     setupDir: null,
     editing: null,
@@ -92,6 +95,23 @@
     const n = (name || '?').trim();
     return h('span', { class: 'avatar' + (small ? ' sm' : ''), style: { background: avatarColor(n) }, title: n }, n.charAt(0).toUpperCase());
   }
+  /** Everyone you can log for: you first, then people seen in the logs, then names added on this device. */
+  function peopleList() {
+    const out = [];
+    const add = (n) => { if (n && out.indexOf(n) === -1) out.push(n); };
+    add(state.config.author);
+    (state.snap ? state.snap.people : []).forEach(add);
+    api.getPeople().forEach(add);
+    return out;
+  }
+
+  /** A row of person chips. onPick(name); extra nodes (like an add button) go after the chips. */
+  function personChips(names, selected, onPick, extra) {
+    return h('div', { class: 'people wrap' },
+      names.map((n) => h('button', { type: 'button', class: 'person' + (n === selected ? ' active' : ''), onclick: () => onPick(n) },
+        avatar(n, true), n === state.config.author ? n + ' (you)' : n)), extra || null);
+  }
+
   function statusPill(c) {
     if (c.status === 'over') return h('span', { class: 'pill over' }, ic('alert', 12), 'Over');
     if (c.status === 'ahead') return h('span', { class: 'pill ahead' }, ic('trending', 12), 'Ahead of pace');
@@ -291,8 +311,19 @@
         [h('button', { class: 'btn primary', onclick: () => setView('plan') }, ic('pie', 16), 'Plan ' + snap.monthLabel)]));
       return;
     }
+    const persons = snap.byPerson.filter((p) => p.name);
+    if (persons.length >= 2 || state.person) {
+      const names = persons.map((p) => p.name);
+      if (state.person && names.indexOf(state.person) === -1) names.push(state.person);
+      root.append(h('div', { class: 'people wrap', id: 'insightPeople' },
+        h('button', { class: 'person' + (!state.person ? ' active' : ''), style: { paddingLeft: '11px' }, onclick: () => { state.person = ''; renderInsights(); } }, ic('users', 14), 'Everyone'),
+        names.map((n) => h('button', { class: 'person' + (state.person === n ? ' active' : ''), onclick: () => { state.person = state.person === n ? '' : n; renderInsights(); } }, avatar(n, true), n))));
+    }
+    if (state.person) { personView(root, snap, state.person); return; }
+
     root.append(heroCard(snap));
     root.append(h('div', { class: 'grid-2 split' }, chartsCard(snap), attentionCard(snap)));
+    if (persons.length >= 2) root.append(peopleCard(snap, persons));
 
     const cards = snap.categories.map((c) => categoryCard(c, snap.elapsed));
     if (snap.uncategorizedSpent !== 0) {
@@ -310,6 +341,72 @@
       h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), 'Recent activity'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn ghost small', onclick: () => setView('activity') }, 'See all ' + snap.transactions.length, ic('right', 14))),
       recent.length ? recent.map((t) => txRow(t)) : h('p', { class: 'muted' }, 'No spending logged yet. Use Quick add on the right.')));
+  }
+
+  /** Who spent what: one row per person; click one for their own breakdown. */
+  function peopleCard(snap, persons) {
+    const total = persons.reduce((a, p) => a + Math.max(0, p.spent), 0);
+    return h('div', { class: 'card', id: 'peopleCard' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('users', 16), 'Who spent what')),
+      persons.map((p) => {
+        const share = total > 0 ? Math.max(0, p.spent) / total : 0;
+        const top = p.categories[0];
+        return h('button', { class: 'person-row', onclick: () => { state.person = p.name; renderInsights(); window.scrollTo(0, 0); } },
+          avatar(p.name),
+          h('div', { class: 'pr-main' },
+            h('div', { class: 'pr-top' }, h('b', null, p.name), h('span', { class: 'muted' }, plural(p.count, 'purchase') + (top ? ' · mostly ' + top.name : ''))),
+            h('div', { class: 'pr-bar' }, h('i', { style: { width: (share * 100) + '%', background: avatarColor(p.name) } }))),
+          h('div', { class: 'pr-amt' }, money(p.spent), h('small', null, Math.round(share * 100) + '%')),
+          ic('right', 16));
+      }),
+      snap.sharedBills ? h('div', { class: 'pc-row shared' }, h('span', { class: 'chip-ic', style: { '--c': '#8B93A7' } }, ic('pin', 18)),
+        h('div', { class: 'pr-main' }, h('div', { class: 'pr-top' }, h('b', null, 'Shared bills'), h('span', { class: 'muted' }, 'fixed bills logged with one tap; not counted against anyone'))),
+        h('div', { class: 'pr-amt' }, money(snap.sharedBills))) : null);
+  }
+
+  /** One person's month: what they spent, on what, and their purchases. Budgets stay household-wide. */
+  function personView(root, snap, name) {
+    const p = snap.byPerson.find((x) => x.name === name) || { name: name, spent: 0, count: 0, categories: [] };
+    const txs = snap.transactions.filter((t) => t.author === name);
+    const household = snap.byPerson.reduce((a, x) => a + Math.max(0, x.spent), 0);
+    const share = household > 0 ? Math.max(0, p.spent) / household : 0;
+    const biggest = txs.reduce((m, t) => (!m || t.amountCents > m.amountCents ? t : m), null);
+    const top = p.categories[0];
+    root.append(h('div', { class: 'card hero', id: 'personHero' },
+      h('div', null,
+        h('div', { class: 'hero-label' }, avatar(name, true), name + ' spent in ' + snap.monthLabel),
+        h('div', { class: 'hero-amount money' }, fmt(p.spent)),
+        h('div', { class: 'hero-of' }, p.count ? plural(p.count, 'purchase') + ' · ' + Math.round(share * 100) + '% of everyday household spending' : 'Nothing logged for ' + name + ' this month.'),
+        p.count ? h('div', { class: 'pr-bar', style: { marginTop: '16px', height: '10px' } }, h('i', { style: { width: (share * 100) + '%', background: avatarColor(name) } })) : null,
+        h('div', { class: 'hero-scale' }, h('span', null, 'Share of household spending, not counting fixed bills'), h('span', { class: 'money' }, fmt(household) + ' total'))),
+      h('div', { class: 'hero-stats' },
+        stat('Average purchase', 'receipt', p.count ? money(Math.round(p.spent / p.count)) : h('span', null, '—'), '', p.count ? 'across ' + plural(p.count, 'purchase') : ''),
+        stat('Biggest purchase', 'up', biggest ? money(biggest.amountCents) : h('span', null, '—'), '', biggest ? (biggest.note || biggest.catName) : ''),
+        stat('Most spent on', top ? top.icon : 'tag', h('span', null, top ? top.name : '—'), '', top ? (state.privacy ? '' : fmt(top.spent)) : ''),
+        stat('Not included', 'pin', h('span', null, 'Fixed bills'), '', 'those are shared by the household'))));
+    if (!p.count) return;
+
+    const segs = p.categories.filter((c) => c.spent > 0).map((c) => ({ id: c.id, label: c.name, value: c.spent, color: c.color }));
+    const segTotal = segs.reduce((a, x) => a + x.value, 0);
+    const catRows = p.categories.map((c) => {
+      const all = c.id ? (snap.categories.find((x) => x.id === c.id) || {}).spent : snap.uncategorizedSpent;
+      const ofCat = all > 0 ? Math.round(Math.max(0, c.spent) / all * 100) : null;
+      const frac = segTotal > 0 ? Math.max(0, c.spent) / segTotal : 0;
+      return h('div', { class: 'pc-row' }, chip(c.icon, c.color),
+        h('div', { class: 'pr-main' },
+          h('div', { class: 'pr-top' }, h('b', null, c.name),
+            h('span', { class: 'muted' }, plural(c.count, 'purchase') + (ofCat !== null ? ' · ' + ofCat + '% of all ' + c.name : ''))),
+          h('div', { class: 'pr-bar' }, h('i', { style: { width: (frac * 100) + '%', background: c.color } }))),
+        h('div', { class: 'pr-amt' }, money(c.spent), h('small', null, Math.round(frac * 100) + '%')));
+    });
+    root.append(h('div', { class: 'grid-2 split' },
+      h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, ic('pie', 16), 'Where it went')),
+        h('div', { class: 'charts-row' }, donut(190, [{ radius: 74, thickness: 20, total: segTotal, segments: segs }], [fmtShort(p.spent), 'spent', false, true]))),
+      h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'By category')), catRows)));
+    root.append(h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), name + '’s purchases'), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn ghost small', onclick: () => { state.filters.author = name; state.filters.cat = ''; state.filters.q = ''; setView('activity'); } }, 'See all ' + txs.length, ic('right', 14))),
+      txs.slice(0, 8).map((t) => txRow(t))));
   }
 
   function heroCard(snap) {
@@ -440,6 +537,7 @@
       h('div', null,
         h('div', { class: 't' }, title),
         h('div', { class: 's' }, t.note ? t.catName : 'No note', h('span', { class: 'sep' }, '·'), avatar(t.author, true), t.author || '?',
+          t.loggedBy ? h('span', { class: 'edited' }, 'added by ' + t.loggedBy) : null,
           t.edited ? h('span', { class: 'edited' }, 'edited') : null)),
       money(t.amountCents, 'amt' + (t.amountCents < 0 ? ' refund' : '')),
       withActions ? h('div', { class: 'acts' },
@@ -476,7 +574,7 @@
       Array.from(catOpts.entries()).map(([id, name]) => h('option', { value: id, selected: f.cat === id }, name)));
     const people = h('div', { class: 'people' },
       h('button', { class: 'person' + (!f.author ? ' active' : ''), style: { paddingLeft: '11px' }, onclick: () => { f.author = ''; renderActivity(); } }, 'Everyone'),
-      snap.authors.map((a) => h('button', { class: 'person' + (f.author === a ? ' active' : ''), onclick: () => { f.author = f.author === a ? '' : a; renderActivity(); } }, avatar(a, true), a)));
+      snap.authors.concat(f.author && snap.authors.indexOf(f.author) === -1 ? [f.author] : []).map((a) => h('button', { class: 'person' + (f.author === a ? ' active' : ''), onclick: () => { f.author = f.author === a ? '' : a; renderActivity(); } }, avatar(a, true), a)));
 
     const body = h('div', { class: 'tx-list acting' });
     if (!list.length) {
@@ -898,6 +996,12 @@
       onclick: () => { state.editCat = c.id; draw(); }
     }, chip(c.icon, c.color, 'sm'), c.name)));
     draw();
+    state.editWho = t.author || state.config.author;
+    const names = peopleList();
+    if (names.indexOf(state.editWho) === -1) names.push(state.editWho);
+    const drawWho = () => $('#editWho').replaceChildren(personChips(names, state.editWho, (n) => { state.editWho = n; drawWho(); }));
+    drawWho();
+    $('#editWhoField').hidden = names.length < 2;
     const mv = () => {
       const d = $('#editDate').value;
       const moving = C.isValidDate(d) && C.monthOfDate(d) !== C.monthOfDate(t.date);
@@ -921,7 +1025,7 @@
     if (cents === null || cents === 0) { err.textContent = 'Enter a non-zero amount'; err.hidden = false; return; }
     if (!C.isValidDate(date)) { err.textContent = 'Pick a valid date'; err.hidden = false; return; }
     try {
-      await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value });
+      await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho });
       $('#editDialog').close();
       state.editing = null;
       toast(C.monthOfDate(date) !== C.monthOfDate(t.date) ? 'Moved to ' + C.monthLabel(C.monthOfDate(date)) : 'Changes saved', false, 'check');
@@ -958,6 +1062,10 @@
     const snap = state.snap;
     const authorInput = h('input', { class: 'input', value: cfg.author, maxlength: '24', style: { maxWidth: '240px' } });
     const ownFile = C.txFileName(cfg.deviceId, state.month);
+    const personInput = h('input', { class: 'input', placeholder: 'Name', maxlength: '24', style: { maxWidth: '200px' }, onkeydown: (e) => { if (e.key === 'Enter') addPersonFromSettings(); } });
+    const addPersonFromSettings = () => {
+      try { api.addPerson(personInput.value); renderSettings(); renderJot(); } catch (e) { toast(e.message, true); }
+    };
     const row = (icon, title, sub, content) => h('div', { class: 'set-row' }, h('span', { class: 'chip-ic', style: { '--c': '#7C8CFF' } }, ic(icon, 18)),
       h('div', { class: 'lbl' }, title, sub ? h('small', null, sub) : null), h('div', null, content));
     root.append(h('div', { class: 'settings' },
@@ -970,10 +1078,18 @@
             h('button', { class: 'btn small primary', onclick: async () => {
               try { state.config = await api.setAuthor(authorInput.value); renderChrome(); renderJot(); toast('Name updated', false, 'user'); } catch (e) { toast(e.message, true); }
             } }, 'Save'))),
+        row('users', 'People', 'Everyone you can log spending for. Anyone who has logged something appears here on their own.',
+          h('div', null,
+            h('div', { class: 'people wrap' }, peopleList().map((n) => {
+              const local = api.getPeople().indexOf(n) !== -1 && !(snap && snap.people.indexOf(n) !== -1) && n !== cfg.author;
+              return h('span', { class: 'person static' }, avatar(n, true), n === cfg.author ? n + ' (you)' : n,
+                local ? h('button', { class: 'x', title: 'Remove ' + n, onclick: () => { api.removePerson(n); renderSettings(); renderJot(); } }, ic('x', 12)) : null);
+            })),
+            h('div', { class: 'inline', style: { marginTop: '10px' } }, personInput,
+              h('button', { class: 'btn small', onclick: addPersonFromSettings }, ic('userPlus', 14), 'Add person')))),
         row('laptop', 'This device', 'Each device only ever writes its own log, which is why Syncthing never has to merge anything.',
-          h('div', null, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Writes to ', h('code', null, ownFile)))),
-        row('files', 'Logs this month', C.monthLabel(state.month),
-          h('div', { class: 'file-list' }, snap && snap.files.length ? snap.files.map((n) => h('div', { class: n === ownFile ? 'me' : '' }, n + (n === ownFile ? '  ← this device' : ''))) : 'No transaction logs yet for this month.')),
+          h('div', null, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Writes to ', h('code', null, ownFile),
+            snap && snap.files.length > 1 ? ' · ' + plural(snap.files.length, 'device log') + ' this month' : ''))),
         row('lock', 'Privacy', null,
           h('div', { class: 'muted', style: { lineHeight: '1.55' } }, 'Epoch runs entirely in this browser tab and is forbidden from making network requests. There’s no account, no telemetry and no cloud. Your data is plain JSON in your folder, readable by any text editor.')),
         row('heart', 'Support Epoch', 'Version ' + cfg.version,
@@ -1003,26 +1119,61 @@
   function renderJot() {
     const j = $('#jot');
     j.replaceChildren(
-      h('div', { class: 'jot-head' }, h('h3', null, ic('zap', 18), 'Quick add'), h('span', { class: 'spacer' }),
-        h('span', { class: 'badge' }, avatar(state.config.author, true), state.config.author)),
+      h('div', { class: 'jot-head' }, h('h3', null, ic('zap', 18), 'Quick add'), h('span', { class: 'spacer' }), h('div', { class: 'who-wrap', id: 'jotWho' })),
       h('div', { class: 'jot-display', id: 'jotDisplay', title: 'Type numbers and + − × ÷, Enter to save' },
         h('div', { class: 'jot-expr', id: 'jotExpr' }),
         h('div', { class: 'jot-result', id: 'jotResult' }),
         h('div', { class: 'jot-cat-line', id: 'jotCatLine' })),
-      h('div', { class: 'keypad' },
-        ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '(', ')', '00'].map((k) =>
-          h('button', { class: 'key' + (OPS.includes(k) ? ' op' : '') + (['⌫', 'C', '(', ')', '00'].includes(k) ? ' fn' : ''), title: k === '⌫' ? 'Backspace' : k === 'C' ? 'Clear' : null, onclick: () => jotKey(k) },
-            k === '⌫' ? ic('backspace', 20) : k))),
-      h('div', { class: 'jot-section' }, h('span', null, 'Category'), h('span', { class: 'money', id: 'jotLeftTotal' })),
+      h('div', { class: 'jot-section' }, h('span', null, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
       h('div', { class: 'jot-cats', id: 'jotCats' }),
       h('div', { class: 'jot-row' },
         h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
         h('input', { class: 'input', id: 'jotDate', type: 'date', value: state.jot.date, oninput: (e) => { state.jot.date = e.target.value; } })),
+      h('div', { class: 'keypad' },
+        ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '(', ')', '00'].map((k) =>
+          h('button', { class: 'key' + (OPS.includes(k) ? ' op' : '') + (['⌫', 'C', '(', ')', '00'].includes(k) ? ' fn' : ''), title: k === '⌫' ? 'Backspace' : k === 'C' ? 'Clear' : null, onclick: () => jotKey(k) },
+            k === '⌫' ? ic('backspace', 20) : k))),
       h('button', { class: 'btn primary jot-save', id: 'jotSave', onclick: saveJot }, ic('check', 20), h('span', { id: 'jotSaveLabel' }, 'Add expense')),
       h('div', { class: 'jot-flash', id: 'jotFlash' }),
       h('div', { class: 'jot-hint' }, 'Type anywhere: ', h('kbd', null, '0–9'), ' ', h('kbd', null, '+ − * /'), ' then ', h('kbd', null, 'Enter')));
     renderJotDisplay();
     renderJotCats();
+    renderJotWho();
+  }
+
+  /**
+   * The avatar at the top right of Quick add shows who new spending is logged for. Click it to switch to
+   * someone else in the household (it stays switched until you switch back), or to add a person.
+   */
+  function renderJotWho() {
+    const box = $('#jotWho');
+    if (!box) return;
+    const me = state.config.author;
+    const acting = state.actingAs || me;
+    const names = peopleList();
+    if (names.indexOf(acting) === -1) names.push(acting);
+    const pick = (n) => {
+      state.actingAs = n === me ? '' : n; state.whoMenu = false;
+      renderJotWho(); renderJotDisplay();
+      toast(n === me ? 'Logging as yourself' : 'Logging for ' + n + ' until you switch back', false, 'users');
+    };
+    const btn = h('button', { type: 'button', class: 'who-switch' + (state.actingAs ? ' other' : ''), id: 'whoSwitch', title: 'Who this spending is for',
+      onclick: (e) => { e.stopPropagation(); state.whoMenu = !state.whoMenu; renderJotWho(); } },
+      state.actingAs ? h('span', null, 'for ' + acting) : h('span', null, acting), avatar(acting, true), ic('down', 14));
+    box.replaceChildren(btn);
+    if (!state.whoMenu) return;
+    const input = h('input', { class: 'input', placeholder: 'Add a person…', maxlength: '24', id: 'whoNew',
+      onclick: (e) => e.stopPropagation(),
+      onkeydown: (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter' && input.value.trim()) { e.preventDefault(); try { pick(api.addPerson(input.value)); } catch (ex) { toast(ex.message, true); } }
+        else if (e.key === 'Escape') { state.whoMenu = false; renderJotWho(); }
+      } });
+    box.append(h('div', { class: 'who-menu', id: 'whoMenu', onclick: (e) => e.stopPropagation() },
+      h('div', { class: 'who-menu-title' }, 'Log spending for'),
+      names.map((n) => h('button', { type: 'button', class: 'who-item' + (n === acting ? ' sel' : ''), onclick: () => pick(n) },
+        avatar(n, true), h('span', null, n === me ? n + ' (you)' : n), n === acting ? ic('check', 14) : null)),
+      h('div', { class: 'who-new' }, ic('userPlus', 15), input)));
   }
 
   function renderJotDisplay() {
@@ -1036,9 +1187,11 @@
     const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
     const line = $('#jotCatLine');
     line.replaceChildren();
-    if (cat) line.append(chip(cat.icon, cat.color, 'sm'), cat.name);
+    const cv = cat && state.snap.plan ? state.snap.categories.find((c) => c.id === cat.id) : null;
+    if (cat) line.append(chip(cat.icon, cat.color, 'sm'), cat.name,
+      cv ? h('span', { class: 'left money' + (cv.remaining < 0 ? ' neg' : '') }, '· ' + (cv.remaining < 0 ? fmtShort(-cv.remaining) + ' over' : fmtShort(cv.remaining) + ' left')) : null);
     else line.append(h('span', { style: { color: 'var(--faint)' } }, 'Pick a category below'));
-    $('#jotSaveLabel').textContent = v !== null && v < 0 ? 'Add refund' : 'Add expense';
+    $('#jotSaveLabel').textContent = (v !== null && v < 0 ? 'Add refund' : 'Add expense') + (state.actingAs ? ' for ' + state.actingAs : '');
   }
 
   function renderJotCats() {
@@ -1047,25 +1200,38 @@
     const snap = state.snap;
     const cats = snap.jotCategories;
     box.replaceChildren();
-    const lt = $('#jotLeftTotal');
-    if (lt) lt.textContent = snap.plan ? fmt(snap.totals.effective - snap.totals.spent) + ' left' : '';
+    const bills = $('#jotBills');
     if (!cats.length) {
+      if (bills) bills.hidden = true;
       box.append(h('div', { class: 'jot-empty' }, 'No categories yet. ', h('button', { class: 'btn small', onclick: () => setView('plan') }, 'Make a plan')));
       return;
     }
     if (state.jot.catId && !cats.some((c) => c.id === state.jot.catId)) state.jot.catId = null;
-    const byId = new Map(snap.categories.map((c) => [c.id, c]));
-    cats.forEach((c) => {
-      const v = byId.get(c.id);
-      const frac = v && v.effective > 0 ? Math.min(1, v.spent / v.effective) : 0;
+    // Everyday categories come first. Fixed bills are normally logged from Plan or Insights with one tap,
+    // so they stay folded away here unless asked for (or one is already picked).
+    const fixedIds = new Set(snap.plan ? snap.categories.filter((c) => c.fixed_recurring).map((c) => c.id) : []);
+    const everyday = cats.filter((c) => !fixedIds.has(c.id));
+    const fixed = cats.filter((c) => fixedIds.has(c.id));
+    const foldable = everyday.length > 0 && fixed.length > 0;
+    const open = !foldable || state.jot.showBills || fixedIds.has(state.jot.catId);
+    if (bills) {
+      bills.hidden = !foldable;
+      bills.textContent = open ? 'Hide bills' : 'Show ' + plural(fixed.length, 'bill');
+      bills.onclick = () => { state.jot.showBills = !open; if (open && fixedIds.has(state.jot.catId)) state.jot.catId = null; renderJotCats(); renderJotDisplay(); };
+    }
+    // How much of the category is used: its colour, or red once it's over.
+    const byId = new Map(snap.plan ? snap.categories.map((c) => [c.id, c]) : []);
+    const usedBar = (id) => {
+      const v = byId.get(id);
+      if (!v) return null;
+      const frac = v.effective > 0 ? Math.min(1, Math.max(0, v.spent / v.effective)) : (v.spent > 0 ? 1 : 0);
+      return h('span', { class: 'mini' }, h('i', { class: v.remaining < 0 ? 'over' : '', style: { width: (frac * 100) + '%' } }));
+    };
+    (open ? everyday.concat(fixed) : everyday).forEach((c) => {
       box.append(h('button', {
         class: 'jot-cat' + (state.jot.catId === c.id ? ' sel' : ''), style: { '--c': c.color }, title: c.name,
         onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; renderJotCats(); renderJotDisplay(); }
-      },
-        chip(c.icon, c.color, 'sm'),
-        h('span', { class: 'nm' }, c.name),
-        v ? h('span', { class: 'lf money' + (v.remaining < 0 ? ' neg' : '') }, v.remaining < 0 ? fmtShort(-v.remaining) + ' over' : fmtShort(v.remaining) + ' left') : h('span', { class: 'lf' }, ' '),
-        v ? h('span', { class: 'mini' }, h('i', { class: v.remaining < 0 ? 'over' : '', style: { width: (frac * 100) + '%' } })) : null));
+      }, chip(c.icon, c.color, 'sm'), h('span', { class: 'nm' }, c.name), usedBar(c.id)));
     });
   }
 
@@ -1116,11 +1282,12 @@
     state.jot.saving = true;
     try {
       const cents = C.toCents(v);
-      const res = await api.addTx({ date: state.jot.date, cat_id: cat.id, amountCents: cents, note: state.jot.note.trim() });
+      const who = state.actingAs && state.actingAs !== state.config.author ? state.actingAs : null;
+      const res = await api.addTx({ date: state.jot.date, cat_id: cat.id, amountCents: cents, note: state.jot.note.trim(), author: who });
       const disp = $('#jotDisplay');
       disp.classList.add('saved');
       setTimeout(() => disp.classList.remove('saved'), 900);
-      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''));
+      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''));
       state.jot.expr = ''; state.jot.note = ''; state.jot.catId = null; state.jot.date = C.localDateISO();
       $('#jotNote').value = ''; $('#jotDate').value = state.jot.date;
       await reload();
@@ -1216,6 +1383,7 @@
         if (await deleteTx(t)) { $('#editDialog').close(); state.editing = null; }
       });
       document.addEventListener('keydown', onKeyDown);
+      document.addEventListener('click', () => { if (state.whoMenu) { state.whoMenu = false; renderJotWho(); } });
       api.onFolderChanged(() => reload());
       setInterval(() => {
         const t = C.localDateISO();

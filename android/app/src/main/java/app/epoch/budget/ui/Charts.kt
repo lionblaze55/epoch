@@ -27,9 +27,9 @@ import kotlin.math.sqrt
 
 data class Slice(val id: String, val label: String, val value: Long, val color: Color)
 
-/** One donut ring. [total] scales the ring (0 = sum of epoch); [radius] is to the ring's centerline. */
+/** One donut ring. [total] scales the ring (0 = sum of slices); [radius] is to the ring's centerline. */
 data class Ring(
-    val epoch: List<Slice>,
+    val slices: List<Slice>,
     val radius: Dp,
     val thickness: Dp,
     val total: Long = 0,
@@ -73,7 +73,7 @@ fun Donut(
                         for (ring in rings) {
                             val r = ring.radius.toPx()
                             if (kotlin.math.abs(dist - r) > ring.thickness.toPx() / 2 + 6.dp.toPx()) continue
-                            val segs = ring.epoch.filter { it.value > 0 }
+                            val segs = ring.slices.filter { it.value > 0 }
                             val total = if (ring.total > 0) ring.total else segs.sumOf { it.value }
                             if (total <= 0) continue
                             var acc = 0.0
@@ -94,7 +94,7 @@ fun Donut(
                 val topLeft = Offset(c - r, c - r)
                 val arcSize = Size(r * 2, r * 2)
                 if (ring.track) drawArc(EpochColors.Track, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
-                val segs = ring.epoch.filter { it.value > 0 }
+                val segs = ring.slices.filter { it.value > 0 }
                 val total = if (ring.total > 0) ring.total else segs.sumOf { it.value }
                 if (total <= 0) continue
                 var start = -90f
