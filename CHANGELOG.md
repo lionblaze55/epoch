@@ -4,6 +4,10 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+### Fixed
+- The Delete, Cancel and Save changes buttons on the edit screen are now the same height, and so are Download and Check now in Settings → Updates.
+- The update popup and Settings → Updates use a proper download icon.
+
 ## [1.2.0] - 2026-12-18
 
 ### Added

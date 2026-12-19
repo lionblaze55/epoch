@@ -198,20 +198,30 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: String? = n
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { EIcon(icon, tint = Color.White, size = 20.dp); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
     }
 }
 
 /** Quiet secondary button with an optional icon. */
 @Composable
-fun SoftButton(text: String, modifier: Modifier = Modifier, icon: String? = null, tint: Color = EpochColors.Text, onClick: () -> Unit) {
+fun SoftButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+    tint: Color = EpochColors.Text,
+    height: Dp? = null, // fixed height, to line up with a PrimaryButton in the same row
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(if (height != null) 16.dp else 12.dp)
     Row(
         modifier
-            .clip(RoundedCornerShape(12.dp))
+            .then(if (height != null) Modifier.height(height) else Modifier)
+            .clip(shape)
             .background(EpochColors.Surface2)
-            .border(1.dp, EpochColors.BorderStrong, RoundedCornerShape(12.dp))
+            .border(1.dp, EpochColors.BorderStrong, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = if (height != null) 0.dp else 8.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { EIcon(icon, tint = tint, size = 15.dp); Spacer(Modifier.width(6.dp)) }

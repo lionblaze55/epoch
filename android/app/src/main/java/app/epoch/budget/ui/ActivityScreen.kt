@@ -327,8 +327,8 @@ private fun EditSheet(
             error?.let { Text(it, color = EpochColors.Red, fontSize = 13.sp) }
             Text("Changes show up on every device that shares this budget.", fontSize = 11.5.sp, color = EpochColors.Faint)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftButton("Delete", Modifier.testTag("edit-delete"), icon = "trash", tint = EpochColors.Red) { onDelete() }
-                SoftButton("Cancel", Modifier.weight(1f)) { onDismiss() }
+                SoftButton("Delete", Modifier.testTag("edit-delete"), icon = "trash", tint = EpochColors.Red, height = 46.dp) { onDelete() }
+                SoftButton("Cancel", Modifier.weight(1f), height = 46.dp) { onDismiss() }
                 PrimaryButton("Save changes", Modifier.weight(2f), icon = "check", height = 46.dp) {
                     val cents = parseMoney(amount)
                     when {

@@ -136,9 +136,9 @@ fun UpdatesSetting(state: UiState, vm: BudgetViewModel) {
     Spacer(Modifier.padding(top = 10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (latest != null) {
-            PrimaryButton("Download ${latest.version}", icon = "download") { uri.openUri(latest.apkUrl ?: latest.pageUrl) }
+            PrimaryButton("Download", Modifier.weight(1f), icon = "download", height = 46.dp) { uri.openUri(latest.apkUrl ?: latest.pageUrl) }
         }
-        SoftButton(if (state.updateChecking) "Checking…" else "Check now", Modifier.testTag("update-check-now"), icon = "refresh") { vm.checkForUpdates() }
+        SoftButton(if (state.updateChecking) "Checking…" else "Check now", Modifier.then(if (latest == null) Modifier else Modifier.weight(0.7f)).testTag("update-check-now"), icon = "refresh", height = 46.dp) { vm.checkForUpdates() }
     }
     if (u != null && u.available) {
         Spacer(Modifier.padding(top = 12.dp))

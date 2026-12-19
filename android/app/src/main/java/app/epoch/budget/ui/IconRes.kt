@@ -106,6 +106,7 @@ object IconRes {
         "zap" to R.drawable.lc_zap,
         "users" to R.drawable.lc_users,
         "userPlus" to R.drawable.lc_user_plus,
+        "download" to R.drawable.lc_download,
     )
 
     fun of(key: String): Int = map[key] ?: R.drawable.lc_tag
