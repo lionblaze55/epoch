@@ -60,13 +60,19 @@ function conflictFiles(names) {
   return names.filter((n) => core.isConflictFile(n) && (n.startsWith('plan-') || n.startsWith('tx-')));
 }
 
-function loadMonthView(dir, month, now) {
+function loaderFor(dir) {
   const names = listDir(dir);
-  const loader = {
+  return {
+    names: names,
     plan: (m) => readPlan(dir, m),
     events: (m) => readEvents(dir, m, names),
     planMonths: () => planMonths(names)
   };
+}
+
+function loadMonthView(dir, month, now) {
+  const loader = loaderFor(dir);
+  const names = loader.names;
   const view = core.computeMonthView(month, loader, now || new Date());
   view.conflictFiles = conflictFiles(names);
   return view;
@@ -118,4 +124,4 @@ function writePlan(dir, plan) {
   }
 }
 
-module.exports = { checkFolder, listDir, readPlan, readEvents, loadMonthView, appendEvent, writePlan };
+module.exports = { loaderFor, checkFolder, listDir, readPlan, readEvents, loadMonthView, appendEvent, writePlan };

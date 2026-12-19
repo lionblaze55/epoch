@@ -11,6 +11,9 @@ import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import app.epoch.budget.ui.YearSort
+import androidx.compose.ui.test.assertTextContains
+import android.net.Uri
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -372,6 +375,68 @@ class WalkthroughTest {
         nav("Insights"); shot("91-clean-insights")
         nav("Plan"); shot("92-clean-plan")
         nav("Activity"); shot("93-clean-activity")
+    }
+
+    @Test
+    fun yearView() {
+        val (vm, dir) = startApp(clean = true)
+        // The rest of the year arrives from a tablet (same data as the browser walkthrough).
+        File(javaClass.getResource("/year-history")!!.toURI()).listFiles()!!.forEach { it.copyTo(File(dir, it.name), overwrite = true) }
+        vm.reload()
+        nav("Insights")
+        compose.onNodeWithTag("mode-year").performClick()
+        waitFor("year computed") { vm.state.value.yearView?.completeMonths == 11 }
+        settle()
+        shot("28-insights-year")
+
+        list().performScrollToNode(hasTestTag("year-chart"))
+        compose.onNodeWithTag("ym-2026-11").performClick()
+        compose.onNodeWithTag("year-tip").assertTextContains("November 2026", substring = true)
+        shot("28a-insights-year-month-tapped")
+        list().performScrollToNode(hasTestTag("year-trends"))
+        shot("28b-insights-year-trends")
+        list().performScrollToNode(hasTestTag("year-sort"))
+        compose.onNodeWithTag("year-sort").performClick()
+        compose.onNodeWithTag("ysort-RISE").performClick()
+        waitFor("sorted by rise") { vm.state.value.yearSort == YearSort.RISE }
+        list().performScrollToNode(hasTestTag("yc-cat_groceries"))
+        shot("28c-insights-year-categories")
+
+        // Tapping a month twice opens it.
+        list().performScrollToNode(hasTestTag("year-chart"))
+        compose.onNodeWithTag("ym-2026-08").performClick()
+        compose.onNodeWithTag("ym-2026-08").performClick()
+        waitFor("August opened") { vm.state.value.view?.month == "2026-08" && !vm.state.value.insightYear }
+        shot("28d-insights-month-opened-from-year")
+
+        compose.onNodeWithTag("mode-year").performClick()
+        waitFor("back on the year") { vm.state.value.yearView?.year == 2026 }
+        compose.onNodeWithTag("year-prev").performClick()
+        waitFor("2025 computed") { vm.state.value.yearView?.year == 2025 }
+        compose.onNodeWithText("Nothing in 2025 yet").assertExists()
+        shot("28e-insights-year-empty")
+
+        // ── CSV export: built in the view model, written to wherever the user picks ──
+        fun export(kind: String, month: String): String {
+            vm.prepareExport(kind, month)
+            waitFor("$kind export built") { vm.state.value.pendingExport != null }
+            val target = File(dir.parentFile, "export-$kind.csv").apply { delete() }
+            vm.finishExport(Uri.fromFile(target))
+            waitFor("$kind export written") { target.exists() && target.length() > 0 }
+            return target.readText()
+        }
+        val summary = export("summary", "2026-01")
+        assertTrue(summary.startsWith("\uFEFFCategory,Jan 2026,"))
+        assertTrue(summary.contains("\r\nDining Out,"))
+        val all = export("all", "2026-12")
+        assertTrue(all.startsWith("\uFEFFDate,Category,Amount,Note,Person,Logged by,ID\r\n"))
+        assertTrue(all.contains("\r\n2026-01-"))
+        assertTrue(all.trim().split("\r\n").size > 200)
+
+        nav("Settings")
+        settle()
+        list().performScrollToNode(hasTestTag("export-all"))
+        shot("76-settings-export")
     }
 
     @Test fun setupEmpty() = setup("01-setup", UiState(loading = false, needsSetup = true))

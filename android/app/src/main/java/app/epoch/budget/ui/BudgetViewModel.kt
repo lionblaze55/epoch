@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.epoch.budget.core.Category
 import app.epoch.budget.core.Ledger
+import app.epoch.budget.core.YearView
 import app.epoch.budget.core.MonthView
 import app.epoch.budget.core.Plan
 import app.epoch.budget.core.TxView
@@ -51,6 +52,18 @@ enum class CatSort(val label: String) {
     NAME("Name"),
 }
 
+/** Ways to order the categories on Insights' Year view. */
+enum class YearSort(val label: String) {
+    TOTAL("Most spent"),
+    RISE("Biggest rise"),
+    DROP("Biggest drop"),
+    OVER("Most over budget"),
+    NAME("Name"),
+}
+
+/** A CSV file waiting for the user to pick where to save it. */
+data class PendingExport(val fileName: String, val text: String, val rows: Int, val kind: String)
+
 data class UiState(
     val loading: Boolean = true,
     val needsSetup: Boolean = false,
@@ -89,7 +102,18 @@ data class UiState(
     val insightPerson: String = "",
     /** Activity's person filter ("" = everyone); set from Insights' "See all". */
     val activityPerson: String = "",
+    /** Insights shows the Year view instead of the month. */
+    val insightYear: Boolean = false,
+    /** The year on the Year view; null follows the month you're looking at. */
+    val year: Int? = null,
+    val yearView: YearView? = null,
+    val yearLoading: Boolean = false,
+    val yearSort: YearSort = YearSort.TOTAL,
+    /** A CSV export built and waiting for a save location. */
+    val pendingExport: PendingExport? = null,
 ) {
+    val shownYear: Int get() = year ?: month.substring(0, 4).toInt()
+
     /** Everyone you can log for: you first, then people seen in the logs, then names added on this device. */
     val people: List<String>
         get() = (listOf(author) + view?.people.orEmpty() + extraPeople).filter { it.isNotEmpty() }.distinct()
@@ -203,7 +227,7 @@ class BudgetViewModel @JvmOverloads constructor(
         val s = settingsStore.load()
         settings = s
         _state.update { it.copy(author = s.author, deviceId = s.deviceId, privacy = s.privacy, extraPeople = s.extraPeople, catSort = CatSort.entries.firstOrNull { c -> c.name == s.catSort } ?: CatSort.PLAN,
-            updateCheckOn = s.updateCheck, updatePopupOn = s.updatePopup) }
+            updateCheckOn = s.updateCheck, updatePopupOn = s.updatePopup, insightYear = s.insightYear) }
         startUpdateLoop()
         val uriStr = s.treeUri
         if (uriStr.isNullOrEmpty() || s.author.isBlank()) {
@@ -351,6 +375,7 @@ class BudgetViewModel @JvmOverloads constructor(
                     lastSyncMillis = System.currentTimeMillis(),
                 )
             }
+            if (_state.value.insightYear) refreshYear()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -423,6 +448,96 @@ class BudgetViewModel @JvmOverloads constructor(
     }
 
     fun setInsightPerson(name: String) = _state.update { it.copy(insightPerson = name) }
+
+    // ───────────────────────── year view ─────────────────────────
+    private var yearJob: Job? = null
+    private var yearKey = ""
+
+    fun setInsightYear(on: Boolean) {
+        _state.update { it.copy(insightYear = on) }
+        viewModelScope.launch { settingsStore.setInsightYear(on) }
+        if (on) refreshYear()
+    }
+
+    fun setYear(year: Int) {
+        _state.update { it.copy(year = year) }
+        refreshYear()
+    }
+
+    fun setYearSort(sort: YearSort) = _state.update { it.copy(yearSort = sort) }
+
+    /** Tapping a month on the Year view opens it. */
+    fun openMonthFromYear(month: String) {
+        setInsightYear(false)
+        if (month != _state.value.month) setMonth(month)
+    }
+
+    /** Works the year out in the background. Only redone when the year, the files or the day change. */
+    fun refreshYear() {
+        val r = repo ?: return
+        val year = _state.value.shownYear
+        val key = "$year|$lastSignature|${LocalDate.now()}"
+        if (key == yearKey && _state.value.yearView?.year == year) return
+        yearJob?.cancel()
+        _state.update { it.copy(yearLoading = true) }
+        yearJob = viewModelScope.launch {
+            try {
+                val v = withContext(Dispatchers.IO) { ioMutex.withLock { r.loadYearView(year) } }
+                if (_state.value.shownYear == year) {
+                    yearKey = key
+                    _state.update { it.copy(yearView = v, yearLoading = false) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(yearLoading = false) }
+                msg("Couldn't add up $year: ${e.message}", true)
+            }
+        }
+    }
+
+    // ───────────────────────── CSV export ─────────────────────────
+    /**
+     * Builds a CSV ("month", "year", "summary" or "all"; see BudgetRepository.exportCsv). The screen then
+     * asks where to save it and calls [finishExport].
+     */
+    fun prepareExport(kind: String, month: String = _state.value.month) {
+        val r = repo ?: return
+        viewModelScope.launch {
+            try {
+                val e = withContext(Dispatchers.IO) { ioMutex.withLock { r.exportCsv(kind, month) } }
+                if (e.rows == 0) {
+                    msg(if (kind == "summary") "Nothing in ${month.substring(0, 4)} to export yet" else "No transactions to export there yet")
+                    return@launch
+                }
+                _state.update { it.copy(pendingExport = PendingExport(e.fileName, e.text, e.rows, kind)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                msg("Couldn't build the export: ${e.message}", true)
+            }
+        }
+    }
+
+    /** Writes the pending export to where the user chose; null means they cancelled. */
+    fun finishExport(uri: android.net.Uri?) {
+        val p = _state.value.pendingExport ?: return
+        _state.update { it.copy(pendingExport = null) }
+        if (uri == null) return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    (resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("can't open the file")).use { it.write(p.text.toByteArray(Charsets.UTF_8)) }
+                }
+                msg("Saved ${p.fileName}" + if (p.kind == "summary") "" else " (${plural(p.rows, "transaction")})")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                msg("Couldn't save ${p.fileName}: ${e.message}", true)
+            }
+        }
+    }
     fun setActivityPerson(name: String) = _state.update { it.copy(activityPerson = name) }
 
     /** Adds a name you can log spending for. Returns the cleaned name, or null if it was empty. */

@@ -16,6 +16,8 @@ While developing you can open `web/src/index.html` directly.
 
 `npm run e2e` drives the built page in Chromium through every screen and saves screenshots to `web/shots/`. It uses a real folder on disk (`web/.e2e-folder/`) through a stand-in for the folder picker.
 
+The screens start from `web/test/fixture/` (November and December). For the Year view, the walkthrough then adds January to November from `web/test/year-history/`, which `node test/make-year-history.mjs` generates. The Android walkthrough uses a copy of both folders in `android/app/src/test/resources/`; after regenerating, copy `year-history` there too.
+
 ```sh
 npm install                                   # playwright-core, dev only
 CHROME_PATH=/usr/bin/google-chrome npm run e2e

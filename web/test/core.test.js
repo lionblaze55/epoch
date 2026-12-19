@@ -283,3 +283,87 @@ test('comparison with the same point last month', () => {
   assert.strictEqual(done.compare.previous, 7000); // a finished month compares with all of the one before
   assert.strictEqual(repo.loadMonthView(dir, '2026-11', new Date(2026, 11, 20)).compare.has, false); // nothing in October
 });
+
+test('year view: months, category trends, people and averages', () => {
+  const dir = tmpDir();
+  fs.writeFileSync(path.join(dir, 'plan-2026-01.json'), C.serializePlan({
+    month: '2026-01', incomeCents: 400000, updated_at: '2026-01-01T00:00:00.000Z',
+    categories: [
+      { id: 'cat_g', name: 'Groceries', color: '#4CAF50', allocatedCents: 50000, rollover: false, fixed_recurring: false },
+      { id: 'cat_r', name: 'Rent', color: '#5C6BC0', allocatedCents: 150000, rollover: false, fixed_recurring: true }
+    ]
+  }));
+  const add = (date, cat, cents, author, id) => repo.appendEvent(dir, 'linux-aaaa', date.slice(0, 7),
+    C.makeAddEvent({ id: id, date: date, device: 'linux-aaaa', author: author, cat_id: cat, amountCents: cents }));
+  // Groceries: 400 a month Jan–Mar, then 600 Apr–Jun; rent stamped every month; one stray category.
+  ['01', '02', '03', '04', '05', '06'].forEach((mm, k) => {
+    add('2026-' + mm + '-10', 'cat_g', k < 3 ? 40000 : 60000, k % 2 ? 'Alex' : 'Me');
+    add('2026-' + mm + '-01', 'cat_r', 150000, 'Me', 'fixed-cat_r-2026-' + mm);
+  });
+  add('2026-07-03', 'cat_gone', 1234, 'Alex');
+  const y = C.computeYearView(2026, repo.loaderFor(dir), new Date(2026, 6, 15));
+
+  assert.strictEqual(y.months.length, 12);
+  assert.deepStrictEqual(y.months.map((m) => m.state).slice(5, 8), ['past', 'current', 'future']);
+  assert.strictEqual(y.months[0].spent, 190000);
+  assert.strictEqual(y.months[0].budget, 200000);
+  assert.strictEqual(y.months[6].spent, 1234); // July: plan carried forward, nothing but the stray spend
+  assert.strictEqual(y.completeMonths, 6);
+  assert.strictEqual(y.avgMonthly, 200000);
+  assert.strictEqual(y.trendRecentMonths, 3);
+
+  const g = y.categories.find((c) => c.id === 'cat_g');
+  assert.deepStrictEqual(g.monthly.slice(0, 8), [40000, 40000, 40000, 60000, 60000, 60000, 0, null]);
+  assert.strictEqual(g.total, 300000);
+  assert.strictEqual(g.avg, 50000);
+  assert.strictEqual(g.recentAvg, 60000);
+  assert.strictEqual(g.earlierAvg, 40000);
+  assert.strictEqual(g.trendPct, 50);
+  assert.strictEqual(y.categories[0].id, 'cat_r');
+  assert.strictEqual(y.categories.find((c) => c.id === 'cat_r').trendPct, 0);
+  const u = y.categories.find((c) => c.id === C.UNCATEGORIZED_ID);
+  assert.strictEqual(u.total, 1234);
+  assert.strictEqual(u.trendPct, null);
+
+  // Rent is one-tap and shared, so it isn't anyone's own spending.
+  assert.deepStrictEqual(y.people.map((p) => [p.name, p.spent]), [['Alex', 161234], ['Me', 140000]]);
+  assert.strictEqual(y.sharedBills, 900000);
+  assert.strictEqual(y.totals.spent, 1201234);
+  assert.strictEqual(y.totals.income, 400000 * 7);
+
+  // A year with no data at all.
+  const empty = C.computeYearView(2025, repo.loaderFor(dir), new Date(2026, 6, 15));
+  assert.strictEqual(empty.completeMonths, 0);
+  assert.strictEqual(empty.avgMonthly, null);
+  assert.deepStrictEqual(empty.categories, []);
+});
+
+test('CSV export is spreadsheet-safe', () => {
+  assert.strictEqual(C.csvAmount(-1205), '-12.05');
+  assert.strictEqual(C.csvAmount(7), '0.07');
+  assert.strictEqual(C.csvText('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"');
+  assert.strictEqual(C.csvText('Pho, tip'), '"Pho, tip"');
+  assert.strictEqual(C.csvText('-refund'), "'-refund");
+  const csv = C.transactionsCsv([
+    { date: '2026-12-02', ts: '2026-12-02T10:00:00Z', id: 'b', catName: 'Dining Out', amountCents: 1550, note: 'Pho\nnight', author: 'Me', loggedBy: '' },
+    { date: '2026-12-01', ts: '2026-12-01T10:00:00Z', id: 'a', catName: 'Groceries', amountCents: -400, note: '', author: 'Alex', loggedBy: 'Me' }
+  ]);
+  assert.ok(csv.startsWith('\uFEFFDate,Category,Amount,Note,Person,Logged by,ID\r\n'));
+  assert.ok(csv.includes('2026-12-02,Dining Out,15.50,"Pho\nnight",Me,,b\r\n'));
+  assert.ok(csv.includes('2026-12-01,Groceries,-4.00,,Alex,Me,a\r\n'));
+});
+
+test('transactions for several months come out oldest first', () => {
+  const dir = tmpDir();
+  const add = (date, cents) => repo.appendEvent(dir, 'linux-aaaa', date.slice(0, 7),
+    C.makeAddEvent({ date: date, device: 'linux-aaaa', author: 'Me', cat_id: 'x', amountCents: cents }));
+  add('2026-12-05', 300); add('2026-11-20', 200); add('2026-12-01', 100);
+  const txs = C.transactionsForMonths(['2026-11', '2026-12'], repo.loaderFor(dir), new Date(2026, 11, 20));
+  assert.deepStrictEqual(txs.map((t) => t.amountCents), [200, 100, 300]);
+  const y = C.computeYearView(2026, repo.loaderFor(dir), new Date(2026, 11, 20));
+  const csv = C.yearCsv(y);
+  const lines = csv.slice(1).split('\r\n');
+  assert.strictEqual(lines[0].split(',').length, 16);
+  assert.strictEqual(lines[1], 'Uncategorized,,,,,,,,,,,2.00,4.00,6.00,2.00,0.00');
+  assert.ok(lines.includes('Total spent,,,,,,,,,,,2.00,4.00,6.00,2.00,'));
+});

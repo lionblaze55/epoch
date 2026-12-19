@@ -1,0 +1,27 @@
+{"op":"add","id":"fixed-cat_housing-2026-06","ts":"2026-06-03T10:15:00.000Z","date":"2026-06-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-06","ts":"2026-06-02T11:15:00.000Z","date":"2026-06-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":278.78,"note":""}
+{"op":"add","id":"h06-dini-0","ts":"2026-06-07T10:15:00.000Z","date":"2026-06-07","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":65.32,"note":"Pho"}
+{"op":"add","id":"h06-dini-1","ts":"2026-06-09T11:15:00.000Z","date":"2026-06-09","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":79.81,"note":"Tacos"}
+{"op":"add","id":"h06-dini-2","ts":"2026-06-18T12:15:00.000Z","date":"2026-06-18","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":93.55,"note":"Brunch"}
+{"op":"add","id":"h06-dini-3","ts":"2026-06-26T13:15:00.000Z","date":"2026-06-26","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":73.32,"note":"Coffee shop"}
+{"op":"add","id":"h06-fun-0","ts":"2026-06-10T13:15:00.000Z","date":"2026-06-10","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":63.7,"note":"Books"}
+{"op":"add","id":"h06-fun-1","ts":"2026-06-19T14:15:00.000Z","date":"2026-06-19","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":36.32,"note":"Concert tickets"}
+{"op":"add","id":"h06-fun-2","ts":"2026-06-20T15:15:00.000Z","date":"2026-06-20","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":57.98,"note":"Concert tickets"}
+{"op":"add","id":"h06-groc-0","ts":"2026-06-04T12:15:00.000Z","date":"2026-06-04","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":99.93,"note":"Costco"}
+{"op":"add","id":"h06-groc-1","ts":"2026-06-10T13:15:00.000Z","date":"2026-06-10","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":102.77,"note":"Costco"}
+{"op":"add","id":"h06-groc-2","ts":"2026-06-14T14:15:00.000Z","date":"2026-06-14","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":134.83,"note":"Aldi"}
+{"op":"add","id":"h06-groc-3","ts":"2026-06-18T15:15:00.000Z","date":"2026-06-18","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":194.97,"note":"Aldi"}
+{"op":"add","id":"h06-groc-4","ts":"2026-06-23T16:15:00.000Z","date":"2026-06-23","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":298.41,"note":"Trader Joe’s"}
+{"op":"add","id":"h06-hous-0","ts":"2026-06-02T14:15:00.000Z","date":"2026-06-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":18.15,"note":"Target"}
+{"op":"add","id":"h06-hous-1","ts":"2026-06-11T15:15:00.000Z","date":"2026-06-11","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":25.67,"note":"Hardware store"}
+{"op":"add","id":"h06-hous-2","ts":"2026-06-20T16:15:00.000Z","date":"2026-06-20","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":21.31,"note":"Hardware store"}
+{"op":"add","id":"h06-hous-3","ts":"2026-06-22T17:15:00.000Z","date":"2026-06-22","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":13.62,"note":"Hardware store"}
+{"op":"add","id":"h06-kids-0","ts":"2026-06-06T18:15:00.000Z","date":"2026-06-06","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":28.21,"note":"Birthday present"}
+{"op":"add","id":"h06-kids-1","ts":"2026-06-08T09:15:00.000Z","date":"2026-06-08","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":27.52,"note":"School supplies"}
+{"op":"add","id":"h06-kids-2","ts":"2026-06-15T10:15:00.000Z","date":"2026-06-15","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":40.59,"note":"School supplies"}
+{"op":"add","id":"h06-kids-3","ts":"2026-06-21T11:15:00.000Z","date":"2026-06-21","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":41.69,"note":"Shoes"}
+{"op":"add","id":"h06-kids-4","ts":"2026-06-26T12:15:00.000Z","date":"2026-06-26","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":61.99,"note":"Birthday present"}
+{"op":"add","id":"h06-savi-0","ts":"2026-06-19T16:15:00.000Z","date":"2026-06-19","device":"tablet-c2d1","author":"Me","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h06-tran-0","ts":"2026-06-07T17:15:00.000Z","date":"2026-06-07","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":64.22,"note":"Gas"}
+{"op":"add","id":"h06-tran-1","ts":"2026-06-15T18:15:00.000Z","date":"2026-06-15","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":79.92,"note":"Gas"}
+{"op":"add","id":"h06-tran-2","ts":"2026-06-22T09:15:00.000Z","date":"2026-06-22","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":107.3,"note":"Parking"}

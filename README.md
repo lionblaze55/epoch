@@ -31,6 +31,8 @@ The Android app needs Android 8.0 or newer. The browser version works in Chrome,
 - **Rollover.** Unspent money carries into next month, and so does overspending, including from December into January.
 - **Fixed bills.** Log the mortgage, rent or phone bill with one tap, and get a reminder for any you haven't logged.
 - **Made for a household.** Everyone's spending goes into one budget with a name on each entry. Log for a partner who doesn't use the app, see what each person spent, filter by person or category, and edit or delete anything.
+- **The year at a glance.** Switch Insights to Year for spending month by month against the budget, your average month, and which categories are creeping up or easing off.
+- **Export to a spreadsheet.** Save a month, a year or everything as a CSV file for Excel, Google Sheets or Numbers, plus a year summary with a column per month.
 - **Privacy mode.** One tap hides every amount.
 - **An icon and colour for every category**, picked automatically from the name or chosen from 52 icons.
 - **Plain files you own.** A few small JSON files in your folder. Back them up however you like.

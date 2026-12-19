@@ -12,6 +12,7 @@ Privacy mode only changes what's on screen. Your files are untouched.
 - **Your name:** shown next to everything you add from this device. Changing it doesn't change past entries.
 - **People:** everyone you can log spending for. Anyone who has logged something in the last few months appears on their own. Add a name here for someone who hasn't, such as a partner who doesn't use Epoch; once something is logged under that name, every device sees it.
 - **This device:** the device id and the log file this device writes to (for example `tx-android-a8f3-2026-12.jsonl`).
+- **Export:** save your transactions or a year summary as CSV files for a spreadsheet. See [Exporting to a spreadsheet](Exporting.md).
 - **Privacy:** a short summary of the points below.
 - **Updates** (Android): your version, a Check now button, what's new in each newer release, and two switches. See [Updates](#updates) below.
 - **Support Epoch:** links to Ko-fi and this wiki. They open in your browser.

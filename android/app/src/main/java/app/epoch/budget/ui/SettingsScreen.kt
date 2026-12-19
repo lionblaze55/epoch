@@ -89,6 +89,7 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
             Spacer(Modifier.height(10.dp))
             SoftButton("Check for changes now", icon = "refresh") { vm.reload() }
         }
+        Setting("sheet", "Export", "Save your spending as CSV files for a spreadsheet.") { ExportSetting(state, vm) }
         Setting("lock", "Privacy", null) {
             Text(
                 "Epoch has no account, no telemetry and no cloud. Its only connection is the update check, which you can turn off under Updates. Your budget is plain JSON in your folder; Syncthing moves it between your devices.",

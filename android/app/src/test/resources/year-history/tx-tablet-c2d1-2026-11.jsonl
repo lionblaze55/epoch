@@ -1,0 +1,24 @@
+{"op":"add","id":"fixed-cat_housing-2026-11","ts":"2026-11-03T10:15:00.000Z","date":"2026-11-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-11","ts":"2026-11-02T11:15:00.000Z","date":"2026-11-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":331.09,"note":""}
+{"op":"add","id":"h11-dini-0","ts":"2026-11-07T18:15:00.000Z","date":"2026-11-07","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":72.72,"note":"Pizza night"}
+{"op":"add","id":"h11-dini-1","ts":"2026-11-09T09:15:00.000Z","date":"2026-11-09","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":73.53,"note":"Brunch"}
+{"op":"add","id":"h11-dini-2","ts":"2026-11-21T10:15:00.000Z","date":"2026-11-21","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":109.24,"note":"Pizza night"}
+{"op":"add","id":"h11-dini-3","ts":"2026-11-27T11:15:00.000Z","date":"2026-11-27","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":161.51,"note":"Pho"}
+{"op":"add","id":"h11-fun-0","ts":"2026-11-06T09:15:00.000Z","date":"2026-11-06","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":30.43,"note":"Movies"}
+{"op":"add","id":"h11-fun-1","ts":"2026-11-09T10:15:00.000Z","date":"2026-11-09","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":20.63,"note":"Books"}
+{"op":"add","id":"h11-fun-2","ts":"2026-11-19T11:15:00.000Z","date":"2026-11-19","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":29.54,"note":"Concert tickets"}
+{"op":"add","id":"h11-fun-3","ts":"2026-11-24T12:15:00.000Z","date":"2026-11-24","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":17.4,"note":"Concert tickets"}
+{"op":"add","id":"h11-groc-0","ts":"2026-11-07T12:15:00.000Z","date":"2026-11-07","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":186.07,"note":"Farmers market"}
+{"op":"add","id":"h11-groc-1","ts":"2026-11-09T13:15:00.000Z","date":"2026-11-09","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":218.99,"note":"Trader Joe’s"}
+{"op":"add","id":"h11-groc-2","ts":"2026-11-19T14:15:00.000Z","date":"2026-11-19","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":225.08,"note":"Farmers market"}
+{"op":"add","id":"h11-groc-3","ts":"2026-11-27T15:15:00.000Z","date":"2026-11-27","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":161.86,"note":"Kroger"}
+{"op":"add","id":"h11-hous-0","ts":"2026-11-03T12:15:00.000Z","date":"2026-11-03","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":19.33,"note":"Cleaning stuff"}
+{"op":"add","id":"h11-hous-1","ts":"2026-11-10T13:15:00.000Z","date":"2026-11-10","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":15.54,"note":"Hardware store"}
+{"op":"add","id":"h11-hous-2","ts":"2026-11-13T14:15:00.000Z","date":"2026-11-13","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":13.23,"note":"Target"}
+{"op":"add","id":"h11-hous-3","ts":"2026-11-20T15:15:00.000Z","date":"2026-11-20","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":18.67,"note":"Cleaning stuff"}
+{"op":"add","id":"h11-hous-4","ts":"2026-11-23T16:15:00.000Z","date":"2026-11-23","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":32.64,"note":"Cleaning stuff"}
+{"op":"add","id":"h11-kids-0","ts":"2026-11-09T17:15:00.000Z","date":"2026-11-09","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":87.13,"note":"Birthday present"}
+{"op":"add","id":"h11-kids-1","ts":"2026-11-15T18:15:00.000Z","date":"2026-11-15","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":112.87,"note":"Birthday present"}
+{"op":"add","id":"h11-savi-0","ts":"2026-11-27T13:15:00.000Z","date":"2026-11-27","device":"tablet-c2d1","author":"Wife","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h11-tran-0","ts":"2026-11-04T16:15:00.000Z","date":"2026-11-04","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":94.92,"note":"Gas"}
+{"op":"add","id":"h11-tran-1","ts":"2026-11-16T17:15:00.000Z","date":"2026-11-16","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":143.14,"note":"Parking"}

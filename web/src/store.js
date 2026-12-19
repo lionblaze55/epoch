@@ -76,7 +76,7 @@
       deviceId: deviceId(),
       folderName: dir ? dir.name : '',
       privacy: ls(LS.privacy) === '1',
-      version: '1.2.0'
+      version: '1.3.0'
     };
   }
 
@@ -136,7 +136,7 @@
     }
   }
 
-  async function loadView(month) {
+  async function makeLoader() {
     const names = await scan();
     const loader = {
       plan: readPlanSync,
@@ -155,9 +155,56 @@
       },
       planMonths: () => names.map((n) => C.parsePlanFileName(n)).filter(Boolean).map((p) => p.month)
     };
+    return { names: names, loader: loader };
+  }
+
+  async function loadView(month) {
+    const { names, loader } = await makeLoader();
     const view = C.computeMonthView(month, loader, new Date());
     view.conflictFiles = names.filter((n) => C.isConflictFile(n)).sort();
     return view;
+  }
+
+  async function loadYear(year) {
+    const { loader } = await makeLoader();
+    return C.computeYearView(year, loader, new Date());
+  }
+
+  /** Every month from the first one with a budget file to now (or the last one, if later). */
+  function monthsWithData(names) {
+    const ms = [];
+    names.forEach((n) => {
+      if (C.isConflictFile(n)) return;
+      const t = C.parseTxFileName(n); const p = C.parsePlanFileName(n);
+      if (t) ms.push(t.month); else if (p) ms.push(p.month);
+    });
+    if (!ms.length) return [];
+    ms.sort();
+    const out = [];
+    const last = ms[ms.length - 1] > C.localMonth() ? ms[ms.length - 1] : C.localMonth();
+    for (let m = ms[0]; m <= last; m = C.nextMonth(m)) out.push(m);
+    return out;
+  }
+
+  /**
+   * Builds a CSV export. kind: 'month' (that month's transactions), 'year' (the year's transactions),
+   * 'summary' (the year by category and month) or 'all' (every transaction). Returns { fileName, text, rows }.
+   */
+  async function exportCsv(kind, month) {
+    const { names, loader } = await makeLoader();
+    const now = new Date();
+    const year = Number(month.slice(0, 4));
+    if (kind === 'summary') {
+      const y = C.computeYearView(year, loader, now);
+      return { fileName: 'epoch-' + year + '-summary.csv', text: C.yearCsv(y), rows: y.categories.length };
+    }
+    let months;
+    if (kind === 'month') months = [month];
+    else if (kind === 'year') months = monthsWithData(names).filter((m) => m.slice(0, 4) === String(year));
+    else months = monthsWithData(names);
+    const txs = C.transactionsForMonths(months, loader, now);
+    const label = kind === 'month' ? month : (kind === 'year' ? String(year) : 'all');
+    return { fileName: 'epoch-transactions-' + label + '.csv', text: C.transactionsCsv(txs), rows: txs.length };
   }
 
   // ───────────── writes ─────────────
@@ -298,6 +345,8 @@
     removePerson(name) { ls(LS.people, JSON.stringify(this.getPeople().filter((x) => x !== name))); },
 
     loadView: (month) => loadView(month),
+    loadYear: (year) => loadYear(year),
+    exportCsv: (kind, month) => exportCsv(kind, month),
 
     async savePlan(plan) {
       if (!C.isValidMonth(plan.month)) throw new Error('Invalid month');

@@ -1,0 +1,82 @@
+{
+  "month": "2026-01",
+  "income": 6500,
+  "updated_at": "2026-01-01T09:00:00.000Z",
+  "categories": [
+    {
+      "id": "cat_housing",
+      "name": "Mortgage",
+      "color": "#6C7CF0",
+      "icon": "home",
+      "allocated": 2100,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_utilities",
+      "name": "Utilities",
+      "color": "#22B8CF",
+      "allocated": 320,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_groceries",
+      "name": "Groceries",
+      "color": "#34C38F",
+      "icon": "cart",
+      "allocated": 900,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_transport",
+      "name": "Gas & Transit",
+      "color": "#F5A524",
+      "allocated": 280,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_dining",
+      "name": "Dining Out",
+      "color": "#EF5DA8",
+      "allocated": 300,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_household",
+      "name": "Household",
+      "color": "#C08B5C",
+      "allocated": 150,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_kids",
+      "name": "Kids",
+      "color": "#F2C94C",
+      "allocated": 250,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_fun",
+      "name": "Fun Money",
+      "color": "#9B7BF4",
+      "icon": "sparkles",
+      "allocated": 200,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_savings",
+      "name": "Savings",
+      "color": "#2EC4B6",
+      "allocated": 1000,
+      "rollover": false,
+      "fixed_recurring": false
+    }
+  ]
+}

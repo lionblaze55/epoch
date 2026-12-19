@@ -1,0 +1,23 @@
+{"op":"add","id":"fixed-cat_housing-2026-01","ts":"2026-01-03T10:15:00.000Z","date":"2026-01-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-01","ts":"2026-01-02T11:15:00.000Z","date":"2026-01-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":285.89,"note":""}
+{"op":"add","id":"h01-dini-0","ts":"2026-01-04T09:15:00.000Z","date":"2026-01-04","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":41.62,"note":"Tacos"}
+{"op":"add","id":"h01-dini-1","ts":"2026-01-11T10:15:00.000Z","date":"2026-01-11","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":55.24,"note":"Coffee shop"}
+{"op":"add","id":"h01-dini-2","ts":"2026-01-16T11:15:00.000Z","date":"2026-01-16","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":31.21,"note":"Pizza night"}
+{"op":"add","id":"h01-dini-3","ts":"2026-01-26T12:15:00.000Z","date":"2026-01-26","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":78.93,"note":"Tacos"}
+{"op":"add","id":"h01-fun-0","ts":"2026-01-05T10:15:00.000Z","date":"2026-01-05","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":88.25,"note":"Concert tickets"}
+{"op":"add","id":"h01-fun-1","ts":"2026-01-21T11:15:00.000Z","date":"2026-01-21","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":129.75,"note":"Books"}
+{"op":"add","id":"h01-groc-0","ts":"2026-01-07T12:15:00.000Z","date":"2026-01-07","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":233.52,"note":"Costco"}
+{"op":"add","id":"h01-groc-1","ts":"2026-01-08T13:15:00.000Z","date":"2026-01-08","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":148.96,"note":"Farmers market"}
+{"op":"add","id":"h01-groc-2","ts":"2026-01-16T14:15:00.000Z","date":"2026-01-16","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":196.33,"note":"Kroger"}
+{"op":"add","id":"h01-groc-3","ts":"2026-01-18T15:15:00.000Z","date":"2026-01-18","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":140.61,"note":"Kroger"}
+{"op":"add","id":"h01-groc-4","ts":"2026-01-22T16:15:00.000Z","date":"2026-01-22","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":172.02,"note":"Farmers market"}
+{"op":"add","id":"h01-hous-0","ts":"2026-01-12T13:15:00.000Z","date":"2026-01-12","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":74.68,"note":"Target"}
+{"op":"add","id":"h01-hous-1","ts":"2026-01-21T14:15:00.000Z","date":"2026-01-21","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":67.51,"note":"Hardware store"}
+{"op":"add","id":"h01-kids-0","ts":"2026-01-03T15:15:00.000Z","date":"2026-01-03","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":33.68,"note":"Shoes"}
+{"op":"add","id":"h01-kids-1","ts":"2026-01-08T16:15:00.000Z","date":"2026-01-08","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":52.3,"note":"Birthday present"}
+{"op":"add","id":"h01-kids-2","ts":"2026-01-13T17:15:00.000Z","date":"2026-01-13","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":28.7,"note":"Swim lessons"}
+{"op":"add","id":"h01-kids-3","ts":"2026-01-21T18:15:00.000Z","date":"2026-01-21","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":53.1,"note":"Shoes"}
+{"op":"add","id":"h01-kids-4","ts":"2026-01-23T09:15:00.000Z","date":"2026-01-23","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":32.22,"note":"Shoes"}
+{"op":"add","id":"h01-savi-0","ts":"2026-01-12T12:15:00.000Z","date":"2026-01-12","device":"tablet-c2d1","author":"Me","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h01-tran-0","ts":"2026-01-10T17:15:00.000Z","date":"2026-01-10","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":89.7,"note":"Car wash"}
+{"op":"add","id":"h01-tran-1","ts":"2026-01-19T18:15:00.000Z","date":"2026-01-19","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":155.86,"note":"Gas"}

@@ -107,6 +107,10 @@ object IconRes {
         "users" to R.drawable.lc_users,
         "userPlus" to R.drawable.lc_user_plus,
         "download" to R.drawable.lc_download,
+        "barChart" to R.drawable.lc_bar_chart,
+        "trendingDown" to R.drawable.lc_trending_down,
+        "sheet" to R.drawable.lc_sheet,
+        "minus" to R.drawable.lc_minus,
     )
 
     fun of(key: String): Int = map[key] ?: R.drawable.lc_tag

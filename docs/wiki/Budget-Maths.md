@@ -94,6 +94,24 @@ A month with its own `plan-YYYY-MM.json` uses that file. A month without one use
 
 If a month's plan file exists but can't be read yet (it's still syncing), Epoch shows the earlier plan's numbers in the meantime, and won't let you edit the plan until the file has arrived.
 
+## The year
+
+Each month of the year is worked out exactly as it is for the month view, so the numbers always match.
+
+- A **finished month** is a month before the current one that has a plan or any spending. The current month counts toward the year's totals, but not toward averages or trends.
+- **Average month** = spending in finished months ÷ number of finished months. A category's average works the same way, counting a finished month with no spending in that category as $0.
+- **Trend** compares recent finished months with earlier ones:
+
+```
+recent  = the last min(3, ⌊finished ÷ 2⌋) finished months
+earlier = the finished months before those
+trend   = (average of recent − average of earlier) ÷ average of earlier
+```
+
+With two finished months that's one against one; with twelve it's the last three against the nine before. There's no trend for a category with nothing spent in the earlier months. The Trends card only lists everyday categories whose trend is at least 10% and whose monthly average moved by at least $5.
+
+- **Left over** = the income in the year's plans − everything spent this year.
+
 ## Unallocated
 
 ```

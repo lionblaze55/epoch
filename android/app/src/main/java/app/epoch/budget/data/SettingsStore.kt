@@ -25,6 +25,8 @@ data class AppSettings(
     val updateCheck: Boolean = true,
     /** Show a popup when a newer version is found; turned off by "Don't show again". */
     val updatePopup: Boolean = true,
+    /** Insights opens on the Year view instead of the month. */
+    val insightYear: Boolean = false,
 )
 
 /** Local-only app config (never inside the sync folder). */
@@ -38,6 +40,7 @@ class SettingsStore(private val context: Context) {
         val CAT_SORT = stringPreferencesKey("cat_sort")
         val UPDATE_CHECK = booleanPreferencesKey("update_check")
         val UPDATE_POPUP = booleanPreferencesKey("update_popup")
+        val INSIGHT_YEAR = booleanPreferencesKey("insight_year")
     }
 
     /** Loads settings, creating the persistent device id on first launch (e.g. "android-a8f3"). */
@@ -60,6 +63,7 @@ class SettingsStore(private val context: Context) {
             catSort = prefs[Keys.CAT_SORT] ?: "PLAN",
             updateCheck = prefs[Keys.UPDATE_CHECK] ?: true,
             updatePopup = prefs[Keys.UPDATE_POPUP] ?: true,
+            insightYear = prefs[Keys.INSIGHT_YEAR] ?: false,
         )
     }
 
@@ -68,6 +72,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setPrivacy(on: Boolean) { context.dataStore.edit { it[Keys.PRIVACY] = on } }
     suspend fun setUpdateCheck(on: Boolean) { context.dataStore.edit { it[Keys.UPDATE_CHECK] = on } }
     suspend fun setUpdatePopup(on: Boolean) { context.dataStore.edit { it[Keys.UPDATE_POPUP] = on } }
+    suspend fun setInsightYear(on: Boolean) { context.dataStore.edit { it[Keys.INSIGHT_YEAR] = on } }
     suspend fun setCatSort(name: String) { context.dataStore.edit { it[Keys.CAT_SORT] = name } }
     suspend fun setExtraPeople(names: List<String>) { context.dataStore.edit { it[Keys.PEOPLE] = names.joinToString("\n") } }
 }

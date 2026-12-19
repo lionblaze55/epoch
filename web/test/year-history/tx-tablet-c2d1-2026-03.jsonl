@@ -1,0 +1,25 @@
+{"op":"add","id":"fixed-cat_housing-2026-03","ts":"2026-03-03T10:15:00.000Z","date":"2026-03-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-03","ts":"2026-03-02T11:15:00.000Z","date":"2026-03-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":275.11,"note":""}
+{"op":"add","id":"h03-dini-0","ts":"2026-03-05T18:15:00.000Z","date":"2026-03-05","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":60.51,"note":"Pizza night"}
+{"op":"add","id":"h03-dini-1","ts":"2026-03-08T09:15:00.000Z","date":"2026-03-08","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":38.32,"note":"Coffee shop"}
+{"op":"add","id":"h03-dini-2","ts":"2026-03-13T10:15:00.000Z","date":"2026-03-13","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":45.31,"note":"Pho"}
+{"op":"add","id":"h03-dini-3","ts":"2026-03-18T11:15:00.000Z","date":"2026-03-18","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":31.22,"note":"Tacos"}
+{"op":"add","id":"h03-dini-4","ts":"2026-03-26T12:15:00.000Z","date":"2026-03-26","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":73.64,"note":"Coffee shop"}
+{"op":"add","id":"h03-fun-0","ts":"2026-03-03T10:15:00.000Z","date":"2026-03-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":39.65,"note":"Books"}
+{"op":"add","id":"h03-fun-1","ts":"2026-03-14T11:15:00.000Z","date":"2026-03-14","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":32.98,"note":"Movies"}
+{"op":"add","id":"h03-fun-2","ts":"2026-03-19T12:15:00.000Z","date":"2026-03-19","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":61.87,"note":"Concert tickets"}
+{"op":"add","id":"h03-fun-3","ts":"2026-03-27T13:15:00.000Z","date":"2026-03-27","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":59.5,"note":"Movies"}
+{"op":"add","id":"h03-groc-0","ts":"2026-03-04T12:15:00.000Z","date":"2026-03-04","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":298.15,"note":"Costco"}
+{"op":"add","id":"h03-groc-1","ts":"2026-03-12T13:15:00.000Z","date":"2026-03-12","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":193.32,"note":"Costco"}
+{"op":"add","id":"h03-groc-2","ts":"2026-03-17T14:15:00.000Z","date":"2026-03-17","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":288.02,"note":"Farmers market"}
+{"op":"add","id":"h03-groc-3","ts":"2026-03-26T15:15:00.000Z","date":"2026-03-26","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":74.13,"note":"Aldi"}
+{"op":"add","id":"h03-hous-0","ts":"2026-03-14T13:15:00.000Z","date":"2026-03-14","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":40.01,"note":"Cleaning stuff"}
+{"op":"add","id":"h03-hous-1","ts":"2026-03-18T14:15:00.000Z","date":"2026-03-18","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":30.27,"note":"Target"}
+{"op":"add","id":"h03-kids-0","ts":"2026-03-04T15:15:00.000Z","date":"2026-03-04","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":34.74,"note":"Birthday present"}
+{"op":"add","id":"h03-kids-1","ts":"2026-03-10T16:15:00.000Z","date":"2026-03-10","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":27.45,"note":"School supplies"}
+{"op":"add","id":"h03-kids-2","ts":"2026-03-16T17:15:00.000Z","date":"2026-03-16","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":27.48,"note":"Shoes"}
+{"op":"add","id":"h03-kids-3","ts":"2026-03-19T18:15:00.000Z","date":"2026-03-19","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":49.48,"note":"Swim lessons"}
+{"op":"add","id":"h03-kids-4","ts":"2026-03-24T09:15:00.000Z","date":"2026-03-24","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":60.85,"note":"Swim lessons"}
+{"op":"add","id":"h03-savi-0","ts":"2026-03-07T14:15:00.000Z","date":"2026-03-07","device":"tablet-c2d1","author":"Wife","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h03-tran-0","ts":"2026-03-02T16:15:00.000Z","date":"2026-03-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":134.49,"note":"Car wash"}
+{"op":"add","id":"h03-tran-1","ts":"2026-03-25T17:15:00.000Z","date":"2026-03-25","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":89.65,"note":"Gas"}

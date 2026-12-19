@@ -1,6 +1,6 @@
 # Insights
 
-**Insights** answers one question: how are we doing this month?
+**Insights** answers two questions: how are we doing this month, and how is the year going? Switch between them with **Month** and **Year** at the top. Epoch remembers which one you were on.
 
 ## The top card
 
@@ -73,6 +73,20 @@ Fixed bills just say whether they've been paid, and have no pace line, because t
 Use **Sort** to order the cards: plan order, needs attention first, most spent, most of budget used, least left, biggest change from last month, or by name. Epoch remembers your choice.
 
 Spending in a category that no longer exists in the plan shows on an **Uncategorized** card.
+
+## The year
+
+**Year** shows the whole calendar year. Use the arrows next to the year to look at earlier ones.
+
+- **The top card:** what you've spent this year against what was budgeted, your average month, your biggest month, income from the year's plans, and what's left over (income minus spending).
+- **Month by month:** a bar for each month's spending, with a line for that month's budget. Months over budget are red. Hover over a month (or tap it on a phone) to see its numbers; click it (or tap it again) to open that month.
+- **Trends:** the everyday categories that are changing the most, for example "Dining Out: about $469 a month now, up from $281". It compares your last three finished months with the finished months before them, so it needs at least two finished months. Fixed bills are left out, and so are small changes (under 10% or under $5 a month).
+- **Who spent what:** each person's spending for the year, when more than one person has logged something.
+- **Categories over the year:** every category with a small chart of its twelve months, the year's total, the average month, how far over or under budget it is, and its trend. Sort by most spent, biggest rise, biggest drop, most over budget, or name.
+
+The current month counts toward the totals but not toward averages or trends, because it isn't finished yet. The exact rules are on [Budget maths](Budget-Maths.md#the-year).
+
+**Export** saves the year as a spreadsheet: one row per category, one column per month. See [Exporting to a spreadsheet](Exporting.md).
 
 ## Other months
 

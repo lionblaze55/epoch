@@ -9,6 +9,7 @@ import app.epoch.budget.core.ParsedJsonl
 import app.epoch.budget.core.Plan
 import app.epoch.budget.core.PlanRead
 import app.epoch.budget.core.RawEvent
+import app.epoch.budget.core.YearView
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -20,6 +21,9 @@ import java.time.LocalDate
  * (document id, last-modified, size) and only files that changed are re-read. The same
  * (name, mtime, size) triple drives change detection, so the cache is never staler than polling.
  */
+/** A CSV file ready to save: its suggested name, contents and how many rows of data it has. */
+data class CsvExport(val fileName: String, val text: String, val rows: Int)
+
 class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
     private class Cached(val lastModified: Long, val size: Long, val text: String) {
         // Parsed forms are cached too: rollover walks back up to 24 months on every reload.
@@ -51,8 +55,62 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
     fun loadMonthView(month: String, today: LocalDate = LocalDate.now()): MonthView = reload(month, today).first
 
     private fun compute(month: String, entries: List<SyncFolder.Entry>, today: LocalDate): MonthView {
+        val view = Ledger.computeMonthView(month, loaderOf(entries), today)
+        val conflicts = entries.map { it.name }
+            .filter { Ledger.isConflictFile(it) && (it.startsWith("plan-") || it.startsWith("tx-")) }
+            .sorted()
+        return view.copy(conflictFiles = conflicts)
+    }
+
+    private fun listing(): List<SyncFolder.Entry> {
+        val entries = folder.list().filter { !it.isDir }
+        known = entries.associateBy { it.name }
+        return entries
+    }
+
+    /** The year at a glance (see Ledger.computeYearView). Reads through the same file cache. */
+    fun loadYearView(year: Int, today: LocalDate = LocalDate.now()): YearView =
+        Ledger.computeYearView(year, loaderOf(listing()), today)
+
+    /**
+     * A CSV export. kind: "month" (that month's transactions), "year" (the year's transactions),
+     * "summary" (the year by category and month) or "all" (every transaction). Mirrors exportCsv in store.js.
+     */
+    fun exportCsv(kind: String, month: String, today: LocalDate = LocalDate.now()): CsvExport {
+        val entries = listing()
+        val loader = loaderOf(entries)
+        val year = month.substring(0, 4)
+        if (kind == "summary") {
+            val y = Ledger.computeYearView(year.toInt(), loader, today)
+            return CsvExport("epoch-$year-summary.csv", Ledger.yearCsv(y), y.categories.size)
+        }
+        val months = when (kind) {
+            "month" -> listOf(month)
+            "year" -> monthsWithData(entries, today).filter { it.startsWith(year) }
+            else -> monthsWithData(entries, today)
+        }
+        val txs = Ledger.transactionsForMonths(months, loader, today)
+        val label = when (kind) { "month" -> month; "year" -> year; else -> "all" }
+        return CsvExport("epoch-transactions-$label.csv", Ledger.transactionsCsv(txs), txs.size)
+    }
+
+    /** Every month from the first one with a budget file to now (or the last one, if later). */
+    private fun monthsWithData(entries: List<SyncFolder.Entry>, today: LocalDate): List<String> {
+        val ms = entries.mapNotNull { e ->
+            if (Ledger.isConflictFile(e.name)) null else Ledger.parseTxFileName(e.name)?.second ?: Ledger.parsePlanFileName(e.name)
+        }.sorted()
+        if (ms.isEmpty()) return emptyList()
+        val now = Ledger.localMonth(today)
+        val last = if (ms.last() > now) ms.last() else now
+        val out = ArrayList<String>()
+        var m = ms.first()
+        while (m <= last) { out += m; m = Ledger.nextMonth(m) }
+        return out
+    }
+
+    private fun loaderOf(entries: List<SyncFolder.Entry>): MonthLoader {
         val byName = entries.associateBy { it.name }
-        val loader = object : MonthLoader {
+        return object : MonthLoader {
             override fun plan(month: String): PlanRead {
                 val e = byName[Ledger.planFileName(month)] ?: return PlanRead(null, null)
                 val c = cachedOf(e) ?: return PlanRead(null, "Cannot read ${e.name}")
@@ -88,11 +146,6 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
 
             override fun planMonths(): List<String> = entries.mapNotNull { Ledger.parsePlanFileName(it.name) }
         }
-        val view = Ledger.computeMonthView(month, loader, today)
-        val conflicts = entries.map { it.name }
-            .filter { Ledger.isConflictFile(it) && (it.startsWith("plan-") || it.startsWith("tx-")) }
-            .sorted()
-        return view.copy(conflictFiles = conflicts)
     }
 
     fun planFileExists(month: String): Boolean = folder.list().any { it.name == Ledger.planFileName(month) }

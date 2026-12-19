@@ -27,6 +27,10 @@
     whoMenu: false,
     catSort: (function () { try { return localStorage.getItem('epoch.catSort') || 'plan'; } catch (e) { return 'plan'; } })(),
     person: '', // Insights: '' shows the whole household, a name shows that person
+    insightMode: (function () { try { return localStorage.getItem('epoch.insightMode') === 'year' ? 'year' : 'month'; } catch (e) { return 'month'; } })(),
+    year: null, // Insights in Year mode: null follows the month you're looking at
+    yearData: { year: null, snap: null, view: null, loading: false, error: null },
+    yearSort: 'total',
     filters: { cat: '', author: '', q: '' },
     setupDir: null,
     editing: null,
@@ -306,6 +310,8 @@
     root.replaceChildren();
     const snap = state.snap;
     if (!snap) return;
+    root.append(insightModeBar());
+    if (state.insightMode === 'year') { renderYear(root); return; }
     if (!snap.plan && !snap.transactions.length) {
       root.append(emptyState('pie', 'Nothing to compare for ' + snap.monthLabel,
         'Plan how this month’s income should be split, then add spending as it happens. Insights shows how close you’re tracking.',
@@ -342,6 +348,240 @@
       h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories'), h('span', { class: 'spacer' }),
         h('label', { class: 'sort-label' }, ic('sliders', 14), 'Sort', sortSelect)),
       list.length ? h('div', { class: 'grid-3' }, list.map((c) => categoryCard(c, snap))) : h('p', { class: 'muted' }, 'No categories in this month’s plan.')));
+  }
+
+  // ───────────────────────── INSIGHTS: YEAR ─────────────────────────
+  const shownYear = () => state.year || Number(state.month.slice(0, 4));
+
+  function setInsightMode(mode) {
+    state.insightMode = mode;
+    try { localStorage.setItem('epoch.insightMode', mode); } catch (e) { /* private mode */ }
+    renderInsights();
+  }
+
+  /** Month / Year switch at the top of Insights, with the year arrows and export in Year mode. */
+  function insightModeBar() {
+    const y = shownYear();
+    const thisYear = Number(C.localMonth().slice(0, 4));
+    return h('div', { class: 'mode-bar', id: 'insightMode' },
+      h('div', { class: 'seg big' },
+        h('button', { class: state.insightMode === 'month' ? 'active' : '', id: 'modeMonth', onclick: () => setInsightMode('month') }, ic('calendar', 14), 'Month'),
+        h('button', { class: state.insightMode === 'year' ? 'active' : '', id: 'modeYear', onclick: () => setInsightMode('year') }, ic('barChart', 14), 'Year')),
+      state.insightMode === 'year' ? [
+        h('div', { class: 'year-nav' },
+          h('button', { class: 'icon-btn', title: 'Previous year', id: 'yearPrev', onclick: () => { state.year = y - 1; renderInsights(); } }, ic('left', 18)),
+          h('b', { id: 'yearLabel' }, String(y)),
+          h('button', { class: 'icon-btn', title: 'Next year', id: 'yearNext', disabled: y >= thisYear, onclick: () => { state.year = y + 1; renderInsights(); } }, ic('right', 18))),
+        h('span', { class: 'spacer' }),
+        h('button', { class: 'btn small', id: 'exportYear', onclick: () => downloadCsv('summary', y + '-01') }, ic('sheet', 15), 'Export ' + y)
+      ] : null);
+  }
+
+  /** Year mode: works the year out in the background (it reads up to a year of files), then draws it. */
+  function renderYear(root) {
+    const year = shownYear();
+    const d = state.yearData;
+    if (d.view && d.year === year && d.snap === state.snap) { yearBody(root, d.view); return; }
+    if (d.view && d.year === year) yearBody(root, d.view); // slightly stale: show it while refreshing
+    else root.append(h('div', { class: 'card muted', id: 'yearLoading' }, 'Adding up ' + year + '…'));
+    if (d.loading) return;
+    d.loading = true;
+    const snap = state.snap;
+    api.loadYear(year).then((view) => {
+      state.yearData = { year: year, snap: snap, view: view, loading: false, error: null };
+    }, (e) => {
+      state.yearData = { year: year, snap: snap, view: null, loading: false, error: e.message };
+      toast(e.message, true);
+    }).then(() => { if (state.view === 'insights' && state.insightMode === 'year') renderInsights(); });
+  }
+
+  function yearBody(root, y) {
+    const shown = y.months.filter((m) => m.hasData);
+    if (!shown.length) {
+      root.append(emptyState('barChart', 'Nothing in ' + y.year + ' yet',
+        y.isCurrentYear || y.year > Number(C.localMonth().slice(0, 4)) ? 'Plan a month or add some spending and the year fills in here.'
+          : 'There’s no plan or spending in this year’s files.',
+        [h('button', { class: 'btn', onclick: () => setInsightMode('month') }, ic('calendar', 16), 'Back to the month')]));
+      return;
+    }
+    root.append(yearHero(y));
+    root.append(h('div', { class: 'grid-2 split' }, yearChartCard(y), yearTrendsCard(y)));
+    const named = y.people.filter((p) => p.name);
+    if (named.length >= 2) root.append(yearPeopleCard(y, named));
+    root.append(yearCategoriesCard(y));
+  }
+
+  function yearHero(y) {
+    const t = y.totals;
+    const live = y.months.filter((m) => m.hasData && m.state !== 'future');
+    const biggest = live.reduce((b, m) => (!b || m.spent > b.spent ? m : b), null);
+    const frac = t.budget > 0 ? t.spent / t.budget : 0;
+    const left = y.months.filter((m) => m.state === 'future').length + (y.months.some((m) => m.state === 'current') ? 1 : 0);
+    return h('div', { class: 'card hero', id: 'yearHero' },
+      h('div', null,
+        h('div', { class: 'hero-label' }, ic('barChart', 16), 'Spent in ' + y.year + (y.isCurrentYear ? ' so far' : '')),
+        h('div', { class: 'hero-amount money' }, fmt(t.spent)),
+        t.budget > 0 ? h('div', { class: 'hero-of' }, 'of ', h('b', { class: 'money' }, fmt(t.budget)), ' budgeted across ' + plural(y.months.filter((m) => m.hasPlan).length, 'month')) : h('div', { class: 'hero-of' }, 'No plans this year'),
+        t.budget > 0 ? h('div', { class: 'bar thick' }, h('div', { class: 'bar-fill' + (frac > 1 ? ' over' : ''), style: { width: Math.min(100, frac * 100) + '%', background: 'linear-gradient(90deg, #7C8CFF, #A78BFA)' } })) : null,
+        h('div', { class: 'hero-scale' },
+          h('span', null, plural(y.completeMonths, 'finished month') + (left > 0 && y.isCurrentYear ? ' · ' + plural(left, 'month') + ' to go' : '')),
+          t.budget > 0 ? h('span', null, Math.round(frac * 100) + '% of the budget used') : h('span'))),
+      h('div', { class: 'hero-stats' },
+        stat('Average month', 'calendar', y.avgMonthly !== null ? money(y.avgMonthly) : h('span', null, '—'), '',
+          y.avgMonthly !== null ? 'over ' + plural(y.completeMonths, 'finished month') : 'once a month is finished'),
+        stat('Biggest month', 'up', biggest ? money(biggest.spent) : h('span', null, '—'), '', biggest ? C.monthLabel(biggest.month) : ''),
+        stat('Income', 'piggy', money(t.income), '', t.income > 0 ? 'from this year’s plans' : 'no income in the plans'),
+        t.income > 0
+          ? stat(t.income - t.spent >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.income - t.spent)), t.income - t.spent >= 0 ? 'good' : 'bad', 'income minus spending')
+          : stat('Shared bills', 'pin', money(y.sharedBills), '', 'fixed bills logged with one tap')));
+  }
+
+  /** Twelve bars of spending, each with its month's budget as a line. Hover (or tap) for the numbers; click to open the month. */
+  function yearChartCard(y) {
+    const W = 560, H = 250, gap = 10, bw = (W - gap * 11) / 12;
+    const max = Math.max(1, Math.max.apply(null, y.months.map((m) => Math.max(m.spent, m.budget))));
+    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + (H + 20), class: 'yearbars', role: 'img', 'aria-label': 'Spending by month' });
+    const tip = h('div', { class: 'year-tip', id: 'yearTip' }, h('span', { class: 'muted' }, 'Hover or tap a month for its numbers. Click to open it.'));
+    function describe(m) {
+      if (m.state === 'future') return [h('b', null, C.monthLabel(m.month)), ' hasn’t started yet.'];
+      if (!m.hasData) return [h('b', null, C.monthLabel(m.month)), ': nothing logged.'];
+      const parts = [h('b', null, C.monthLabel(m.month)), ': ', money(m.spent), ' spent'];
+      if (m.budget > 0) {
+        const d = m.budget - m.spent;
+        parts.push(' of ', money(m.budget), ' · ', h('span', { class: d >= 0 ? 'good' : 'bad' }, money(Math.abs(d)), d >= 0 ? ' under' : ' over'));
+      }
+      if (m.state === 'current') parts.push(' (so far)');
+      return parts;
+    }
+    y.months.forEach((m, i) => {
+      const x = i * (bw + gap);
+      const g = s('g', { class: 'ym ' + m.state + (m.hasData ? '' : ' empty') + (m.budget > 0 && m.spent > m.budget ? ' over' : ''), 'data-month': m.month, tabindex: m.state === 'future' ? null : 0 });
+      g.append(s('rect', { x: x - gap / 2, y: 0, width: bw + gap, height: H + 20, class: 'hit' }));
+      const bh = m.spent > 0 ? Math.max(3, Math.round(m.spent / max * H)) : 2;
+      g.append(s('rect', { x: x, y: H - bh, width: bw, height: bh, rx: Math.min(5, bw / 3), class: 'yb' }));
+      if (m.budget > 0) {
+        const by = H - Math.round(m.budget / max * H);
+        g.append(s('line', { x1: x - 3, x2: x + bw + 3, y1: by, y2: by, class: 'budget' }));
+      }
+      g.append(s('text', { x: x + bw / 2, y: H + 16, 'text-anchor': 'middle' }, m.short));
+      const show = () => { svg.querySelectorAll('g.ym').forEach((n) => n.classList.toggle('sel', n === g)); tip.replaceChildren.apply(tip, describe(m)); };
+      g.addEventListener('mouseenter', show);
+      g.addEventListener('focus', show);
+      g.addEventListener('click', () => {
+        if (m.state === 'future') { show(); return; }
+        if (g.classList.contains('sel') || window.matchMedia('(hover: hover)').matches) { state.insightMode = 'month'; setMonth(m.month); try { localStorage.setItem('epoch.insightMode', 'month'); } catch (e) { /* ignore */ } }
+        else show();
+      });
+      svg.append(g);
+    });
+    return h('div', { class: 'card', id: 'yearChart' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('barChart', 16), 'Month by month'), h('span', { class: 'spacer' }),
+        h('span', { class: 'legend' }, h('i', { class: 'lg-bar' }), 'spent', h('i', { class: 'lg-line' }), 'budget')),
+      svg, tip);
+  }
+
+  /** Categories moving the most: the last few finished months against the ones before. */
+  function yearTrendsCard(y) {
+    const head = h('div', { class: 'card-head' }, h('h3', null, ic('trending', 16), 'Trends'));
+    if (!y.trendRecentMonths) {
+      return h('div', { class: 'card', id: 'yearTrends' }, head,
+        h('p', { class: 'muted' }, 'Trends show up once ' + y.year + ' has two finished months. They compare your latest months with the ones before, so you can see which categories are creeping up.'));
+    }
+    const moving = y.categories.filter((c) => !c.fixed && c.trendPct !== null && Math.abs(c.trendPct) >= 10 && Math.abs(c.recentAvg - c.earlierAvg) >= 500)
+      .sort((a, b) => Math.abs(b.trendPct) - Math.abs(a.trendPct)).slice(0, 5);
+    const span = y.trendRecentMonths === 1 ? 'last month' : 'the last ' + y.trendRecentMonths + ' months';
+    head.append(h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, span + ' vs the ' + plural(y.trendEarlierMonths, 'month') + ' before'));
+    return h('div', { class: 'card', id: 'yearTrends' }, head,
+      moving.length ? moving.map((c) => {
+        const up = c.trendPct > 0;
+        return h('div', { class: 'attn' }, chip(c.icon, c.color, 'sm'),
+          h('div', { class: 'grow' }, h('div', { class: 't' }, c.name),
+            h('div', { class: 's' }, 'About ', money(c.recentAvg), ' a month now, ', up ? 'up from ' : 'down from ', money(c.earlierAvg))),
+          trendBadge(c.trendPct));
+      }) : h('div', { class: 'all-good' }, ic('checkCircle', 34), h('b', null, 'Steady'), h('span', { class: 'small' }, 'No everyday category moved more than 10% compared with earlier in the year.')));
+  }
+
+  function trendBadge(pct) {
+    if (pct === null || pct === undefined) return h('span', { class: 'trend flat', title: 'Not enough finished months to compare' }, '—');
+    if (pct === 0) return h('span', { class: 'trend flat' }, ic('minus', 12), '0%');
+    const up = pct > 0;
+    return h('span', { class: 'trend ' + (up ? 'up' : 'down'), title: (up ? 'Up ' : 'Down ') + Math.abs(pct) + '% on earlier months' },
+      ic(up ? 'trending' : 'trendingDown', 12), Math.abs(pct) + '%');
+  }
+
+  /** A tiny chart of one category's twelve months. */
+  function sparkline(c, y) {
+    const W = 120, H = 30, gap = 2, bw = (W - gap * 11) / 12;
+    const max = Math.max(1, Math.max.apply(null, c.monthly.map((v) => v || 0)));
+    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'spark', 'aria-hidden': 'true' });
+    c.monthly.forEach((v, i) => {
+      const bh = v > 0 ? Math.max(2, Math.round(v / max * H)) : 1;
+      svg.append(s('rect', { x: i * (bw + gap), y: H - bh, width: bw, height: bh, rx: 1.5,
+        fill: v === null ? 'var(--surface-2)' : (v > 0 ? c.color : 'var(--surface-3)'), opacity: y.months[i].state === 'current' ? 0.55 : 1 }));
+    });
+    return svg;
+  }
+
+  const YEAR_SORTS = {
+    total: { label: 'Most spent', cmp: (a, b) => b.total - a.total },
+    rise: { label: 'Biggest rise', cmp: (a, b) => (b.trendPct === null ? -1e9 : b.trendPct) - (a.trendPct === null ? -1e9 : a.trendPct) },
+    drop: { label: 'Biggest drop', cmp: (a, b) => (a.trendPct === null ? 1e9 : a.trendPct) - (b.trendPct === null ? 1e9 : b.trendPct) },
+    budget: { label: 'Most over budget', cmp: (a, b) => (b.total - b.budget) - (a.total - a.budget) },
+    name: { label: 'Name', cmp: (a, b) => a.name.localeCompare(b.name) }
+  };
+
+  function yearCategoriesCard(y) {
+    const list = y.categories.slice().sort((YEAR_SORTS[state.yearSort] || YEAR_SORTS.total).cmp);
+    const sel = h('select', { class: 'input select small', id: 'yearSort', onchange: (e) => { state.yearSort = e.target.value; renderInsights(); } },
+      Object.keys(YEAR_SORTS).map((k) => h('option', Object.assign({ value: k }, k === state.yearSort ? { selected: 'selected' } : {}), YEAR_SORTS[k].label)));
+    return h('div', { class: 'card', id: 'yearCategories' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories over the year'), h('span', { class: 'spacer' }),
+        h('label', { class: 'sort-label' }, ic('sliders', 14), 'Sort', sel)),
+      h('div', { class: 'yc-head muted small' }, h('span', null, 'Category'), h('span', null, 'Jan–Dec'), h('span', null, 'Total'), h('span', null, 'A month'), h('span', null, 'Trend')),
+      list.map((c) => {
+        const over = c.budget > 0 && c.total > c.budget;
+        return h('div', { class: 'yc-row' },
+          h('div', { class: 'yc-name' }, chip(c.icon, c.color, 'sm'), h('div', null, h('b', null, c.name),
+            h('div', { class: 'muted small' }, c.fixed ? 'Fixed bill' : (c.budget > 0 ? [money(Math.abs(c.budget - c.total)), over ? ' over budget' : ' under budget'] : 'not in the plan')))),
+          sparkline(c, y),
+          h('div', { class: 'yc-num' }, money(c.total)),
+          h('div', { class: 'yc-num muted' }, c.avg !== null ? money(c.avg) : '—'),
+          h('div', { class: 'yc-trend' }, c.fixed ? h('span', { class: 'trend flat' }, 'fixed') : trendBadge(c.trendPct)));
+      }));
+  }
+
+  function yearPeopleCard(y, named) {
+    const total = named.reduce((a, p) => a + Math.max(0, p.spent), 0);
+    return h('div', { class: 'card', id: 'yearPeople' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('users', 16), 'Who spent what in ' + y.year)),
+      named.map((p) => {
+        const share = total > 0 ? Math.max(0, p.spent) / total : 0;
+        return h('div', { class: 'pc-row' }, avatar(p.name),
+          h('div', { class: 'pr-main' },
+            h('div', { class: 'pr-top' }, h('b', null, p.name), h('span', { class: 'muted' }, plural(p.count, 'purchase'))),
+            h('div', { class: 'pr-bar' }, h('i', { style: { width: (share * 100) + '%', background: avatarColor(p.name) } }))),
+          h('div', { class: 'pr-amt' }, money(p.spent), h('small', null, Math.round(share * 100) + '%')));
+      }),
+      y.sharedBills ? h('div', { class: 'pc-row shared' }, h('span', { class: 'chip-ic', style: { '--c': '#8B93A7' } }, ic('pin', 18)),
+        h('div', { class: 'pr-main' }, h('div', { class: 'pr-top' }, h('b', null, 'Shared bills'), h('span', { class: 'muted' }, 'fixed bills logged with one tap'))),
+        h('div', { class: 'pr-amt' }, money(y.sharedBills))) : null);
+  }
+
+  // ───────────────────────── CSV export ─────────────────────────
+  /** kind: 'month', 'year', 'summary' or 'all' (see EpochStore.exportCsv). Saves through the browser's downloads. */
+  async function downloadCsv(kind, month) {
+    try {
+      const r = await api.exportCsv(kind, month || state.month);
+      const url = URL.createObjectURL(new Blob([r.text], { type: 'text/csv;charset=utf-8' }));
+      const a = h('a', { href: url, download: r.fileName, hidden: true });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('Saved ' + r.fileName + (kind === 'summary' ? '' : ' (' + plural(r.rows, 'transaction') + ')'), false, 'sheet');
+    } catch (e) {
+      toast(e.message, true);
+    }
   }
 
   const usedFrac = (c) => (c.effective > 0 ? c.spent / c.effective : (c.spent > 0 ? 9 : 0));
@@ -1207,6 +1447,12 @@
         row('laptop', 'This device', 'Each device only ever writes its own log, which is why Syncthing never has to merge anything.',
           h('div', null, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Writes to ', h('code', null, ownFile),
             snap && snap.files.length > 1 ? ' · ' + plural(snap.files.length, 'device log') + ' this month' : ''))),
+        row('sheet', 'Export', 'CSV files that open in Excel, Google Sheets, Numbers or LibreOffice. Amounts are plain numbers, so they add up.',
+          h('div', { class: 'export-grid' },
+            h('button', { class: 'btn small', id: 'exportMonth', onclick: () => downloadCsv('month', state.month) }, ic('download', 14), C.monthLabel(state.month) + ' transactions'),
+            h('button', { class: 'btn small', id: 'exportYearTx', onclick: () => downloadCsv('year', state.month) }, ic('download', 14), state.month.slice(0, 4) + ' transactions'),
+            h('button', { class: 'btn small', id: 'exportSummary', onclick: () => downloadCsv('summary', state.month) }, ic('sheet', 14), state.month.slice(0, 4) + ' by category and month'),
+            h('button', { class: 'btn small', id: 'exportAll', onclick: () => downloadCsv('all', state.month) }, ic('download', 14), 'Everything'))),
         row('lock', 'Privacy', null,
           h('div', { class: 'muted', style: { lineHeight: '1.55' } }, 'Epoch runs entirely in this browser tab and is forbidden from making network requests. There’s no account, no telemetry and no cloud. Your data is plain JSON in your folder, readable by any text editor.')),
         row('heart', 'Support Epoch', 'Version ' + cfg.version,

@@ -8,6 +8,7 @@
 - [Adding expenses](Adding-Expenses.md)
 - [Insights](Insights.md)
 - [Activity](Activity.md)
+- [Exporting to a spreadsheet](Exporting.md)
 - [Settings and privacy mode](Settings-and-Privacy.md)
 - [Troubleshooting](Troubleshooting.md)
 - [FAQ](FAQ.md)

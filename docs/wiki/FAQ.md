@@ -30,6 +30,9 @@ Yes. Download [Epoch.html](https://github.com/lionblaze55/epoch/releases/latest/
 **Does the app connect to the internet?**
 Only to check GitHub for new versions of Epoch, and you can turn that off in Settings → Updates. Your budget is never sent anywhere. The browser page doesn't connect at all.
 
+**Can I get my spending into a spreadsheet?**
+Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See [Exporting to a spreadsheet](Exporting.md).
+
 **Does it connect to my bank?**
 No, and it won't. That would mean sharing your bank login with a third party and sending your data through the cloud, which is exactly what Epoch avoids. You add spending yourself, which also makes you more aware of it.
 

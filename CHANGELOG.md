@@ -4,6 +4,13 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+### Added
+- **Year view.** Switch Insights to Year to see the whole year: spending month by month against each month's budget, your average and biggest month, income and what's left over, each person's spending, and every category with a small chart of its twelve months. Tap a month to open it.
+- **Trends.** The Year view shows which everyday categories are creeping up or easing off, comparing your last few finished months with the ones before.
+- **Export to a spreadsheet.** Settings → Export saves a month, a year or all your transactions as a CSV file for Excel, Google Sheets, Numbers or LibreOffice, plus a year summary with a column per month. On Android you choose where it's saved; in the browser it goes to your downloads.
+
 ### Fixed
 - The Delete, Cancel and Save changes buttons on the edit screen are now the same height, and so are Download and Check now in Settings → Updates.
 - The update popup and Settings → Updates use a proper download icon.

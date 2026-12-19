@@ -146,6 +146,7 @@
         <a class="page" href="Adding-Expenses.html">Adding expenses</a>
         <a class="page" href="Insights.html">Insights</a>
         <a class="page" href="Activity.html">Activity</a>
+        <a class="page" href="Exporting.html">Exporting to a spreadsheet</a>
         <a class="page" href="Settings-and-Privacy.html">Settings and privacy mode</a>
         <a class="page" href="Troubleshooting.html">Troubleshooting</a>
         <a class="page" href="FAQ.html">FAQ</a>
@@ -174,6 +175,7 @@ npm test           # core tests: merging, rollover, torn lines, round-trips
 <p>While developing you can open <code>web/src/index.html</code> directly.</p>
 <h3 id="the-browser-walkthrough">The browser walkthrough<a class="headerlink" href="#the-browser-walkthrough" title="Link to this section">#</a></h3>
 <p><code>npm run e2e</code> drives the built page in Chromium through every screen and saves screenshots to <code>web/shots/</code>. It uses a real folder on disk (<code>web/.e2e-folder/</code>) through a stand-in for the folder picker.</p>
+<p>The screens start from <code>web/test/fixture/</code> (November and December). For the Year view, the walkthrough then adds January to November from <code>web/test/year-history/</code>, which <code>node test/make-year-history.mjs</code> generates. The Android walkthrough uses a copy of both folders in <code>android/app/src/test/resources/</code>; after regenerating, copy <code>year-history</code> there too.</p>
 <pre><code class="language-sh">npm install                                   # playwright-core, dev only
 CHROME_PATH=/usr/bin/google-chrome npm run e2e
 </code></pre>

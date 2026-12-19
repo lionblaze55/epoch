@@ -1,0 +1,20 @@
+{"op":"add","id":"fixed-cat_housing-2026-05","ts":"2026-05-03T10:15:00.000Z","date":"2026-05-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-05","ts":"2026-05-02T11:15:00.000Z","date":"2026-05-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":320.77,"note":""}
+{"op":"add","id":"h05-dini-0","ts":"2026-05-08T16:15:00.000Z","date":"2026-05-08","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":127.17,"note":"Coffee shop"}
+{"op":"add","id":"h05-dini-1","ts":"2026-05-10T17:15:00.000Z","date":"2026-05-10","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":120.13,"note":"Brunch"}
+{"op":"add","id":"h05-dini-2","ts":"2026-05-19T18:15:00.000Z","date":"2026-05-19","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":43.7,"note":"Pizza night"}
+{"op":"add","id":"h05-fun-0","ts":"2026-05-03T15:15:00.000Z","date":"2026-05-03","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":52.33,"note":"Books"}
+{"op":"add","id":"h05-fun-1","ts":"2026-05-08T16:15:00.000Z","date":"2026-05-08","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":34.06,"note":"Movies"}
+{"op":"add","id":"h05-fun-2","ts":"2026-05-17T17:15:00.000Z","date":"2026-05-17","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":53.54,"note":"Books"}
+{"op":"add","id":"h05-fun-3","ts":"2026-05-27T18:15:00.000Z","date":"2026-05-27","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":30.07,"note":"Board game"}
+{"op":"add","id":"h05-groc-0","ts":"2026-05-11T12:15:00.000Z","date":"2026-05-11","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":363.37,"note":"Trader Joe’s"}
+{"op":"add","id":"h05-groc-1","ts":"2026-05-22T13:15:00.000Z","date":"2026-05-22","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":430.85,"note":"Trader Joe’s"}
+{"op":"add","id":"h05-hous-0","ts":"2026-05-05T09:15:00.000Z","date":"2026-05-05","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":37.91,"note":"Cleaning stuff"}
+{"op":"add","id":"h05-hous-1","ts":"2026-05-14T10:15:00.000Z","date":"2026-05-14","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":38.54,"note":"Hardware store"}
+{"op":"add","id":"h05-hous-2","ts":"2026-05-17T11:15:00.000Z","date":"2026-05-17","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":25.55,"note":"Target"}
+{"op":"add","id":"h05-hous-3","ts":"2026-05-22T12:15:00.000Z","date":"2026-05-22","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":32.94,"note":"Cleaning stuff"}
+{"op":"add","id":"h05-kids-0","ts":"2026-05-11T13:15:00.000Z","date":"2026-05-11","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":135.39,"note":"School supplies"}
+{"op":"add","id":"h05-kids-1","ts":"2026-05-23T14:15:00.000Z","date":"2026-05-23","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":64.61,"note":"Swim lessons"}
+{"op":"add","id":"h05-savi-0","ts":"2026-05-08T09:15:00.000Z","date":"2026-05-08","device":"tablet-c2d1","author":"Me","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h05-tran-0","ts":"2026-05-07T14:15:00.000Z","date":"2026-05-07","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":134.84,"note":"Gas"}
+{"op":"add","id":"h05-tran-1","ts":"2026-05-22T15:15:00.000Z","date":"2026-05-22","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":107.13,"note":"Gas"}

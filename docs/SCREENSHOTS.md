@@ -50,6 +50,26 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights one person](screenshots/web-14-insights-one-person.webp)
 
+### Insights year
+
+![Insights year](screenshots/web-16-insights-year.webp)
+
+### Insights year full
+
+![Insights year full](screenshots/web-16a-insights-year-full.webp)
+
+### Insights year month tip
+
+![Insights year month tip](screenshots/web-16b-insights-year-month-tip.webp)
+
+### Insights year sorted by rise
+
+![Insights year sorted by rise](screenshots/web-16c-insights-year-sorted-by-rise.webp)
+
+### Insights year empty
+
+![Insights year empty](screenshots/web-16d-insights-year-empty.webp)
+
 ### Quickadd needs category
 
 ![Quickadd needs category](screenshots/web-20-quickadd-needs-category.webp)
@@ -165,6 +185,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Change folder confirm
 
 ![Change folder confirm](screenshots/web-71-change-folder-confirm.webp)
+
+### Settings export
+
+![Settings export](screenshots/web-74-settings-export.webp)
 
 ### Laptop 1280
 
@@ -284,6 +308,26 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights one person categories](screenshots/android-27-insights-one-person-categories.webp)
 
+### Insights year
+
+![Insights year](screenshots/android-28-insights-year.webp)
+
+### Insights year month tapped
+
+![Insights year month tapped](screenshots/android-28a-insights-year-month-tapped.webp)
+
+### Insights year trends
+
+![Insights year trends](screenshots/android-28b-insights-year-trends.webp)
+
+### Insights year categories
+
+![Insights year categories](screenshots/android-28c-insights-year-categories.webp)
+
+### Insights year empty
+
+![Insights year empty](screenshots/android-28e-insights-year-empty.webp)
+
 ### Plan
 
 ![Plan](screenshots/android-30-plan.webp)
@@ -379,6 +423,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Settings: updates
 
 ![Settings: updates](screenshots/android-75-settings-updates.webp)
+
+### Settings export
+
+![Settings export](screenshots/android-76-settings-export.webp)
 
 ### Clean add
 

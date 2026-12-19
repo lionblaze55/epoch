@@ -1,0 +1,24 @@
+{"op":"add","id":"fixed-cat_housing-2026-10","ts":"2026-10-03T10:15:00.000Z","date":"2026-10-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-10","ts":"2026-10-02T11:15:00.000Z","date":"2026-10-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":312.48,"note":""}
+{"op":"add","id":"h10-dini-0","ts":"2026-10-12T11:15:00.000Z","date":"2026-10-12","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":140.38,"note":"Tacos"}
+{"op":"add","id":"h10-dini-1","ts":"2026-10-26T12:15:00.000Z","date":"2026-10-26","device":"tablet-c2d1","author":"Wife","cat_id":"cat_dining","amount":255.62,"note":"Coffee shop"}
+{"op":"add","id":"h10-fun-0","ts":"2026-10-02T18:15:00.000Z","date":"2026-10-02","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":20.73,"note":"Books"}
+{"op":"add","id":"h10-fun-1","ts":"2026-10-08T09:15:00.000Z","date":"2026-10-08","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":22.06,"note":"Books"}
+{"op":"add","id":"h10-fun-2","ts":"2026-10-17T10:15:00.000Z","date":"2026-10-17","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":22.9,"note":"Movies"}
+{"op":"add","id":"h10-fun-3","ts":"2026-10-22T11:15:00.000Z","date":"2026-10-22","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":15.86,"note":"Concert tickets"}
+{"op":"add","id":"h10-fun-4","ts":"2026-10-26T12:15:00.000Z","date":"2026-10-26","device":"tablet-c2d1","author":"Me","cat_id":"cat_fun","amount":28.45,"note":"Concert tickets"}
+{"op":"add","id":"h10-groc-0","ts":"2026-10-06T12:15:00.000Z","date":"2026-10-06","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":131.33,"note":"Aldi"}
+{"op":"add","id":"h10-groc-1","ts":"2026-10-11T13:15:00.000Z","date":"2026-10-11","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":198.95,"note":"Trader Joe’s"}
+{"op":"add","id":"h10-groc-2","ts":"2026-10-16T14:15:00.000Z","date":"2026-10-16","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":284.87,"note":"Aldi"}
+{"op":"add","id":"h10-groc-3","ts":"2026-10-26T15:15:00.000Z","date":"2026-10-26","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":201.47,"note":"Costco"}
+{"op":"add","id":"h10-hous-0","ts":"2026-10-10T13:15:00.000Z","date":"2026-10-10","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":31.04,"note":"Hardware store"}
+{"op":"add","id":"h10-hous-1","ts":"2026-10-17T14:15:00.000Z","date":"2026-10-17","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":24.42,"note":"Target"}
+{"op":"add","id":"h10-hous-2","ts":"2026-10-27T15:15:00.000Z","date":"2026-10-27","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":13.49,"note":"Hardware store"}
+{"op":"add","id":"h10-kids-0","ts":"2026-10-09T16:15:00.000Z","date":"2026-10-09","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":117.91,"note":"Swim lessons"}
+{"op":"add","id":"h10-kids-1","ts":"2026-10-18T17:15:00.000Z","date":"2026-10-18","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":82.09,"note":"School supplies"}
+{"op":"add","id":"h10-savi-0","ts":"2026-10-18T13:15:00.000Z","date":"2026-10-18","device":"tablet-c2d1","author":"Me","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h10-tran-0","ts":"2026-10-02T16:15:00.000Z","date":"2026-10-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":54.5,"note":"Parking"}
+{"op":"add","id":"h10-tran-1","ts":"2026-10-07T17:15:00.000Z","date":"2026-10-07","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":39.71,"note":"Gas"}
+{"op":"add","id":"h10-tran-2","ts":"2026-10-13T18:15:00.000Z","date":"2026-10-13","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":31.41,"note":"Car wash"}
+{"op":"add","id":"h10-tran-3","ts":"2026-10-20T09:15:00.000Z","date":"2026-10-20","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":49.09,"note":"Gas"}
+{"op":"add","id":"h10-tran-4","ts":"2026-10-27T10:15:00.000Z","date":"2026-10-27","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":51.54,"note":"Car wash"}

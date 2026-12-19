@@ -1,0 +1,20 @@
+{"op":"add","id":"fixed-cat_housing-2026-04","ts":"2026-04-03T10:15:00.000Z","date":"2026-04-03","device":"tablet-c2d1","author":"Me","cat_id":"cat_housing","amount":2100,"note":""}
+{"op":"add","id":"fixed-cat_utilities-2026-04","ts":"2026-04-02T11:15:00.000Z","date":"2026-04-02","device":"tablet-c2d1","author":"Me","cat_id":"cat_utilities","amount":281.49,"note":""}
+{"op":"add","id":"h04-dini-0","ts":"2026-04-08T17:15:00.000Z","date":"2026-04-08","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":154.95,"note":"Brunch"}
+{"op":"add","id":"h04-dini-1","ts":"2026-04-21T18:15:00.000Z","date":"2026-04-21","device":"tablet-c2d1","author":"Me","cat_id":"cat_dining","amount":115.05,"note":"Tacos"}
+{"op":"add","id":"h04-fun-0","ts":"2026-04-12T17:15:00.000Z","date":"2026-04-12","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":70.38,"note":"Concert tickets"}
+{"op":"add","id":"h04-fun-1","ts":"2026-04-26T18:15:00.000Z","date":"2026-04-26","device":"tablet-c2d1","author":"Wife","cat_id":"cat_fun","amount":111.62,"note":"Concert tickets"}
+{"op":"add","id":"h04-groc-0","ts":"2026-04-02T12:15:00.000Z","date":"2026-04-02","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":229.92,"note":"Costco"}
+{"op":"add","id":"h04-groc-1","ts":"2026-04-18T13:15:00.000Z","date":"2026-04-18","device":"tablet-c2d1","author":"Wife","cat_id":"cat_groceries","amount":278.08,"note":"Costco"}
+{"op":"add","id":"h04-groc-2","ts":"2026-04-23T14:15:00.000Z","date":"2026-04-23","device":"tablet-c2d1","author":"Me","cat_id":"cat_groceries","amount":297.13,"note":"Aldi"}
+{"op":"add","id":"h04-hous-0","ts":"2026-04-09T09:15:00.000Z","date":"2026-04-09","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":55.09,"note":"Cleaning stuff"}
+{"op":"add","id":"h04-hous-1","ts":"2026-04-17T10:15:00.000Z","date":"2026-04-17","device":"tablet-c2d1","author":"Me","cat_id":"cat_household","amount":37.94,"note":"Target"}
+{"op":"add","id":"h04-hous-2","ts":"2026-04-25T11:15:00.000Z","date":"2026-04-25","device":"tablet-c2d1","author":"Wife","cat_id":"cat_household","amount":30.5,"note":"Cleaning stuff"}
+{"op":"add","id":"h04-kids-0","ts":"2026-04-04T12:15:00.000Z","date":"2026-04-04","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":29.61,"note":"School supplies"}
+{"op":"add","id":"h04-kids-1","ts":"2026-04-09T13:15:00.000Z","date":"2026-04-09","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":52.61,"note":"Birthday present"}
+{"op":"add","id":"h04-kids-2","ts":"2026-04-12T14:15:00.000Z","date":"2026-04-12","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":37.99,"note":"School supplies"}
+{"op":"add","id":"h04-kids-3","ts":"2026-04-20T15:15:00.000Z","date":"2026-04-20","device":"tablet-c2d1","author":"Me","cat_id":"cat_kids","amount":45.93,"note":"Shoes"}
+{"op":"add","id":"h04-kids-4","ts":"2026-04-23T16:15:00.000Z","date":"2026-04-23","device":"tablet-c2d1","author":"Wife","cat_id":"cat_kids","amount":33.86,"note":"School supplies"}
+{"op":"add","id":"h04-savi-0","ts":"2026-04-23T09:15:00.000Z","date":"2026-04-23","device":"tablet-c2d1","author":"Me","cat_id":"cat_savings","amount":1000,"note":"Savings transfer"}
+{"op":"add","id":"h04-tran-0","ts":"2026-04-12T15:15:00.000Z","date":"2026-04-12","device":"tablet-c2d1","author":"Me","cat_id":"cat_transport","amount":141.65,"note":"Gas"}
+{"op":"add","id":"h04-tran-1","ts":"2026-04-15T16:15:00.000Z","date":"2026-04-15","device":"tablet-c2d1","author":"Wife","cat_id":"cat_transport","amount":87.2,"note":"Gas"}

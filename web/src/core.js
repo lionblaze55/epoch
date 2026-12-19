@@ -789,6 +789,168 @@
     };
   }
 
+  // ───────────────────────── year view ─────────────────────────
+  const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const TREND_RECENT_MONTHS = 3;
+
+  /** Wraps a loader so many month views in a row read and parse each file once. */
+  function memoLoader(loader) {
+    const plans = new Map(), events = new Map();
+    let planMonths = null;
+    return {
+      plan(m) { if (!plans.has(m)) plans.set(m, loader.plan(m)); return plans.get(m); },
+      events(m) { if (!events.has(m)) events.set(m, loader.events(m)); return events.get(m); },
+      planMonths() { if (!planMonths) planMonths = loader.planMonths() || []; return planMonths; }
+    };
+  }
+
+  /**
+   * A calendar year at a glance. Each month up to today is worked out exactly like the month view
+   * (rollover, carried-forward plans, uncategorized spending), so the numbers always agree with it.
+   * "Complete" months are finished months that have a plan or spending; averages and trends use
+   * only those, so a half-finished month never drags them down.
+   */
+  function computeYearView(year, loader, now) {
+    const L = memoLoader(loader);
+    const curMonth = localMonth(now);
+    const months = [];
+    const cats = new Map();
+    const people = new Map();
+    let sharedBills = 0;
+
+    function catEntry(id) {
+      if (!cats.has(id)) cats.set(id, { id: id, name: '', color: '', icon: 'tag', fixed: false, monthly: new Array(12).fill(null), total: 0, budget: 0 });
+      return cats.get(id);
+    }
+
+    for (let i = 0; i < 12; i++) {
+      const m = String(year) + '-' + pad(i + 1, 2);
+      if (m > curMonth) {
+        months.push({ month: m, short: MONTH_SHORT[i], state: 'future', hasData: false, hasPlan: false, spent: 0, budget: 0, income: 0 });
+        continue;
+      }
+      const v = computeMonthView(m, L, now);
+      const hasData = !!v.plan || v.transactions.length > 0;
+      months.push({
+        month: m, short: MONTH_SHORT[i], state: m === curMonth ? 'current' : 'past', hasData: hasData, hasPlan: !!v.plan,
+        spent: v.totals.spent, budget: v.plan ? v.totals.effective : 0, income: v.totals.income
+      });
+      v.categories.forEach(function (c) {
+        const e = catEntry(c.id);
+        e.name = c.name; e.color = c.color; e.icon = c.icon; e.fixed = !!c.fixed_recurring;
+        e.monthly[i] = c.spent; e.total += c.spent; e.budget += c.effective;
+      });
+      if (v.uncategorizedSpent !== 0) {
+        const e = catEntry(UNCATEGORIZED_ID);
+        e.name = 'Uncategorized'; e.color = UNCATEGORIZED_COLOR; e.icon = 'tag';
+        e.monthly[i] = v.uncategorizedSpent; e.total += v.uncategorizedSpent;
+      }
+      v.byPerson.forEach(function (p) {
+        if (!people.has(p.name)) people.set(p.name, { name: p.name, spent: 0, count: 0 });
+        const e = people.get(p.name);
+        e.spent += p.spent; e.count += p.count;
+      });
+      sharedBills += v.sharedBills;
+    }
+
+    const complete = [];
+    months.forEach(function (mo, i) { if (mo.state === 'past' && mo.hasData) complete.push(i); });
+    const n = complete.length;
+    const recentN = Math.min(TREND_RECENT_MONTHS, Math.floor(n / 2));
+    const earlier = complete.slice(0, n - recentN), recent = complete.slice(n - recentN);
+
+    function cmpStr(a, b) { return a < b ? -1 : (a > b ? 1 : 0); }
+    const categories = Array.from(cats.values()).map(function (c) {
+      months.forEach(function (mo, i) { if (mo.hasData && mo.state !== 'future' && c.monthly[i] === null) c.monthly[i] = 0; });
+      let completeSum = 0, recentSum = 0, earlierSum = 0;
+      complete.forEach(function (i) { completeSum += c.monthly[i]; });
+      recent.forEach(function (i) { recentSum += c.monthly[i]; });
+      earlier.forEach(function (i) { earlierSum += c.monthly[i]; });
+      const avg = n > 0 ? Math.round(completeSum / n) : null;
+      let trendPct = null;
+      if (recentN > 0 && earlierSum > 0) {
+        const r = recentSum / recentN, e = earlierSum / earlier.length;
+        trendPct = Math.round((r - e) * 100 / e);
+      }
+      return {
+        id: c.id, name: c.name, color: c.color, icon: c.icon, fixed: c.fixed, monthly: c.monthly,
+        total: c.total, budget: c.budget, avg: avg,
+        recentAvg: recentN > 0 ? Math.round(recentSum / recentN) : null,
+        earlierAvg: recentN > 0 ? Math.round(earlierSum / earlier.length) : null, trendPct: trendPct
+      };
+    }).filter(function (c) { return c.total !== 0 || c.budget !== 0; })
+      .sort(function (a, b) { return b.total - a.total || cmpStr(a.id, b.id); });
+
+    let spent = 0, budget = 0, income = 0, completeSpent = 0;
+    months.forEach(function (mo) { spent += mo.spent; budget += mo.budget; income += mo.income; });
+    complete.forEach(function (i) { completeSpent += months[i].spent; });
+
+    return {
+      year: Number(year),
+      isCurrentYear: String(year) === curMonth.slice(0, 4),
+      months: months,
+      totals: { spent: spent, budget: budget, income: income, saved: income - spent },
+      completeMonths: n,
+      avgMonthly: n > 0 ? Math.round(completeSpent / n) : null,
+      trendRecentMonths: recentN,
+      trendEarlierMonths: earlier.length,
+      categories: categories,
+      people: Array.from(people.values()).sort(function (a, b) { return b.spent - a.spent || cmpStr(a.name, b.name); }),
+      sharedBills: sharedBills
+    };
+  }
+
+  /** All transactions of the given months (month views, so categories and people are resolved), oldest first. */
+  function transactionsForMonths(monthList, loader, now) {
+    const L = memoLoader(loader);
+    const out = [];
+    monthList.forEach(function (m) { computeMonthView(m, L, now).transactions.forEach(function (t) { out.push(t); }); });
+    return out.sort(function (a, b) {
+      return a.date < b.date ? -1 : (a.date > b.date ? 1 : (tsMillis(a.ts) - tsMillis(b.ts)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
+    });
+  }
+
+  // ───────────────────────── CSV export ─────────────────────────
+  // Opens cleanly in Excel, Google Sheets, Numbers and LibreOffice: UTF-8 with a byte-order mark,
+  // CRLF line endings, amounts as plain numbers so they add up. Text that a spreadsheet would treat
+  // as a formula (starting with = + - @) gets a leading apostrophe.
+  const CSV_BOM = '\uFEFF';
+  function csvText(v) {
+    let s = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+  function csvAmount(cents) {
+    if (cents === null || cents === undefined) return '';
+    const neg = cents < 0; const a = Math.abs(cents);
+    return (neg ? '-' : '') + Math.floor(a / 100) + '.' + pad(a % 100, 2);
+  }
+  function csvJoin(rows) { return CSV_BOM + rows.map(function (r) { return r.join(','); }).join('\r\n') + '\r\n'; }
+
+  function transactionsCsv(txs) {
+    const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID']];
+    txs.forEach(function (t) {
+      rows.push([t.date, csvText(t.catName), csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy || ''), csvText(t.id)]);
+    });
+    return csvJoin(rows);
+  }
+
+  function yearCsv(y) {
+    const head = ['Category'].concat(MONTH_SHORT.map(function (s) { return s + ' ' + y.year; }), ['Total', 'Monthly average', 'Budget']);
+    const rows = [head];
+    y.categories.forEach(function (c) {
+      rows.push([csvText(c.name)].concat(c.monthly.map(csvAmount), [csvAmount(c.total), csvAmount(c.avg), csvAmount(c.budget)]));
+    });
+    function monthRow(label, key, total, avg) {
+      return [label].concat(y.months.map(function (mo) { return mo.state === 'future' || !mo.hasData ? '' : csvAmount(mo[key]); }), [csvAmount(total), csvAmount(avg), '']);
+    }
+    rows.push(monthRow('Total spent', 'spent', y.totals.spent, y.avgMonthly));
+    rows.push(monthRow('Budget', 'budget', y.totals.budget, null));
+    rows.push(monthRow('Income', 'income', y.totals.income, null));
+    return csvJoin(rows);
+  }
+
   return {
     TX_FILE_RE: TX_FILE_RE, PLAN_FILE_RE: PLAN_FILE_RE, PALETTE: PALETTE,
     ICON_KEYS: ICON_KEYS, guessIcon: guessIcon, resolveIcon: resolveIcon,
@@ -807,6 +969,8 @@
     starterCategories: starterCategories, newPlan: newPlan,
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
     makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
-    serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView
+    serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView,
+    MONTH_SHORT: MONTH_SHORT, computeYearView: computeYearView, transactionsForMonths: transactionsForMonths,
+    transactionsCsv: transactionsCsv, yearCsv: yearCsv, csvText: csvText, csvAmount: csvAmount
   };
 });

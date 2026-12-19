@@ -88,7 +88,8 @@ internal fun MainScaffold(state: UiState, vm: BudgetViewModel, snackbar: Snackba
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Banners(state)
-            state.update?.takeIf { it.available && state.updatePopupOn && !state.updatePopupDismissed }?.let { UpdatePopup(it, vm) }
+            ExportSaver(state, vm)
+    state.update?.takeIf { it.available && state.updatePopupOn && !state.updatePopupDismissed }?.let { UpdatePopup(it, vm) }
             Box(Modifier.weight(1f)) {
                 when (state.tab) {
                     Tab.JOT -> JotScreen(state, vm)

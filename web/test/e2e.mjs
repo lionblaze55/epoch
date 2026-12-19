@@ -302,6 +302,59 @@ try {
   await shot(page, '93-clean-activity-1920', { width: 1920, height: 1080 });
   await page.click('.nav-item[data-view="insights"]');
 
+  // ── Year view: the rest of the year arrives from a tablet ──
+  for (const f of fs.readdirSync(path.join(here, 'year-history'))) fs.copyFileSync(path.join(here, 'year-history', f), path.join(FOLDER, f));
+  await sleep(3500);
+  await page.click('#modeYear');
+  await page.waitForSelector('#yearHero');
+  await shot(page, '16-insights-year');
+  await shot(page, '16a-insights-year-full', { height: 1750 });
+  await page.hover('g.ym[data-month="2026-11"]');
+  await page.waitForSelector('#yearTip:has-text("November 2026")');
+  await shot(page, '16b-insights-year-month-tip');
+  await page.selectOption('#yearSort', 'rise');
+  await page.evaluate(() => document.querySelector('#yearCategories').scrollIntoView());
+  await shot(page, '16c-insights-year-sorted-by-rise');
+  const firstRow = await page.textContent('#yearCategories .yc-row b');
+  if (firstRow !== 'Dining Out') throw new Error('rise sort: expected Dining Out first, got ' + firstRow);
+  await page.click('#yearPrev');
+  await page.waitForSelector('text=Nothing in 2025 yet');
+  await shot(page, '16d-insights-year-empty');
+  await page.click('#yearNext');
+  await page.waitForSelector('#yearHero');
+  // Clicking a month opens it.
+  await page.click('g.ym[data-month="2026-08"]');
+  await page.waitForSelector('#monthLabel:text-is("August 2026")');
+  await page.waitForSelector('#modeMonth.active');
+  await page.click('#thisMonth');
+  await page.waitForSelector('#monthLabel:text-is("December 2026")');
+
+  // ── CSV export ──
+  async function download(sel) {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click(sel)]);
+    const text = fs.readFileSync(await dl.path(), 'utf8');
+    return { name: dl.suggestedFilename(), text: text };
+  }
+  await page.click('#modeYear');
+  await page.waitForSelector('#yearHero');
+  const sum = await download('#exportYear');
+  if (sum.name !== 'epoch-2026-summary.csv' || !sum.text.startsWith('\uFEFFCategory,Jan 2026,')) throw new Error('summary export: ' + sum.name + ' ' + sum.text.slice(0, 40));
+  if (!/\r\nDining Out,[\d.]+,/.test(sum.text)) throw new Error('summary export has no Dining Out row');
+  await page.click('#modeMonth');
+  await page.click('.nav-item[data-view="settings"]');
+  await page.evaluate(() => document.querySelector('#exportAll').scrollIntoView({ block: 'center' }));
+  await shot(page, '74-settings-export');
+  const month = await download('#exportMonth');
+  const all = await download('#exportAll');
+  const monthRows = month.text.trim().split('\r\n').length - 1;
+  const allRows = all.text.trim().split('\r\n').length - 1;
+  if (month.name !== 'epoch-transactions-2026-12.csv' || !month.text.startsWith('\uFEFFDate,Category,Amount,Note,Person,Logged by,ID\r\n')) throw new Error('month export header');
+  if (!(allRows > monthRows && monthRows > 5)) throw new Error('export rows: month ' + monthRows + ', all ' + allRows);
+  if (!/\r\n2026-01-\d\d,/.test(all.text)) throw new Error('all export misses January');
+  await page.waitForSelector('#toast:has-text("epoch-transactions-all.csv")');
+  console.log('exports: summary ok, month', monthRows, 'rows, all', allRows, 'rows');
+  await page.click('.nav-item[data-view="insights"]');
+
   // ── Browser restart: folder remembered, one click to re-grant ──
   const page2 = await ctx.newPage();
   await page.close();

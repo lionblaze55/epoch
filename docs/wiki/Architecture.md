@@ -18,7 +18,7 @@ epoch/
 
 | Web | Android | What it does |
 |---|---|---|
-| `web/src/core.js` | `core/Ledger.kt` | Parsing logs, the [merge rules](How-Sync-Works.md#the-merge-rules), [budget maths](Budget-Maths.md), writing files, icon guessing |
+| `web/src/core.js` | `core/Ledger.kt` | Parsing logs, the [merge rules](How-Sync-Works.md#the-merge-rules), [budget maths](Budget-Maths.md) for a month and a year, CSV export, writing files, icon guessing |
 
 Both take the raw file contents and produce a "month view": the plan, every category with its carry, spending and status, the merged transactions, warnings, and which plan the Add screen should use. Neither touches storage directly, which keeps them easy to test.
 

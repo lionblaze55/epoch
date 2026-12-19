@@ -58,17 +58,22 @@ import app.epoch.budget.core.TxView
 @Composable
 fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
     val view = state.view ?: return
-    if (view.plan == null && view.transactions.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState("pie", "Nothing to compare yet", "Plan how ${view.monthLabel}'s income should be split, then add spending as it happens.") {
-                PrimaryButton("Plan ${view.monthLabel}", icon = "pie") { vm.selectTab(Tab.PLAN) }
-            }
-        }
-        return
-    }
     val privacy = state.privacy
     var rings by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("insights-list"), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "mode") { InsightModeBar(state, vm) }
+        if (state.insightYear) {
+            yearItems(state, vm)
+            return@LazyColumn
+        }
+        if (view.plan == null && view.transactions.isEmpty()) {
+            item(key = "empty") {
+                EmptyState("pie", "Nothing to compare yet", "Plan how ${view.monthLabel}'s income should be split, then add spending as it happens.", Modifier.padding(top = 60.dp)) {
+                    PrimaryButton("Plan ${view.monthLabel}", icon = "pie") { vm.selectTab(Tab.PLAN) }
+                }
+            }
+            return@LazyColumn
+        }
         // Per-person insights: pick someone to see only their spending.
         val persons = view.byPerson.filter { it.name.isNotEmpty() }
         val person = state.insightPerson

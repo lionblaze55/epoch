@@ -160,6 +160,40 @@ data class MonthView(
     val compare: Compare = Compare(false, 0, 0, 0),
 )
 
+/** One month of a [YearView]. state: "past", "current" or "future" (not computed). */
+data class MonthSummary(
+    val month: String, val short: String, val state: String, val hasData: Boolean, val hasPlan: Boolean,
+    val spent: Long, val budget: Long, val income: Long,
+)
+
+/**
+ * A category across the year. [monthly] has 12 entries: null for months still to come or with no data.
+ * [avg] covers complete months; [trendPct] compares the last few complete months with the ones before.
+ */
+data class YearCategory(
+    val id: String, val name: String, val color: String, val icon: String, val fixed: Boolean,
+    val monthly: List<Long?>, val total: Long, val budget: Long, val avg: Long?, val recentAvg: Long?, val earlierAvg: Long?,
+    val trendPct: Int?,
+)
+
+data class YearPerson(val name: String, val spent: Long, val count: Int)
+
+data class YearTotals(val spent: Long, val budget: Long, val income: Long, val saved: Long)
+
+data class YearView(
+    val year: Int,
+    val isCurrentYear: Boolean,
+    val months: List<MonthSummary>,
+    val totals: YearTotals,
+    val completeMonths: Int,
+    val avgMonthly: Long?,
+    val trendRecentMonths: Int,
+    val trendEarlierMonths: Int,
+    val categories: List<YearCategory>,
+    val people: List<YearPerson>,
+    val sharedBills: Long,
+)
+
 data class PlanRead(val json: JSONObject?, val error: String?)
 data class EventsRead(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean, val files: List<String>)
 
@@ -971,5 +1005,159 @@ object Ledger {
             sharedBills = sharedBills,
             compare = compare,
         )
+    }
+
+    // ───────────────────────── year view ─────────────────────────
+    val MONTH_SHORT = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private const val TREND_RECENT_MONTHS = 3
+
+    /** Wraps a loader so many month views in a row read and parse each file once. */
+    fun memoLoader(loader: MonthLoader): MonthLoader = object : MonthLoader {
+        private val plans = HashMap<String, PlanRead>()
+        private val events = HashMap<String, EventsRead>()
+        private var months: List<String>? = null
+        override fun plan(month: String) = plans.getOrPut(month) { loader.plan(month) }
+        override fun events(month: String) = events.getOrPut(month) { loader.events(month) }
+        override fun planMonths() = months ?: loader.planMonths().also { months = it }
+    }
+
+    /**
+     * A calendar year at a glance. Each month up to today is worked out exactly like the month view, so
+     * the numbers always agree with it. Averages and trends use complete months only (finished months
+     * with a plan or spending). Mirrors computeYearView in core.js.
+     */
+    fun computeYearView(year: Int, loader: MonthLoader, today: LocalDate = LocalDate.now()): YearView {
+        val l = memoLoader(loader)
+        val curMonth = localMonth(today)
+        val months = ArrayList<MonthSummary>()
+        class Acc(val id: String) {
+            var name = ""; var color = ""; var icon = "tag"; var fixed = false
+            val monthly = arrayOfNulls<Long>(12); var total = 0L; var budget = 0L
+        }
+        val cats = LinkedHashMap<String, Acc>()
+        val people = LinkedHashMap<String, LongArray>() // spent, count
+        var sharedBills = 0L
+
+        for (i in 0 until 12) {
+            val m = "$year-" + (i + 1).toString().padStart(2, '0')
+            if (m > curMonth) {
+                months += MonthSummary(m, MONTH_SHORT[i], "future", false, false, 0, 0, 0)
+                continue
+            }
+            val v = computeMonthView(m, l, today)
+            val hasData = v.plan != null || v.transactions.isNotEmpty()
+            months += MonthSummary(
+                m, MONTH_SHORT[i], if (m == curMonth) "current" else "past", hasData, v.plan != null,
+                v.totals.spent, if (v.plan != null) v.totals.effective else 0, v.totals.income,
+            )
+            for (c in v.categories) {
+                val e = cats.getOrPut(c.id) { Acc(c.id) }
+                e.name = c.name; e.color = c.color; e.icon = c.icon; e.fixed = c.fixedRecurring
+                e.monthly[i] = c.spent; e.total += c.spent; e.budget += c.effective
+            }
+            if (v.uncategorizedSpent != 0L) {
+                val e = cats.getOrPut(UNCATEGORIZED_ID) { Acc(UNCATEGORIZED_ID) }
+                e.name = "Uncategorized"; e.color = UNCATEGORIZED_COLOR; e.icon = "tag"
+                e.monthly[i] = v.uncategorizedSpent; e.total += v.uncategorizedSpent
+            }
+            for (p in v.byPerson) {
+                val a = people.getOrPut(p.name) { LongArray(2) }
+                a[0] += p.spent; a[1] += p.count.toLong()
+            }
+            sharedBills += v.sharedBills
+        }
+
+        val complete = months.indices.filter { months[it].state == "past" && months[it].hasData }
+        val n = complete.size
+        val recentN = minOf(TREND_RECENT_MONTHS, n / 2)
+        val earlier = complete.subList(0, n - recentN)
+        val recent = complete.subList(n - recentN, n)
+
+        val categories = cats.values.map { c ->
+            for (i in 0 until 12) if (months[i].hasData && months[i].state != "future" && c.monthly[i] == null) c.monthly[i] = 0L
+            val completeSum = complete.sumOf { c.monthly[it]!! }
+            val recentSum = recent.sumOf { c.monthly[it]!! }
+            val earlierSum = earlier.sumOf { c.monthly[it]!! }
+            val trend = if (recentN > 0 && earlierSum > 0) {
+                val r = recentSum.toDouble() / recentN
+                val e = earlierSum.toDouble() / earlier.size
+                Math.round((r - e) * 100 / e).toInt()
+            } else null
+            YearCategory(
+                c.id, c.name, c.color, c.icon, c.fixed, c.monthly.toList(), c.total, c.budget,
+                if (n > 0) Math.round(completeSum.toDouble() / n) else null,
+                if (recentN > 0) Math.round(recentSum.toDouble() / recentN) else null,
+                if (recentN > 0) Math.round(earlierSum.toDouble() / earlier.size) else null,
+                trend,
+            )
+        }.filter { it.total != 0L || it.budget != 0L }
+            .sortedWith(compareByDescending<YearCategory> { it.total }.thenBy { it.id })
+
+        val spent = months.sumOf { it.spent }
+        val budget = months.sumOf { it.budget }
+        val income = months.sumOf { it.income }
+        val completeSpent = complete.sumOf { months[it].spent }
+        return YearView(
+            year = year,
+            isCurrentYear = year.toString() == curMonth.substring(0, 4),
+            months = months,
+            totals = YearTotals(spent, budget, income, income - spent),
+            completeMonths = n,
+            avgMonthly = if (n > 0) Math.round(completeSpent.toDouble() / n) else null,
+            trendRecentMonths = recentN,
+            trendEarlierMonths = earlier.size,
+            categories = categories,
+            people = people.map { (k, a) -> YearPerson(k, a[0], a[1].toInt()) }
+                .sortedWith(compareByDescending<YearPerson> { it.spent }.thenBy { it.name }),
+            sharedBills = sharedBills,
+        )
+    }
+
+    /** All transactions of the given months (categories and people resolved), oldest first. */
+    fun transactionsForMonths(monthList: List<String>, loader: MonthLoader, today: LocalDate = LocalDate.now()): List<TxView> {
+        val l = memoLoader(loader)
+        return monthList.flatMap { computeMonthView(it, l, today).transactions }
+            .sortedWith(compareBy<TxView> { it.date }.thenBy { tsMillis(it.ts) }.thenBy { it.id })
+    }
+
+    // ───────────────────────── CSV export ─────────────────────────
+    // UTF-8 with a byte-order mark, CRLF, plain-number amounts; text a spreadsheet would run as a
+    // formula gets a leading apostrophe. Mirrors core.js.
+    private const val CSV_BOM = "\uFEFF"
+    private val CSV_FORMULA = Regex("^[=+\\-@\t\r]")
+    private val CSV_QUOTE = Regex("[\",\r\n]")
+
+    fun csvText(v: String?): String {
+        var s = v ?: ""
+        if (CSV_FORMULA.containsMatchIn(s)) s = "'" + s
+        if (CSV_QUOTE.containsMatchIn(s)) s = "\"" + s.replace("\"", "\"\"") + "\""
+        return s
+    }
+
+    fun csvAmount(cents: Long?): String {
+        if (cents == null) return ""
+        val a = Math.abs(cents)
+        return (if (cents < 0) "-" else "") + (a / 100) + "." + (a % 100).toString().padStart(2, '0')
+    }
+
+    private fun csvJoin(rows: List<List<String>>) = CSV_BOM + rows.joinToString("\r\n") { it.joinToString(",") } + "\r\n"
+
+    fun transactionsCsv(txs: List<TxView>): String {
+        val rows = ArrayList<List<String>>()
+        rows += listOf("Date", "Category", "Amount", "Note", "Person", "Logged by", "ID")
+        for (t in txs) rows += listOf(t.date, csvText(t.catName), csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy), csvText(t.id))
+        return csvJoin(rows)
+    }
+
+    fun yearCsv(y: YearView): String {
+        val rows = ArrayList<List<String>>()
+        rows += listOf("Category") + MONTH_SHORT.map { "$it ${y.year}" } + listOf("Total", "Monthly average", "Budget")
+        for (c in y.categories) rows += listOf(csvText(c.name)) + c.monthly.map { csvAmount(it) } + listOf(csvAmount(c.total), csvAmount(c.avg), csvAmount(c.budget))
+        fun monthRow(label: String, value: (MonthSummary) -> Long, total: Long, avg: Long?) =
+            listOf(label) + y.months.map { if (it.state == "future" || !it.hasData) "" else csvAmount(value(it)) } + listOf(csvAmount(total), csvAmount(avg), "")
+        rows += monthRow("Total spent", { it.spent }, y.totals.spent, y.avgMonthly)
+        rows += monthRow("Budget", { it.budget }, y.totals.budget, null)
+        rows += monthRow("Income", { it.income }, y.totals.income, null)
+        return csvJoin(rows)
     }
 }
