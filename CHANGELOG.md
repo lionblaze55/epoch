@@ -4,6 +4,8 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-18
+
 ### Added
 - **Settings → Devices.** Lists every device that has written to the budget folder, with when it was last used, how many entries it has, who used it and which months. **Move into this device** tidies away an old one: its entries are copied into this device's logs, checked, and only then are its files deleted, so your budget doesn't change. **Tidy up** does this for every device not used in 30 days.
 
