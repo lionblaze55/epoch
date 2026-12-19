@@ -552,3 +552,11 @@ svg.spark { width: 130px; height: 30px; display: block; }
   .yc-head span:nth-child(2), .yc-head span:nth-child(4), .yc-row svg.spark, .yc-row .yc-num.muted { display: none; }
   svg.spark { width: 90px; }
 }
+
+/* ───────── Settings: devices ───────── */
+.device-list { display: grid; gap: 8px; margin-top: 12px; }
+.device { display: grid; gap: 3px; padding: 11px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13.5px; }
+.device .btn { justify-self: start; margin-top: 6px; }
+.device-top { display: flex; align-items: center; gap: 8px; }
+.device-top .ic { color: var(--muted); }
+.device-top .pill { margin-left: auto; background: var(--surface-3); color: var(--muted); font-size: 11px; padding: 2px 8px; border-radius: 999px; }

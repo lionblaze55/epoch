@@ -182,6 +182,11 @@ class SyncFolder(context: Context, val treeUri: Uri) {
         }
     }
 
+    /** Deletes a file from the folder (used only to tidy away an old device's logs after moving them). */
+    fun delete(entry: Entry) {
+        if (!DocumentsContract.deleteDocument(resolver, uriOf(entry))) throw IOException("Couldn't delete ${entry.name}")
+    }
+
     /** Whole-file write (plan files). "wt" truncates; plain "w" does not on some Android versions. */
     fun writeText(name: String, text: String, knownDocId: String? = null) {
         val bytes = text.toByteArray(Charsets.UTF_8)

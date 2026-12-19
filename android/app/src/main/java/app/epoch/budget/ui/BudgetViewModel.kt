@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.epoch.budget.core.Category
 import app.epoch.budget.core.Ledger
 import app.epoch.budget.core.YearView
+import app.epoch.budget.core.DeviceSummary
 import app.epoch.budget.core.MonthView
 import app.epoch.budget.core.Plan
 import app.epoch.budget.core.TxView
@@ -111,6 +112,9 @@ data class UiState(
     val yearSort: YearSort = YearSort.TOTAL,
     /** A CSV export built and waiting for a save location. */
     val pendingExport: PendingExport? = null,
+    /** Every device with logs in the folder (Settings → Devices); null until Settings is opened. */
+    val devices: List<DeviceSummary>? = null,
+    val devicesBusy: Boolean = false,
 ) {
     val shownYear: Int get() = year ?: month.substring(0, 4).toInt()
 
@@ -335,6 +339,46 @@ class BudgetViewModel @JvmOverloads constructor(
     fun selectTab(tab: Tab) {
         if (_state.value.tab == Tab.PLAN && tab != Tab.PLAN) viewModelScope.launch { flushSave() }
         _state.update { it.copy(tab = tab) }
+        if (tab == Tab.SETTINGS) loadDevices()
+    }
+
+    // ───────────────────────── devices ─────────────────────────
+    fun loadDevices() {
+        val r = repo ?: return
+        viewModelScope.launch {
+            try {
+                val d = withContext(Dispatchers.IO) { ioMutex.withLock { r.devices() } }
+                _state.update { it.copy(devices = d) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                msg("Couldn't list devices: ${e.message}", true)
+            }
+        }
+    }
+
+    /** Moves the given devices' entries into this device's logs and removes their files (see BudgetRepository.absorbDevice). */
+    fun absorbDevices(ids: List<String>) {
+        val r = repo ?: return
+        if (ids.isEmpty()) return
+        _state.update { it.copy(devicesBusy = true) }
+        viewModelScope.launch {
+            var moved = 0
+            var files = 0
+            try {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    ioMutex.withLock { ids.forEach { val (m, f) = r.absorbDevice(it); moved += m; files += f } }
+                }
+                msg("Moved ${plural(moved, "entry")} into this device and removed ${plural(files, "old file")}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                msg("Stopped: ${e.message}", true)
+            }
+            _state.update { it.copy(devicesBusy = false) }
+            reloadNow()
+            loadDevices()
+        }
     }
 
     fun setMonth(month: String) {
@@ -376,6 +420,7 @@ class BudgetViewModel @JvmOverloads constructor(
                 )
             }
             if (_state.value.insightYear) refreshYear()
+            if (_state.value.tab == Tab.SETTINGS && _state.value.devices != null) loadDevices()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -439,6 +439,68 @@ class WalkthroughTest {
         shot("76-settings-export")
     }
 
+    @Test
+    fun devices() {
+        val (vm, dir) = startApp(clean = true)
+        // Like a folder after a few reinstalls: two phone ids nobody uses any more, plus the laptop (linux-3fa1).
+        fun add(id: String, ts: String, date: String, cat: String, amount: String, author: String, note: String) =
+            """{"op":"add","id":"$id","ts":"$ts","date":"$date","device":"x","author":"$author","cat_id":"$cat","amount":$amount,"note":"$note"}"""
+        File(dir, "tx-android-020f-2026-10.jsonl").writeText(
+            add("o1", "2026-10-03T12:00:00.000Z", "2026-10-03", "cat_groceries", "84.5", "Wife", "Costco") + "\n" +
+                add("o2", "2026-10-09T12:00:00.000Z", "2026-10-09", "cat_dining", "31", "Me", "Pho") + "\n" +
+                """{"op":"edit","id":"e1","ts":"2026-10-10T12:00:00.000Z","target_id":"o2","device":"x","amount":33.25}""" + "\n" + "{\"op\":\"add\",broken\n")
+        File(dir, "tx-android-020f-2026-11.jsonl").writeText(add("o3", "2026-11-02T12:00:00.000Z", "2026-11-02", "cat_fun", "45", "Wife", "Concert") + "\n")
+        File(dir, "tx-android-2614-2026-10.jsonl").writeText(add("o4", "2026-10-20T12:00:00.000Z", "2026-10-20", "cat_kids", "60", "Wife", "Shoes") + "\n")
+
+        fun spent(month: String): Pair<Long, Int> {
+            vm.setMonth(month)
+            waitFor("$month loaded") { vm.state.value.view?.month == month }
+            return vm.state.value.view!!.let { it.totals.spent to it.transactions.size }
+        }
+        vm.reload()
+        val before = listOf("2026-10", "2026-11", "2026-12").associateWith { spent(it) }
+        assertEquals(8450L + 3325L + 6000L, before["2026-10"]!!.first)
+
+        nav("Settings")
+        waitFor("devices listed") { vm.state.value.devices?.size == 4 }
+        settle()
+        list().performScrollToNode(hasTestTag("tidy-old"))
+        shot("77-settings-devices")
+        compose.onNodeWithTag("tidy-old").performClick()
+        compose.onNodeWithTag("move-dialog").assertExists()
+        shot("77a-settings-devices-tidy-confirm")
+        compose.onNodeWithTag("move-confirm").performClick()
+        waitFor("old devices moved") { vm.state.value.devices?.map { it.device } == listOf("android-a8f3", "linux-3fa1") && !vm.state.value.devicesBusy }
+        settle()
+        list().performScrollToNode(hasTestTag("device-linux-3fa1"))
+        shot("77b-settings-devices-tidied")
+
+        // The old files are gone, their lines live on in this device's logs, and every month adds up the same.
+        assertTrue(dir.list()!!.none { it.contains("020f") || it.contains("2614") })
+        val octLog = File(dir, "tx-android-a8f3-2026-10.jsonl").readText()
+        assertTrue(octLog.contains("\"id\":\"o1\"") && octLog.contains("\"id\":\"e1\"") && octLog.contains("\"id\":\"o4\""))
+        assertTrue(!octLog.contains("broken"))
+        listOf("2026-10", "2026-11", "2026-12").forEach { assertEquals("totals for $it", before[it], spent(it)) }
+
+        // A device used recently gets a warning before it's moved.
+        nav("Settings")
+        list().performScrollToNode(hasTestTag("move-linux-3fa1"))
+        compose.onNodeWithTag("move-linux-3fa1").performClick()
+        compose.onNodeWithText("was used in the last 30 days", substring = true).assertExists()
+        shot("77c-settings-devices-recent-warning")
+        compose.onNodeWithText("Cancel").performClick()
+    }
+
+    @Test
+    fun deviceIdSurvivesReinstall() {
+        val a = app.epoch.budget.data.stableDeviceHex("3f2a9c0d11e4b7aa")
+        assertEquals(a, app.epoch.budget.data.stableDeviceHex("3f2a9c0d11e4b7aa"))
+        assertTrue(Regex("^[0-9a-f]{6}$").matches(a!!))
+        assertTrue(a != app.epoch.budget.data.stableDeviceHex("3f2a9c0d11e4b7ab"))
+        assertEquals(null, app.epoch.budget.data.stableDeviceHex(null))
+        assertEquals(null, app.epoch.budget.data.stableDeviceHex("9774d56d682e549c"))
+    }
+
     @Test fun setupEmpty() = setup("01-setup", UiState(loading = false, needsSetup = true))
 
     @Test fun setupFolderChosen() = setup(

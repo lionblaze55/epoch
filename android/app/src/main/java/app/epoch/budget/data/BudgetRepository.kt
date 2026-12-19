@@ -1,5 +1,7 @@
 package app.epoch.budget.data
 
+import app.epoch.budget.core.DeviceLog
+import app.epoch.budget.core.DeviceSummary
 import app.epoch.budget.core.EventsRead
 import app.epoch.budget.core.Ledger
 import app.epoch.budget.core.MonthLoader
@@ -168,6 +170,46 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         }
         invalidate(name)
         folder.writeText(name, Ledger.serializePlan(plan.copy(updatedAt = Ledger.nowTs())), known[name]?.docId)
+    }
+
+    /** Every device that has written logs here, this one first (see Ledger.summarizeDevices). */
+    fun devices(): List<DeviceSummary> {
+        val logs = listing().filter { it.name.startsWith("tx-") }.map { DeviceLog(it.name, cachedOf(it)?.text ?: "", it.lastModified) }
+        return Ledger.summarizeDevices(logs, deviceId)
+    }
+
+    /**
+     * Moves another device's entries into this device's logs, month by month, then deletes its files.
+     * The lines are copied exactly (ids included), checked, and only then are the old files removed, so
+     * nothing can be lost; running it twice or on a device that's still in use just repeats ids, which the
+     * merge ignores. Returns (entries moved, files removed).
+     */
+    fun absorbDevice(other: String): Pair<Int, Int> {
+        require(other != deviceId) { "That's this device" }
+        val files = listing().filter { Ledger.parseTxFileName(it.name)?.first == other }
+        val plan = files.map { e ->
+            val text = folder.readText(e) ?: throw IllegalStateException("Couldn't read ${e.name}")
+            Triple(e, Ledger.parseTxFileName(e.name)!!.second, Ledger.moveLines(text))
+        }
+        var moved = 0
+        for ((_, month, lines) in plan) {
+            if (lines.isEmpty()) continue
+            val own = Ledger.txFileName(deviceId, month)
+            invalidate(own)
+            folder.appendLine(own, lines.joinToString("\n"), known[own]?.docId)
+            moved += lines.size
+        }
+        // Check every line arrived before deleting anything.
+        val after = listing().associateBy { it.name }
+        for ((_, month, lines) in plan) {
+            if (lines.isEmpty()) continue
+            val own = Ledger.txFileName(deviceId, month)
+            val text = after[own]?.let { folder.readText(it) } ?: throw IllegalStateException("Couldn't read back $own")
+            if (lines.any { !text.contains(it) }) throw IllegalStateException("$own is missing moved entries, so nothing was deleted")
+        }
+        for ((e, _, _) in plan) { folder.delete(e); cache.remove(e.docId) }
+        listing()
+        return moved to files.size
     }
 
     /** Appends to THIS device's own log for [month] only. */

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- connect-src 'none': the page cannot make any network request. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'sha256-MqHml6Ri6GSsX7Wc6Ay3xA81p4ZuhyczviGIprUcNf0=' 'sha256-iydRFIE/JoZ0nGYA4CmN8mxyK2Vhy9ZuZbkKg7etGPU=' 'sha256-bTzgQwrC/rJgGA3hZzfkYpmURFLO+DMQzUlOMqeVSS4=' 'sha256-VzvTExoBuFPHL7WbSnrNnMv1gVufkB9yeHLiI5RE1Wk='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+        content="default-src 'none'; script-src 'sha256-495A4NMSJiawO3hn8vcmDZbjjMq88lFZOTYAEvId0Bc=' 'sha256-iydRFIE/JoZ0nGYA4CmN8mxyK2Vhy9ZuZbkKg7etGPU=' 'sha256-ik5Nshf0PUSWpINpV8u/J4+GxmuioVwCTtOll3nEIAQ=' 'sha256-vWBGsUp+jD/AYg6mDfSkCRWIV/EQ9SwwHOcJ6lFnNaY='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Epoch</title>
@@ -564,6 +564,14 @@ svg.spark { width: 130px; height: 30px; display: block; }
   .yc-head span:nth-child(2), .yc-head span:nth-child(4), .yc-row svg.spark, .yc-row .yc-num.muted { display: none; }
   svg.spark { width: 90px; }
 }
+
+/* ───────── Settings: devices ───────── */
+.device-list { display: grid; gap: 8px; margin-top: 12px; }
+.device { display: grid; gap: 3px; padding: 11px 13px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); font-size: 13.5px; }
+.device .btn { justify-self: start; margin-top: 6px; }
+.device-top { display: flex; align-items: center; gap: 8px; }
+.device-top .ic { color: var(--muted); }
+.device-top .pill { margin-left: auto; background: var(--surface-3); color: var(--muted); font-size: 11px; padding: 2px 8px; border-radius: 999px; }
 
 </style>
 </head>
@@ -1499,6 +1507,56 @@ svg.spark { width: 130px; height: 30px; display: block; }
     };
   }
 
+  // ───────────────────────── devices ─────────────────────────
+  /**
+   * One summary per device that has written logs, newest activity first. logs: [{ name, text, mtime }]
+   * for the folder's tx files (conflict copies are skipped). Old devices pile up after reinstalls,
+   * because each install starts its own log; see moveLines for tidying them into this device.
+   */
+  function summarizeDevices(logs, thisDevice) {
+    const map = new Map();
+    function dev(id) {
+      if (!map.has(id)) map.set(id, { device: id, isThis: id === thisDevice, files: [], months: [], entries: 0, adds: 0, malformed: 0, lastTs: null, lastMillis: 0, authors: [] });
+      return map.get(id);
+    }
+    if (thisDevice) dev(thisDevice);
+    logs.forEach(function (log) {
+      if (isConflictFile(log.name)) return;
+      const info = parseTxFileName(log.name);
+      if (!info) return;
+      const d = dev(info.device);
+      d.files.push(log.name);
+      if (d.months.indexOf(info.month) === -1) d.months.push(info.month);
+      const parsed = parseJsonl(log.text || '', log.name);
+      d.malformed += parsed.malformed + (parsed.partialTail ? 1 : 0);
+      parsed.entries.forEach(function (e) {
+        d.entries++;
+        if (e.ev.op === 'add') {
+          d.adds++;
+          if (typeof e.ev.author === 'string' && e.ev.author && d.authors.indexOf(e.ev.author) === -1) d.authors.push(e.ev.author);
+        }
+        const ms = tsMillis(e.ev.ts);
+        if (Number.isFinite(ms) && ms > d.lastMillis) { d.lastMillis = ms; d.lastTs = e.ev.ts; }
+      });
+      if (!d.lastTs && log.mtime > d.lastMillis) d.lastMillis = log.mtime;
+    });
+    const out = Array.from(map.values());
+    out.forEach(function (d) { d.files.sort(); d.months.sort(); d.authors.sort(); });
+    return out.sort(function (a, b) {
+      return (b.isThis - a.isThis) || (b.lastMillis - a.lastMillis) || (a.device < b.device ? -1 : (a.device > b.device ? 1 : 0));
+    });
+  }
+
+  /**
+   * The lines of a device log worth keeping when it's moved into another device's log: every line that
+   * is a readable event, exactly as written. Torn or garbled lines are left behind (they never counted).
+   */
+  function moveLines(text) {
+    const parsed = parseJsonl(text || '', '');
+    const parts = String(text || '').split('\n');
+    return parsed.entries.map(function (e) { return parts[e.line].replace(/\r$/, '').trim(); });
+  }
+
   // ───────────────────────── year view ─────────────────────────
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const TREND_RECENT_MONTHS = 3;
@@ -1680,6 +1738,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
     makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
     serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView,
+    summarizeDevices: summarizeDevices, moveLines: moveLines,
     MONTH_SHORT: MONTH_SHORT, computeYearView: computeYearView, transactionsForMonths: transactionsForMonths,
     transactionsCsv: transactionsCsv, yearCsv: yearCsv, csvText: csvText, csvAmount: csvAmount
   };
@@ -1916,20 +1975,55 @@ svg.spark { width: 130px; height: 30px; display: block; }
   }
 
   // ───────────── writes ─────────────
+  /** Appends text (one or more whole lines) to a log. Call with the write lock held. */
+  async function appendLinesUnlocked(name, text) {
+    const fh = await requireDir().getFileHandle(name, { create: true });
+    const file = await fh.getFile();
+    let prefix = '';
+    if (file.size > 0) {
+      const last = new Uint8Array(await file.slice(file.size - 1).arrayBuffer())[0];
+      if (last !== 0x0a) prefix = '\n'; // heal a torn last line
+    }
+    const w = await fh.createWritable({ keepExistingData: true });
+    await w.seek(file.size);
+    await w.write(prefix + text + '\n');
+    await w.close();
+  }
+
   async function appendEvent(month, ev) {
     const name = C.txFileName(deviceId(), month);
-    await withLock(async () => {
-      const fh = await requireDir().getFileHandle(name, { create: true });
-      const file = await fh.getFile();
-      let prefix = '';
-      if (file.size > 0) {
-        const last = new Uint8Array(await file.slice(file.size - 1).arrayBuffer())[0];
-        if (last !== 0x0a) prefix = '\n'; // heal a torn last line
+    await withLock(() => appendLinesUnlocked(name, C.serializeEvent(ev)));
+  }
+
+  /** Every device that has written logs here, this one first (see summarizeDevices in core.js). */
+  async function devices() {
+    const names = await scan();
+    const logs = names.filter((n) => n.startsWith('tx-')).map((n) => ({ name: n, text: textOf(n) || '', mtime: (cache.get(n) || {}).lastModified || 0 }));
+    return C.summarizeDevices(logs, deviceId());
+  }
+
+  /**
+   * Moves another device's entries into this device's logs, month by month, then deletes its files. Lines
+   * are copied exactly, checked, and only then are the old files removed, so nothing can be lost; repeating
+   * it, or moving a device that's still in use, only repeats ids, which the merge ignores.
+   */
+  async function absorbDevice(other) {
+    const me = deviceId();
+    if (other === me) throw new Error('That’s this device');
+    return withLock(async () => {
+      const names = await scan();
+      const plan = names.map((n) => ({ name: n, info: C.parseTxFileName(n) })).filter((x) => x.info && x.info.device === other)
+        .map((x) => ({ name: x.name, own: C.txFileName(me, x.info.month), lines: C.moveLines(textOf(x.name) || '') }));
+      let moved = 0;
+      for (const p of plan) if (p.lines.length) { await appendLinesUnlocked(p.own, p.lines.join('\n')); moved += p.lines.length; }
+      const d = requireDir();
+      for (const p of plan) {
+        if (!p.lines.length) continue;
+        const text = await (await (await d.getFileHandle(p.own)).getFile()).text();
+        if (p.lines.some((l) => text.indexOf(l) === -1)) throw new Error(p.own + ' is missing moved entries, so nothing was deleted');
       }
-      const w = await fh.createWritable({ keepExistingData: true });
-      await w.seek(file.size);
-      await w.write(prefix + C.serializeEvent(ev) + '\n');
-      await w.close();
+      for (const p of plan) { await d.removeEntry(p.name); cache.delete(p.name); }
+      return { moved: moved, files: plan.length };
     });
   }
 
@@ -2054,6 +2148,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
     loadView: (month) => loadView(month),
     loadYear: (year) => loadYear(year),
+    devices: () => devices(),
+    absorbDevice: (id) => absorbDevice(id),
     exportCsv: (kind, month) => exportCsv(kind, month),
 
     async savePlan(plan) {
@@ -3587,9 +3683,9 @@ svg.spark { width: 130px; height: 30px; display: block; }
             })),
             h('div', { class: 'inline', style: { marginTop: '10px' } }, personInput,
               h('button', { class: 'btn small', onclick: addPersonFromSettings }, ic('userPlus', 14), 'Add person')))),
-        row('laptop', 'This device', 'Each device only ever writes its own log, which is why Syncthing never has to merge anything.',
-          h('div', null, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Writes to ', h('code', null, ownFile),
-            snap && snap.files.length > 1 ? ' · ' + plural(snap.files.length, 'device log') + ' this month' : ''))),
+        row('laptop', 'Devices', 'Each device writes only its own log, so two devices never edit the same file and Syncthing never has to merge anything.',
+          h('div', { id: 'devicesBox' }, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'This device · writes to ', h('code', null, ownFile)),
+            h('div', { class: 'muted small', style: { marginTop: '10px' } }, 'Looking at the folder…'))),
         row('sheet', 'Export', 'CSV files that open in Excel, Google Sheets, Numbers or LibreOffice. Amounts are plain numbers, so they add up.',
           h('div', { class: 'export-grid' },
             h('button', { class: 'btn small', id: 'exportMonth', onclick: () => downloadCsv('month', state.month) }, ic('download', 14), C.monthLabel(state.month) + ' transactions'),
@@ -3604,6 +3700,65 @@ svg.spark { width: 130px; height: 30px; display: block; }
             h('div', { style: { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' } },
               h('a', { class: 'btn', href: 'https://ko-fi.com/lionblaze55', target: '_blank', rel: 'noopener' }, ic('coffee', 16), 'Ko-fi'),
               h('a', { class: 'btn', href: 'https://lionblaze55.github.io/epoch/wiki/', target: '_blank', rel: 'noopener' }, ic('book', 16), 'Help & wiki')))))));
+    renderDevices();
+  }
+
+  // ───────────────────────── devices ─────────────────────────
+  const OLD_DEVICE_DAYS = 30;
+  const isOldDevice = (d) => !d.isThis && Date.now() - d.lastMillis >= OLD_DEVICE_DAYS * 86400000;
+  function lastUsedText(d) {
+    if (!d.lastMillis) return 'never used';
+    const days = Math.floor((Date.now() - d.lastMillis) / 86400000);
+    const ago = days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 60 ? days + ' days ago' : Math.floor(days / 30) + ' months ago';
+    return 'Last used ' + new Date(d.lastMillis).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' (' + ago + ')';
+  }
+  const monthsText = (d) => !d.months.length ? 'no logs yet' : d.months.length === 1 ? C.monthLabel(d.months[0])
+    : C.monthLabel(d.months[0]) + ' to ' + C.monthLabel(d.months[d.months.length - 1]);
+
+  /** Fills Settings → Devices: this device, then the others, with when each was last used. */
+  async function renderDevices() {
+    const box = $('#devicesBox');
+    if (!box) return;
+    let list;
+    try { list = await api.devices(); } catch (e) { toast(e.message, true); return; }
+    const cfg = state.config;
+    const me = list.find((d) => d.isThis);
+    const others = list.filter((d) => !d.isThis);
+    const old = others.filter(isOldDevice);
+    box.replaceChildren(
+      h('code', null, cfg.deviceId),
+      h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'This device · writes to ', h('code', null, C.txFileName(cfg.deviceId, state.month)),
+        me && me.entries ? ' · ' + plural(me.entries, 'entry') + ' · ' + monthsText(me) : ''),
+      others.length ? h('div', { class: 'device-list' },
+        others.map((d) => h('div', { class: 'device', 'data-device': d.device },
+          h('div', { class: 'device-top' }, ic(d.device.indexOf('android') === 0 ? 'phone' : 'laptop', 15), h('code', null, d.device),
+            isOldDevice(d) ? h('span', { class: 'pill' }, 'Not used lately') : null),
+          h('div', null, lastUsedText(d)),
+          h('div', { class: 'muted small' }, [plural(d.entries, 'entry'), d.authors.length ? 'by ' + d.authors.join(', ') : null, monthsText(d), plural(d.files.length, 'file')].filter(Boolean).join(' · ')),
+          h('button', { class: 'btn small', onclick: () => moveDevices([d]) }, ic('files', 14), 'Move into this device')))) :
+        h('div', { class: 'muted small', style: { marginTop: '10px' } }, 'No other devices have written to this folder.'),
+      old.length >= 2 ? h('button', { class: 'btn small', id: 'tidyOld', style: { marginTop: '10px' }, onclick: () => moveDevices(old) }, ic('files', 14), 'Tidy up ' + old.length + ' devices not used in ' + OLD_DEVICE_DAYS + ' days') : null,
+      others.length ? h('div', { class: 'muted small', style: { marginTop: '10px', lineHeight: '1.5' } },
+        'Clearing this browser’s data or reinstalling the app starts a new device, so old ones can pile up. Moving one copies its entries into this device’s log, then removes its files. Your budget doesn’t change.') : null);
+  }
+
+  async function moveDevices(list) {
+    const entries = list.reduce((a, d) => a + d.entries, 0);
+    const files = list.reduce((a, d) => a + d.files.length, 0);
+    const recent = list.filter((d) => !isOldDevice(d));
+    const bad = list.reduce((a, d) => a + d.malformed, 0);
+    const title = list.length === 1 ? 'Move ' + list[0].device + ' into this device?' : 'Move ' + list.length + ' old devices into this device?';
+    const msg = 'Copies ' + plural(entries, 'entry') + ' into this device’s logs, checks they’re all there, then deletes ' + plural(files, 'file') + '. Every expense, edit and delete stays in your budget.' +
+      (bad ? ' ' + plural(bad, 'unreadable line') + ' will be left out; they never counted toward the budget.' : '');
+    const warn = recent.length ? recent.map((d) => d.device).join(', ') + ' was used in the last ' + OLD_DEVICE_DAYS + ' days. Only move a device you’ve stopped using. If it’s still in use nothing is lost, but it will just start a new file.' : null;
+    if (!(await confirmBox(title, msg, 'Move', false, 'files', warn))) return;
+    let moved = 0, removed = 0;
+    try {
+      for (const d of list) { const r = await api.absorbDevice(d.device); moved += r.moved; removed += r.files; }
+      toast('Moved ' + plural(moved, 'entry') + ' into this device and removed ' + plural(removed, 'old file'), false, 'files');
+    } catch (e) { toast('Stopped: ' + e.message, true); }
+    await reload();
+    renderDevices();
   }
 
   async function changeFolder() {

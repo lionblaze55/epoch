@@ -48,7 +48,7 @@ class SettingsStore(private val context: Context) {
         val prefs = context.dataStore.data.first()
         val existing = prefs[Keys.DEVICE_ID]
         val deviceId: String = if (existing.isNullOrEmpty()) {
-            val fresh = Ledger.sanitizeDeviceId("android-" + Ledger.randomHex(4))
+            val fresh = Ledger.sanitizeDeviceId("android-" + (stableHex() ?: Ledger.randomHex(4)))
             context.dataStore.edit { it[Keys.DEVICE_ID] = fresh }
             fresh
         } else {
@@ -67,6 +67,17 @@ class SettingsStore(private val context: Context) {
         )
     }
 
+    /**
+     * The same device id after a reinstall, so a reinstall keeps writing the same logs instead of starting
+     * new ones. Derived from Android's per-app ANDROID_ID, which stays put across reinstalls as long as the
+     * app is signed with the same key (and changes after a factory reset). Hashed; never leaves the phone
+     * except as part of the log file names in your own folder.
+     */
+    private fun stableHex(): String? {
+        val aid = runCatching { android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) }.getOrNull()
+        return stableDeviceHex(aid)
+    }
+
     suspend fun setFolder(uri: String) { context.dataStore.edit { it[Keys.TREE_URI] = uri } }
     suspend fun setAuthor(name: String) { context.dataStore.edit { it[Keys.AUTHOR] = name } }
     suspend fun setPrivacy(on: Boolean) { context.dataStore.edit { it[Keys.PRIVACY] = on } }
@@ -75,4 +86,11 @@ class SettingsStore(private val context: Context) {
     suspend fun setInsightYear(on: Boolean) { context.dataStore.edit { it[Keys.INSIGHT_YEAR] = on } }
     suspend fun setCatSort(name: String) { context.dataStore.edit { it[Keys.CAT_SORT] = name } }
     suspend fun setExtraPeople(names: List<String>) { context.dataStore.edit { it[Keys.PEOPLE] = names.joinToString("\n") } }
+}
+
+/** Six hex characters derived from ANDROID_ID, or null when there isn't a usable one. */
+internal fun stableDeviceHex(androidId: String?): String? {
+    if (androidId.isNullOrBlank() || androidId == "9774d56d682e549c") return null // missing, or the old shared emulator value
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest("epoch-device:$androidId".toByteArray())
+    return digest.take(3).joinToString("") { "%02x".format(it) }
 }

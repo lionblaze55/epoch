@@ -789,6 +789,56 @@
     };
   }
 
+  // ───────────────────────── devices ─────────────────────────
+  /**
+   * One summary per device that has written logs, newest activity first. logs: [{ name, text, mtime }]
+   * for the folder's tx files (conflict copies are skipped). Old devices pile up after reinstalls,
+   * because each install starts its own log; see moveLines for tidying them into this device.
+   */
+  function summarizeDevices(logs, thisDevice) {
+    const map = new Map();
+    function dev(id) {
+      if (!map.has(id)) map.set(id, { device: id, isThis: id === thisDevice, files: [], months: [], entries: 0, adds: 0, malformed: 0, lastTs: null, lastMillis: 0, authors: [] });
+      return map.get(id);
+    }
+    if (thisDevice) dev(thisDevice);
+    logs.forEach(function (log) {
+      if (isConflictFile(log.name)) return;
+      const info = parseTxFileName(log.name);
+      if (!info) return;
+      const d = dev(info.device);
+      d.files.push(log.name);
+      if (d.months.indexOf(info.month) === -1) d.months.push(info.month);
+      const parsed = parseJsonl(log.text || '', log.name);
+      d.malformed += parsed.malformed + (parsed.partialTail ? 1 : 0);
+      parsed.entries.forEach(function (e) {
+        d.entries++;
+        if (e.ev.op === 'add') {
+          d.adds++;
+          if (typeof e.ev.author === 'string' && e.ev.author && d.authors.indexOf(e.ev.author) === -1) d.authors.push(e.ev.author);
+        }
+        const ms = tsMillis(e.ev.ts);
+        if (Number.isFinite(ms) && ms > d.lastMillis) { d.lastMillis = ms; d.lastTs = e.ev.ts; }
+      });
+      if (!d.lastTs && log.mtime > d.lastMillis) d.lastMillis = log.mtime;
+    });
+    const out = Array.from(map.values());
+    out.forEach(function (d) { d.files.sort(); d.months.sort(); d.authors.sort(); });
+    return out.sort(function (a, b) {
+      return (b.isThis - a.isThis) || (b.lastMillis - a.lastMillis) || (a.device < b.device ? -1 : (a.device > b.device ? 1 : 0));
+    });
+  }
+
+  /**
+   * The lines of a device log worth keeping when it's moved into another device's log: every line that
+   * is a readable event, exactly as written. Torn or garbled lines are left behind (they never counted).
+   */
+  function moveLines(text) {
+    const parsed = parseJsonl(text || '', '');
+    const parts = String(text || '').split('\n');
+    return parsed.entries.map(function (e) { return parts[e.line].replace(/\r$/, '').trim(); });
+  }
+
   // ───────────────────────── year view ─────────────────────────
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const TREND_RECENT_MONTHS = 3;
@@ -970,6 +1020,7 @@
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
     makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
     serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView,
+    summarizeDevices: summarizeDevices, moveLines: moveLines,
     MONTH_SHORT: MONTH_SHORT, computeYearView: computeYearView, transactionsForMonths: transactionsForMonths,
     transactionsCsv: transactionsCsv, yearCsv: yearCsv, csvText: csvText, csvAmount: csvAmount
   };

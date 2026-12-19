@@ -186,6 +186,8 @@ Not yet. On a Mac or Windows computer you can use the browser version.</p>
 Yes. Download <a href="https://github.com/lionblaze55/epoch/releases/latest/download/Epoch.html">Epoch.html</a> and open the file. It never needs a connection.</p>
 <p><strong>Does the app connect to the internet?</strong>
 Only to check GitHub for new versions of Epoch, and you can turn that off in Settings → Updates. Your budget is never sent anywhere. The browser page doesn't connect at all.</p>
+<p><strong>Why are there so many files in the folder? Why not one file?</strong>
+One file would break as soon as two devices changed it before syncing: Syncthing would keep one version and set the other aside as a conflict copy, losing entries. So each device writes its own log, one per month. A normal folder has a plan file plus one log per device each month. If you see many device ids, they're probably from reinstalls (before 1.4.0 each install started a new id); tidy them up in Settings → Devices. <a href="How-Sync-Works.html#why-not-one-file">How sync works</a> has the details.</p>
 <p><strong>Can I get my spending into a spreadsheet?</strong>
 Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See <a href="Exporting.html">Exporting to a spreadsheet</a>.</p>
 <p><strong>Does it connect to my bank?</strong>

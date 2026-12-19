@@ -1444,9 +1444,9 @@
             })),
             h('div', { class: 'inline', style: { marginTop: '10px' } }, personInput,
               h('button', { class: 'btn small', onclick: addPersonFromSettings }, ic('userPlus', 14), 'Add person')))),
-        row('laptop', 'This device', 'Each device only ever writes its own log, which is why Syncthing never has to merge anything.',
-          h('div', null, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '8px' } }, 'Writes to ', h('code', null, ownFile),
-            snap && snap.files.length > 1 ? ' · ' + plural(snap.files.length, 'device log') + ' this month' : ''))),
+        row('laptop', 'Devices', 'Each device writes only its own log, so two devices never edit the same file and Syncthing never has to merge anything.',
+          h('div', { id: 'devicesBox' }, h('code', null, cfg.deviceId), h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'This device · writes to ', h('code', null, ownFile)),
+            h('div', { class: 'muted small', style: { marginTop: '10px' } }, 'Looking at the folder…'))),
         row('sheet', 'Export', 'CSV files that open in Excel, Google Sheets, Numbers or LibreOffice. Amounts are plain numbers, so they add up.',
           h('div', { class: 'export-grid' },
             h('button', { class: 'btn small', id: 'exportMonth', onclick: () => downloadCsv('month', state.month) }, ic('download', 14), C.monthLabel(state.month) + ' transactions'),
@@ -1461,6 +1461,65 @@
             h('div', { style: { display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' } },
               h('a', { class: 'btn', href: 'https://ko-fi.com/lionblaze55', target: '_blank', rel: 'noopener' }, ic('coffee', 16), 'Ko-fi'),
               h('a', { class: 'btn', href: 'https://lionblaze55.github.io/epoch/wiki/', target: '_blank', rel: 'noopener' }, ic('book', 16), 'Help & wiki')))))));
+    renderDevices();
+  }
+
+  // ───────────────────────── devices ─────────────────────────
+  const OLD_DEVICE_DAYS = 30;
+  const isOldDevice = (d) => !d.isThis && Date.now() - d.lastMillis >= OLD_DEVICE_DAYS * 86400000;
+  function lastUsedText(d) {
+    if (!d.lastMillis) return 'never used';
+    const days = Math.floor((Date.now() - d.lastMillis) / 86400000);
+    const ago = days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 60 ? days + ' days ago' : Math.floor(days / 30) + ' months ago';
+    return 'Last used ' + new Date(d.lastMillis).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' (' + ago + ')';
+  }
+  const monthsText = (d) => !d.months.length ? 'no logs yet' : d.months.length === 1 ? C.monthLabel(d.months[0])
+    : C.monthLabel(d.months[0]) + ' to ' + C.monthLabel(d.months[d.months.length - 1]);
+
+  /** Fills Settings → Devices: this device, then the others, with when each was last used. */
+  async function renderDevices() {
+    const box = $('#devicesBox');
+    if (!box) return;
+    let list;
+    try { list = await api.devices(); } catch (e) { toast(e.message, true); return; }
+    const cfg = state.config;
+    const me = list.find((d) => d.isThis);
+    const others = list.filter((d) => !d.isThis);
+    const old = others.filter(isOldDevice);
+    box.replaceChildren(
+      h('code', null, cfg.deviceId),
+      h('div', { class: 'muted small', style: { marginTop: '6px' } }, 'This device · writes to ', h('code', null, C.txFileName(cfg.deviceId, state.month)),
+        me && me.entries ? ' · ' + plural(me.entries, 'entry') + ' · ' + monthsText(me) : ''),
+      others.length ? h('div', { class: 'device-list' },
+        others.map((d) => h('div', { class: 'device', 'data-device': d.device },
+          h('div', { class: 'device-top' }, ic(d.device.indexOf('android') === 0 ? 'phone' : 'laptop', 15), h('code', null, d.device),
+            isOldDevice(d) ? h('span', { class: 'pill' }, 'Not used lately') : null),
+          h('div', null, lastUsedText(d)),
+          h('div', { class: 'muted small' }, [plural(d.entries, 'entry'), d.authors.length ? 'by ' + d.authors.join(', ') : null, monthsText(d), plural(d.files.length, 'file')].filter(Boolean).join(' · ')),
+          h('button', { class: 'btn small', onclick: () => moveDevices([d]) }, ic('files', 14), 'Move into this device')))) :
+        h('div', { class: 'muted small', style: { marginTop: '10px' } }, 'No other devices have written to this folder.'),
+      old.length >= 2 ? h('button', { class: 'btn small', id: 'tidyOld', style: { marginTop: '10px' }, onclick: () => moveDevices(old) }, ic('files', 14), 'Tidy up ' + old.length + ' devices not used in ' + OLD_DEVICE_DAYS + ' days') : null,
+      others.length ? h('div', { class: 'muted small', style: { marginTop: '10px', lineHeight: '1.5' } },
+        'Clearing this browser’s data or reinstalling the app starts a new device, so old ones can pile up. Moving one copies its entries into this device’s log, then removes its files. Your budget doesn’t change.') : null);
+  }
+
+  async function moveDevices(list) {
+    const entries = list.reduce((a, d) => a + d.entries, 0);
+    const files = list.reduce((a, d) => a + d.files.length, 0);
+    const recent = list.filter((d) => !isOldDevice(d));
+    const bad = list.reduce((a, d) => a + d.malformed, 0);
+    const title = list.length === 1 ? 'Move ' + list[0].device + ' into this device?' : 'Move ' + list.length + ' old devices into this device?';
+    const msg = 'Copies ' + plural(entries, 'entry') + ' into this device’s logs, checks they’re all there, then deletes ' + plural(files, 'file') + '. Every expense, edit and delete stays in your budget.' +
+      (bad ? ' ' + plural(bad, 'unreadable line') + ' will be left out; they never counted toward the budget.' : '');
+    const warn = recent.length ? recent.map((d) => d.device).join(', ') + ' was used in the last ' + OLD_DEVICE_DAYS + ' days. Only move a device you’ve stopped using. If it’s still in use nothing is lost, but it will just start a new file.' : null;
+    if (!(await confirmBox(title, msg, 'Move', false, 'files', warn))) return;
+    let moved = 0, removed = 0;
+    try {
+      for (const d of list) { const r = await api.absorbDevice(d.device); moved += r.moved; removed += r.files; }
+      toast('Moved ' + plural(moved, 'entry') + ' into this device and removed ' + plural(removed, 'old file'), false, 'files');
+    } catch (e) { toast('Stopped: ' + e.message, true); }
+    await reload();
+    renderDevices();
   }
 
   async function changeFolder() {

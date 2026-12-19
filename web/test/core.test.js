@@ -367,3 +367,32 @@ test('transactions for several months come out oldest first', () => {
   assert.strictEqual(lines[1], 'Uncategorized,,,,,,,,,,,2.00,4.00,6.00,2.00,0.00');
   assert.ok(lines.includes('Total spent,,,,,,,,,,,2.00,4.00,6.00,2.00,'));
 });
+
+test('device summaries and moving an old device into this one', () => {
+  const add = (o) => C.serializeEvent(C.makeAddEvent(Object.assign({ device: 'x', cat_id: 'c', amountCents: 100 }, o)));
+  const logs = [
+    { name: 'tx-android-old1-2026-10.jsonl', text: add({ id: 'a', ts: '2026-10-02T10:00:00.000Z', date: '2026-10-02', author: 'Wife' }) + '\n{"op":"add",broken\n' + add({ id: 'b', ts: '2026-10-05T10:00:00.000Z', date: '2026-10-05', author: 'Me' }) + '\n{"op":"del', mtime: 5 },
+    { name: 'tx-android-old1-2026-11.jsonl', text: C.serializeEvent(C.makeDeleteEvent({ target_id: 'a', device: 'x', ts: '2026-11-01T08:00:00.000Z' })) + '\r\n', mtime: 6 },
+    { name: 'tx-android-new2-2026-12.jsonl', text: add({ id: 'c', ts: '2026-12-01T10:00:00.000Z', date: '2026-12-01', author: 'Wife' }) + '\n', mtime: 7 },
+    { name: 'tx-linux-empty-2026-12.jsonl', text: '', mtime: 1798000000000 },
+    { name: 'tx-android-old1-2026-11.sync-conflict-20261101-1-ABC.jsonl', text: add({ id: 'z', ts: '2027-01-01T00:00:00.000Z', date: '2026-11-01', author: 'X' }) + '\n', mtime: 9 },
+    { name: 'plan-2026-12.json', text: '{}', mtime: 1 }
+  ];
+  const ds = C.summarizeDevices(logs, 'android-me00');
+  assert.deepStrictEqual(ds.map((d) => d.device), ['android-me00', 'linux-empty', 'android-new2', 'android-old1']);
+  const old = ds.find((d) => d.device === 'android-old1');
+  assert.deepStrictEqual(old.files, ['tx-android-old1-2026-10.jsonl', 'tx-android-old1-2026-11.jsonl']);
+  assert.deepStrictEqual(old.months, ['2026-10', '2026-11']);
+  assert.strictEqual(old.entries, 3);
+  assert.strictEqual(old.adds, 2);
+  assert.strictEqual(old.malformed, 2); // one garbled line, one torn tail
+  assert.strictEqual(old.lastTs, '2026-11-01T08:00:00.000Z');
+  assert.deepStrictEqual(old.authors, ['Me', 'Wife']);
+  assert.strictEqual(ds[0].isThis, true);
+  assert.strictEqual(ds[0].files.length, 0);
+  assert.strictEqual(ds[1].lastMillis, 1798000000000); // no events: the file's date
+  const moved = C.moveLines(logs[0].text);
+  assert.strictEqual(moved.length, 2);
+  assert.ok(moved[1].includes('"id":"b"'));
+  assert.deepStrictEqual(C.moveLines(logs[1].text), [logs[1].text.trim()]);
+});

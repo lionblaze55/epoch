@@ -81,13 +81,8 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
                 SoftButton("Add person", icon = "userPlus") { vm.addPerson(newPerson); newPerson = "" }
             }
         }
-        Setting("laptop", "This device", "Each device only writes its own log, so Syncthing never has to merge anything.") {
-            Text(state.deviceId, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-            Text("Writes to $own", fontSize = 12.sp, color = EpochColors.Muted)
-            val files = state.view?.files.orEmpty()
-            if (files.size > 1) Text("${plural(files.size, "device log")} this month", fontSize = 12.sp, color = EpochColors.Muted)
-            Spacer(Modifier.height(10.dp))
-            SoftButton("Check for changes now", icon = "refresh") { vm.reload() }
+        Setting("laptop", "Devices", "Each device writes only its own log, so two devices never edit the same file and Syncthing never has to merge anything.") {
+            DevicesSetting(state, vm)
         }
         Setting("sheet", "Export", "Save your spending as CSV files for a spreadsheet.") { ExportSetting(state, vm) }
         Setting("lock", "Privacy", null) {

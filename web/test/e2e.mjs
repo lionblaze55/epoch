@@ -54,6 +54,7 @@ const shim = `(() => {
       }
       return new TestFile(this.path, name);
     }
+    async removeEntry(name) { await window.__fsRemove(this.path + '/' + name); }
     async queryPermission() { return 'granted'; }
     async requestPermission() { return 'granted'; }
   }
@@ -66,6 +67,7 @@ async function newPage(browser, { withPicker = true } = {}) {
   await page.exposeFunction('__fsList', (p) => fs.readdirSync(p, { withFileTypes: true }).map((d) => ({ name: d.name, isFile: d.isFile() })));
   await page.exposeFunction('__fsExists', (p) => fs.existsSync(p));
   await page.exposeFunction('__fsRead', (p) => ({ b64: fs.readFileSync(p).toString('base64'), mtime: Math.floor(fs.statSync(p).mtimeMs) }));
+  await page.exposeFunction('__fsRemove', (p) => fs.unlinkSync(p));
   await page.exposeFunction('__fsWrite', (p, b64) => { const tmp = p + '.swp'; fs.writeFileSync(tmp, Buffer.from(b64, 'base64')); fs.renameSync(tmp, p); });
   await page.addInitScript(withPicker ? shim : 'delete window.showDirectoryPicker; window.showDirectoryPicker = undefined;');
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -353,6 +355,31 @@ try {
   if (!/\r\n2026-01-\d\d,/.test(all.text)) throw new Error('all export misses January');
   await page.waitForSelector('#toast:has-text("epoch-transactions-all.csv")');
   console.log('exports: summary ok, month', monthRows, 'rows, all', allRows, 'rows');
+  await page.click('.nav-item[data-view="insights"]');
+
+  // ── Devices: tidy up logs left behind by reinstalls ──
+  const repoMod = (await import('./node-repo.js')).default;
+  const old = (id, ts, date, cat, amount, author) => JSON.stringify({ op: 'add', id, ts, date, device: 'x', author, cat_id: cat, amount, note: 'old phone' });
+  fs.writeFileSync(path.join(FOLDER, 'tx-android-020f-2026-10.jsonl'), old('od1', '2026-10-03T12:00:00.000Z', '2026-10-03', 'cat_groceries', 84.5, 'Wife') + '\n' + old('od2', '2026-10-09T12:00:00.000Z', '2026-10-09', 'cat_dining', 31, 'Sam') + '\n');
+  fs.writeFileSync(path.join(FOLDER, 'tx-android-2614-2026-10.jsonl'), old('od3', '2026-10-20T12:00:00.000Z', '2026-10-20', 'cat_kids', 60, 'Wife') + '\n');
+  const totals = () => ['2026-10', '2026-11', '2026-12'].map((m) => { const v = repoMod.loadMonthView(FOLDER, m, new Date(2026, 11, 16)); return m + ':' + v.totals.spent + '/' + v.transactions.length; }).join(' ');
+  const beforeTotals = totals();
+  await page.click('.nav-item[data-view="settings"]');
+  await page.waitForSelector('.device[data-device="android-020f"]');
+  await page.evaluate(() => document.querySelector('#devicesBox').scrollIntoView({ block: 'start' }));
+  await shot(page, '75-settings-devices', { height: 1300 });
+  await page.click('#tidyOld');
+  await page.waitForSelector('#confirmDialog[open]');
+  await shot(page, '75a-settings-devices-tidy-confirm');
+  await page.click('#confirmOk');
+  await page.waitForSelector('#toast:has-text("Moved 3 entries")');
+  await page.waitForSelector('.device[data-device="android-020f"]', { state: 'detached' });
+  await page.evaluate(() => document.querySelector('#devicesBox').scrollIntoView({ block: 'start' }));
+  await shot(page, '75b-settings-devices-tidied', { height: 1300 });
+  if (fs.readdirSync(FOLDER).some((f) => f.includes('020f') || f.includes('2614'))) throw new Error('old device files still there');
+  const afterTotals = totals();
+  if (afterTotals !== beforeTotals) throw new Error('totals changed: ' + beforeTotals + ' → ' + afterTotals);
+  console.log('devices: moved, totals unchanged', afterTotals);
   await page.click('.nav-item[data-view="insights"]');
 
   // ── Browser restart: folder remembered, one click to re-grant ──

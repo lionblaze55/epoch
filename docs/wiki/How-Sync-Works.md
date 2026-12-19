@@ -16,6 +16,18 @@ Budget/
 
 Every install of Epoch makes up a device id the first time it runs (like `android-a8f3` or `linux-3fa1`) and only ever writes transactions to its own `tx-<device>-<month>.jsonl` file. Because no file has two writers, Syncthing never sees two different versions of the same log, so it never needs to merge or make conflict copies of them.
 
+### Why not one file?
+
+Syncthing copies whole files and can't merge two edits. If two phones both changed one shared file before they had synced, Syncthing would keep one version and rename the other to a `.sync-conflict` copy, and whatever was only in that copy would silently drop out of the budget. Separate logs make that impossible. The logs are split by month so each file stays small and quick to sync and read.
+
+So a normal folder has a plan file and one log per device for each month: with two phones, three files a month.
+
+### Device ids and reinstalls
+
+On Android, the device id comes from the phone itself (a hash of Android's per-app id), so reinstalling Epoch keeps the same id and carries on writing the same logs. It changes after a factory reset. Versions before 1.4.0 picked a random id at each install, so older folders may have several ids from one phone. In the browser, clearing the site's data starts a new id.
+
+Old ids can be tidied up from **Settings → Devices**: Epoch copies an old device's lines into this device's logs exactly as written, checks they're all there, and then deletes the old files. Every entry keeps its id, so the budget doesn't change, and doing it twice (or on a device that's still in use) can't double-count anything; the merge simply ignores ids it has already seen.
+
 ## Nothing is rewritten
 
 Logs are only ever added to, one line per change (this is called event sourcing):

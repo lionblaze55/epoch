@@ -30,6 +30,9 @@ Yes. Download [Epoch.html](https://github.com/lionblaze55/epoch/releases/latest/
 **Does the app connect to the internet?**
 Only to check GitHub for new versions of Epoch, and you can turn that off in Settings → Updates. Your budget is never sent anywhere. The browser page doesn't connect at all.
 
+**Why are there so many files in the folder? Why not one file?**
+One file would break as soon as two devices changed it before syncing: Syncthing would keep one version and set the other aside as a conflict copy, losing entries. So each device writes its own log, one per month. A normal folder has a plan file plus one log per device each month. If you see many device ids, they're probably from reinstalls (before 1.4.0 each install started a new id); tidy them up in Settings → Devices. [How sync works](How-Sync-Works.md#why-not-one-file) has the details.
+
 **Can I get my spending into a spreadsheet?**
 Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See [Exporting to a spreadsheet](Exporting.md).
 

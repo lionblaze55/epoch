@@ -194,6 +194,15 @@ data class YearView(
     val sharedBills: Long,
 )
 
+/** One device's logs in the folder (see Ledger.summarizeDevices). lastMillis is 0 when nothing is known. */
+data class DeviceSummary(
+    val device: String, val isThis: Boolean, val files: List<String>, val months: List<String>,
+    val entries: Int, val adds: Int, val malformed: Int, val lastTs: String?, val lastMillis: Long, val authors: List<String>,
+)
+
+/** A device log's file name, text and last-modified time, for summarizeDevices. */
+data class DeviceLog(val name: String, val text: String, val mtime: Long)
+
 data class PlanRead(val json: JSONObject?, val error: String?)
 data class EventsRead(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean, val files: List<String>)
 
@@ -1005,6 +1014,48 @@ object Ledger {
             sharedBills = sharedBills,
             compare = compare,
         )
+    }
+
+
+    // ───────────────────────── devices ─────────────────────────
+    /** One summary per device that has written logs, this device first, then newest activity first. Mirrors core.js. */
+    fun summarizeDevices(logs: List<DeviceLog>, thisDevice: String): List<DeviceSummary> {
+        class Acc(val id: String) {
+            val files = ArrayList<String>(); val months = ArrayList<String>(); var entries = 0; var adds = 0; var malformed = 0
+            var lastTs: String? = null; var lastMillis = 0L; val authors = ArrayList<String>()
+        }
+        val map = LinkedHashMap<String, Acc>()
+        fun dev(id: String) = map.getOrPut(id) { Acc(id) }
+        if (thisDevice.isNotEmpty()) dev(thisDevice)
+        for (log in logs) {
+            if (isConflictFile(log.name)) continue
+            val info = parseTxFileName(log.name) ?: continue
+            val d = dev(info.first)
+            d.files += log.name
+            if (info.second !in d.months) d.months += info.second
+            val parsed = parseJsonl(log.text, log.name)
+            d.malformed += parsed.malformed + if (parsed.partialTail) 1 else 0
+            for (e in parsed.entries) {
+                d.entries++
+                if (e.obj.optString("op") == "add") {
+                    d.adds++
+                    val a = e.obj.opt("author")
+                    if (a is String && a.isNotEmpty() && a !in d.authors) d.authors += a
+                }
+                val ms = tsMillis(e.obj.opt("ts"))
+                if (ms > d.lastMillis) { d.lastMillis = ms; d.lastTs = e.obj.opt("ts") as? String }
+            }
+            if (d.lastTs == null && log.mtime > d.lastMillis) d.lastMillis = log.mtime
+        }
+        return map.values.map { a ->
+            DeviceSummary(a.id, a.id == thisDevice, a.files.sorted(), a.months.sorted(), a.entries, a.adds, a.malformed, a.lastTs, a.lastMillis, a.authors.sorted())
+        }.sortedWith(compareByDescending<DeviceSummary> { it.isThis }.thenByDescending { it.lastMillis }.thenBy { it.device })
+    }
+
+    /** The readable event lines of a device log, exactly as written; torn or garbled lines are left behind. */
+    fun moveLines(text: String): List<String> {
+        val parts = text.split('\n')
+        return parseJsonl(text, "").entries.map { parts[it.line].removeSuffix("\r").trim() }
     }
 
     // ───────────────────────── year view ─────────────────────────

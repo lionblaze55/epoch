@@ -4,6 +4,12 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+### Added
+- **Settings → Devices.** Lists every device that has written to the budget folder, with when it was last used, how many entries it has, who used it and which months. **Move into this device** tidies away an old one: its entries are copied into this device's logs, checked, and only then are its files deleted, so your budget doesn't change. **Tidy up** does this for every device not used in 30 days.
+
+### Changed
+- **Reinstalling no longer starts a new device (Android).** A fresh install now takes its device id from the phone, so it keeps writing the same logs after a reinstall instead of adding new files. Existing installs keep their current id.
+
 ## [1.3.0] - 2026-12-18
 
 ### Added

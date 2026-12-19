@@ -208,20 +208,55 @@
   }
 
   // ───────────── writes ─────────────
+  /** Appends text (one or more whole lines) to a log. Call with the write lock held. */
+  async function appendLinesUnlocked(name, text) {
+    const fh = await requireDir().getFileHandle(name, { create: true });
+    const file = await fh.getFile();
+    let prefix = '';
+    if (file.size > 0) {
+      const last = new Uint8Array(await file.slice(file.size - 1).arrayBuffer())[0];
+      if (last !== 0x0a) prefix = '\n'; // heal a torn last line
+    }
+    const w = await fh.createWritable({ keepExistingData: true });
+    await w.seek(file.size);
+    await w.write(prefix + text + '\n');
+    await w.close();
+  }
+
   async function appendEvent(month, ev) {
     const name = C.txFileName(deviceId(), month);
-    await withLock(async () => {
-      const fh = await requireDir().getFileHandle(name, { create: true });
-      const file = await fh.getFile();
-      let prefix = '';
-      if (file.size > 0) {
-        const last = new Uint8Array(await file.slice(file.size - 1).arrayBuffer())[0];
-        if (last !== 0x0a) prefix = '\n'; // heal a torn last line
+    await withLock(() => appendLinesUnlocked(name, C.serializeEvent(ev)));
+  }
+
+  /** Every device that has written logs here, this one first (see summarizeDevices in core.js). */
+  async function devices() {
+    const names = await scan();
+    const logs = names.filter((n) => n.startsWith('tx-')).map((n) => ({ name: n, text: textOf(n) || '', mtime: (cache.get(n) || {}).lastModified || 0 }));
+    return C.summarizeDevices(logs, deviceId());
+  }
+
+  /**
+   * Moves another device's entries into this device's logs, month by month, then deletes its files. Lines
+   * are copied exactly, checked, and only then are the old files removed, so nothing can be lost; repeating
+   * it, or moving a device that's still in use, only repeats ids, which the merge ignores.
+   */
+  async function absorbDevice(other) {
+    const me = deviceId();
+    if (other === me) throw new Error('That’s this device');
+    return withLock(async () => {
+      const names = await scan();
+      const plan = names.map((n) => ({ name: n, info: C.parseTxFileName(n) })).filter((x) => x.info && x.info.device === other)
+        .map((x) => ({ name: x.name, own: C.txFileName(me, x.info.month), lines: C.moveLines(textOf(x.name) || '') }));
+      let moved = 0;
+      for (const p of plan) if (p.lines.length) { await appendLinesUnlocked(p.own, p.lines.join('\n')); moved += p.lines.length; }
+      const d = requireDir();
+      for (const p of plan) {
+        if (!p.lines.length) continue;
+        const text = await (await (await d.getFileHandle(p.own)).getFile()).text();
+        if (p.lines.some((l) => text.indexOf(l) === -1)) throw new Error(p.own + ' is missing moved entries, so nothing was deleted');
       }
-      const w = await fh.createWritable({ keepExistingData: true });
-      await w.seek(file.size);
-      await w.write(prefix + C.serializeEvent(ev) + '\n');
-      await w.close();
+      for (const p of plan) { await d.removeEntry(p.name); cache.delete(p.name); }
+      return { moved: moved, files: plan.length };
     });
   }
 
@@ -346,6 +381,8 @@
 
     loadView: (month) => loadView(month),
     loadYear: (year) => loadYear(year),
+    devices: () => devices(),
+    absorbDevice: (id) => absorbDevice(id),
     exportCsv: (kind, month) => exportCsv(kind, month),
 
     async savePlan(plan) {

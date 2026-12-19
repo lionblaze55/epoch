@@ -190,6 +190,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Settings export](screenshots/web-74-settings-export.webp)
 
+### Settings devices
+
+![Settings devices](screenshots/web-75-settings-devices.webp)
+
+### Settings devices tidy confirm
+
+![Settings devices tidy confirm](screenshots/web-75a-settings-devices-tidy-confirm.webp)
+
+### Settings devices tidied
+
+![Settings devices tidied](screenshots/web-75b-settings-devices-tidied.webp)
+
 ### Laptop 1280
 
 ![Laptop 1280](screenshots/web-72-laptop-1280.webp)
@@ -427,6 +439,22 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Settings export
 
 ![Settings export](screenshots/android-76-settings-export.webp)
+
+### Settings devices
+
+![Settings devices](screenshots/android-77-settings-devices.webp)
+
+### Settings devices tidy confirm
+
+![Settings devices tidy confirm](screenshots/android-77a-settings-devices-tidy-confirm.webp)
+
+### Settings devices tidied
+
+![Settings devices tidied](screenshots/android-77b-settings-devices-tidied.webp)
+
+### Settings devices recent warning
+
+![Settings devices recent warning](screenshots/android-77c-settings-devices-recent-warning.webp)
 
 ### Clean add
 
