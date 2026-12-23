@@ -4,6 +4,8 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Added
 - **Home screen widget (Android).** "Left this month" shows what's left in the budget and the days remaining, and its + opens Epoch straight on the keypad. It keeps itself up to date, including spending synced from other devices, and hides the amount in privacy mode.
 - **Quick Settings tile and app shortcut (Android).** "Add expense" from the notification shade, or by long-pressing the Epoch icon.
