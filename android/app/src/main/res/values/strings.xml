@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Epoch</string>
+    <string name="add_expense">Add expense</string>
+    <string name="widget_name">Left this month</string>
+    <string name="widget_description">What\'s left in this month\'s budget, with a button to add an expense.</string>
+    <string name="widget_sample_amount">$1,240.50</string>
+    <string name="widget_sample_label">Left of $3,300 · 8 days left</string>
 </resources>

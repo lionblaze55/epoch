@@ -4,6 +4,16 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+### Added
+- **Home screen widget (Android).** "Left this month" shows what's left in the budget and the days remaining, and its + opens Epoch straight on the keypad. It keeps itself up to date, including spending synced from other devices, and hides the amount in privacy mode.
+- **Quick Settings tile and app shortcut (Android).** "Add expense" from the notification shade, or by long-pressing the Epoch icon.
+- **Undo.** After you add, edit, move or delete an entry, or log fixed bills, the confirmation has an Undo button for a few seconds. It works on every device that shares the budget.
+- **Backup and restore.** Settings → Backup saves every plan and log as one zip. Restoring a backup only puts back entries and plans that are missing; it never changes or removes what's in the folder. Backups made on Android open in the browser and the other way round.
+
+### Changed
+- The delete warning no longer says a delete can't be undone, since it now can be for a few seconds.
+- Messages on Android match the dark theme.
+
 ## [1.4.0] - 2026-12-18
 
 ### Added

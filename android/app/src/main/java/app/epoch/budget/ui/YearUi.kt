@@ -465,11 +465,12 @@ private fun YearCategoryRow(c: YearCategory, y: YearView, privacy: Boolean) {
 /** Asks where to save a CSV the view model has built (Android's own "save as" screen), then writes it. */
 @Composable
 fun ExportSaver(state: UiState, vm: BudgetViewModel) {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> vm.finishExport(uri) }
+    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> vm.finishExport(uri) }
+    val zip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> vm.finishExport(uri) }
     val pending = state.pendingExport
     LaunchedEffect(pending) {
         if (pending != null) {
-            runCatching { launcher.launch(pending.fileName) }.onFailure { vm.finishExport(null) }
+            runCatching { (if (pending.mime == "application/zip") zip else csv).launch(pending.fileName) }.onFailure { vm.finishExport(null) }
         }
     }
 }

@@ -111,6 +111,8 @@ object IconRes {
         "trendingDown" to R.drawable.lc_trending_down,
         "sheet" to R.drawable.lc_sheet,
         "minus" to R.drawable.lc_minus,
+        "archive" to R.drawable.lc_archive,
+        "upload" to R.drawable.lc_upload,
     )
 
     fun of(key: String): Int = map[key] ?: R.drawable.lc_tag

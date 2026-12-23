@@ -203,6 +203,22 @@ data class DeviceSummary(
 /** A device log's file name, text and last-modified time, for summarizeDevices. */
 data class DeviceLog(val name: String, val text: String, val mtime: Long)
 
+/** The last thing done, as much as is needed to take it back (see Ledger.undoEvents). */
+sealed interface UndoAction {
+    /** Entries just added: (id, month) each. */
+    data class Added(val items: List<Pair<String, String>>) : UndoAction
+    data class Edited(val before: TxView) : UndoAction
+    /** An edit that moved the entry to another month: the copy made there, and the original. */
+    data class Moved(val newId: String, val newMonth: String, val before: TxView) : UndoAction
+    data class Deleted(val before: TxView) : UndoAction
+}
+
+/** A file in a backup or in the folder, for Ledger.planRestore. */
+data class BackupFile(val name: String, val text: String)
+
+/** What a restore would add: lines per log of this device, and plan files to write back. */
+data class RestorePlan(val appends: List<Pair<String, List<String>>>, val plans: List<BackupFile>, val entries: Int)
+
 data class PlanRead(val json: JSONObject?, val error: String?)
 data class EventsRead(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean, val files: List<String>)
 
@@ -1057,6 +1073,75 @@ object Ledger {
         val parts = text.split('\n')
         return parseJsonl(text, "").entries.map { parts[it.line].removeSuffix("\r").trim() }
     }
+
+
+    // ───────────────────────── undo ─────────────────────────
+    /**
+     * The events that take back [action]. Logs are append-only, so undo is more events. A deleted id can
+     * never come back (deletes always win), so putting an entry back adds it under a new id, keeping its
+     * original time. Returns (month, event) pairs. Mirrors undoEvents in core.js.
+     */
+    fun undoEvents(action: UndoAction, device: String, allIds: Set<String> = emptySet()): List<Pair<String, OutEvent>> {
+        val out = ArrayList<Pair<String, OutEvent>>()
+        fun readd(t: TxView) {
+            val month = monthOfDate(t.date)
+            val id = if (t.id.startsWith("fixed-")) nextFixedStampId(t.catId, month, allIds) else UUID.randomUUID().toString()
+            out += month to makeAddEvent(t.date, device, t.author, t.catId, t.amountCents, t.note, id = id, ts = t.ts, loggedBy = t.loggedBy)
+        }
+        when (action) {
+            is UndoAction.Added -> action.items.forEach { (id, month) -> out += month to makeDeleteEvent(id, device) }
+            is UndoAction.Edited -> {
+                val b = action.before
+                out += monthOfDate(b.date) to makeEditEvent(b.id, device, date = b.date, catId = b.catId, amountCents = b.amountCents, note = b.note, author = b.author.takeIf { it.isNotEmpty() })
+            }
+            is UndoAction.Moved -> {
+                out += action.newMonth to makeDeleteEvent(action.newId, device)
+                readd(action.before)
+            }
+            is UndoAction.Deleted -> readd(action.before)
+        }
+        return out
+    }
+
+    // ───────────────────────── backup & restore ─────────────────────────
+    /**
+     * What restoring [backup] into a folder holding [current] would do. Restore only ever adds: entries the
+     * folder no longer has go into THIS device's logs, and plan files it no longer has are written back.
+     * Nothing that's there now is changed or removed. Mirrors planRestore in core.js.
+     */
+    fun planRestore(backup: List<BackupFile>, current: List<BackupFile>, thisDevice: String): RestorePlan {
+        val have = HashSet<String>()
+        val names = HashSet<String>()
+        for (f in current) {
+            names += f.name
+            if (!isConflictFile(f.name) && parseTxFileName(f.name) != null) have += moveLines(f.text)
+        }
+        val appends = java.util.TreeMap<String, ArrayList<String>>()
+        val plans = ArrayList<BackupFile>()
+        var entries = 0
+        for (f in backup.sortedBy { it.name }) {
+            if (isConflictFile(f.name)) continue
+            val tx = parseTxFileName(f.name)
+            if (tx != null) {
+                val own = txFileName(thisDevice, tx.second)
+                for (l in moveLines(f.text)) {
+                    if (!have.add(l)) continue
+                    appends.getOrPut(own) { ArrayList() } += l
+                    entries++
+                }
+            } else if (parsePlanFileName(f.name) != null && f.name !in names) {
+                if (runCatching { JSONObject(f.text) }.isSuccess) { plans += f; names += f.name }
+            }
+        }
+        return RestorePlan(appends.map { it.key to it.value.toList() }, plans, entries)
+    }
+
+    private val BACKUP_NAME = Regex("^[A-Za-z0-9._~-]+$")
+    private val BACKUP_PLAN = Regex("^plan-\\d{4}-\\d{2}\\b.*\\.json$")
+    private val BACKUP_TX = Regex("^tx-.+\\.jsonl$")
+
+    /** True for the files a backup holds: plans and logs, conflict copies included. */
+    fun isBackupFile(name: String) = BACKUP_NAME.matches(name) && (BACKUP_PLAN.matches(name) || BACKUP_TX.matches(name))
 
     // ───────────────────────── year view ─────────────────────────
     val MONTH_SHORT = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")

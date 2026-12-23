@@ -9,6 +9,7 @@
 - [Insights](Insights.md)
 - [Activity](Activity.md)
 - [Exporting to a spreadsheet](Exporting.md)
+- [Backup and restore](Backup-and-Restore.md)
 - [Settings and privacy mode](Settings-and-Privacy.md)
 - [Troubleshooting](Troubleshooting.md)
 - [FAQ](FAQ.md)

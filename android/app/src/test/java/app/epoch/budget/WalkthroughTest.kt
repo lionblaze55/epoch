@@ -14,6 +14,11 @@ import androidx.compose.ui.test.hasTestTag
 import app.epoch.budget.ui.YearSort
 import androidx.compose.ui.test.assertTextContains
 import android.net.Uri
+import java.time.LocalDate
+import app.epoch.budget.widget.WidgetSnapshot
+import app.epoch.budget.widget.EpochWidgets
+import app.epoch.budget.core.Ledger
+import app.epoch.budget.data.Backup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -499,6 +504,134 @@ class WalkthroughTest {
         assertTrue(a != app.epoch.budget.data.stableDeviceHex("3f2a9c0d11e4b7ab"))
         assertEquals(null, app.epoch.budget.data.stableDeviceHex(null))
         assertEquals(null, app.epoch.budget.data.stableDeviceHex("9774d56d682e549c"))
+    }
+
+    @Test
+    fun undoBackupRestore() {
+        val (vm, dir) = startApp(clean = true)
+        fun snap() = vm.state.value.view!!.let { it.totals.spent to it.transactions.size }
+        fun spent(month: String): Pair<Long, Int> {
+            vm.setMonth(month)
+            waitFor("$month loaded") { vm.state.value.view?.month == month }
+            return snap()
+        }
+        val t0 = snap()
+
+        // Add, then take it back from the confirmation on the Add screen.
+        tapKeys("9.99")
+        tap("Groceries")
+        tap("Add expense")
+        waitFor("added") { snap().second == t0.second + 1 }
+        compose.onNodeWithTag("jot-undo").assertExists()
+        shot("19-add-undo")
+        compose.onNodeWithTag("jot-undo").performClick()
+        waitFor("add undone") { snap() == t0 }
+
+        // Delete, then Undo on the message.
+        nav("Activity")
+        settle()
+        compose.onAllNodesWithContentDescription("Delete").onFirst().performClick()
+        compose.onNodeWithTag("confirm-delete").performClick()
+        waitFor("deleted") { snap().second == t0.second - 1 }
+        compose.onNodeWithText("Undo").assertExists()
+        shot("54-activity-delete-undo")
+        tap("Undo")
+        waitFor("delete undone") { snap() == t0 }
+
+        // Edit, then Undo: every field goes back.
+        val tx = vm.state.value.view!!.transactions.first { it.note == "Pho night" }
+        vm.editTransaction(tx, tx.date, "cat_fun", 100, "changed by mistake")
+        waitFor("edited") { vm.state.value.view!!.transactions.any { it.note == "changed by mistake" } }
+        tap("Undo")
+        waitFor("edit undone") { snap() == t0 && vm.state.value.view!!.transactions.any { it.id == tx.id && it.note == "Pho night" && it.catId == tx.catId && it.amountCents == tx.amountCents } }
+
+        // Move to another month, then Undo: it's back in December and gone from November.
+        val nov0 = spent("2026-11")
+        spent("2026-12")
+        vm.editTransaction(tx, "2026-11-28", tx.catId, tx.amountCents, tx.note)
+        waitFor("moved") { snap().second == t0.second - 1 }
+        tap("Undo")
+        waitFor("move undone") { snap() == t0 }
+        assertEquals(nov0, spent("2026-11"))
+        assertEquals(t0, spent("2026-12"))
+
+        // ── Backup: one zip with every plan and log ──
+        vm.prepareBackup()
+        waitFor("backup built") { vm.state.value.pendingExport?.kind == "backup" }
+        val zip = File(dir.parentFile, "epoch-backup.zip").apply { delete() }
+        vm.finishExport(Uri.fromFile(zip))
+        waitFor("backup written") { zip.exists() && zip.length() > 0 }
+        val inZip = Backup.unzip(zip.readBytes())
+        assertEquals(dir.list()!!.filter { Ledger.isBackupFile(it) }.sorted(), inZip.map { it.name }.sorted())
+        inZip.forEach { assertEquals(it.name, File(dir, it.name).readText(), it.text) }
+
+        // A log and a plan get lost (a bad delete that Syncthing copied everywhere), then come back.
+        File(dir, "tx-linux-3fa1-2026-11.jsonl").delete()
+        File(dir, "plan-2026-11.json").delete()
+        vm.reload()
+        waitFor("November lost entries") { spent("2026-11") != nov0 }
+        spent("2026-12")
+        nav("Settings")
+        settle()
+        list().performScrollToNode(hasTestTag("backup-now"))
+        shot("78-settings-backup")
+        vm.previewRestore(Uri.fromFile(zip), "epoch-backup-2026-12-23.zip")
+        waitFor("restore previewed") { vm.state.value.pendingRestore != null }
+        compose.onNodeWithTag("restore-dialog").assertExists()
+        shot("78a-settings-restore-confirm")
+        compose.onNodeWithTag("restore-confirm").performClick()
+        waitFor("restored") { File(dir, "plan-2026-11.json").exists() && vm.state.value.pendingRestore == null }
+        assertEquals(nov0, spent("2026-11"))
+        assertEquals(t0, spent("2026-12"))
+        assertTrue("restore must not write another device's log", !File(dir, "tx-linux-3fa1-2026-11.jsonl").exists())
+        // Restoring the same backup again finds nothing to do.
+        assertEquals(0, BudgetRepository(SyncFolder(ApplicationProvider.getApplicationContext(), DocumentsContract.buildTreeDocumentUri(TestDocsProvider.AUTHORITY, TestDocsProvider.ROOT_ID)), "android-a8f3").previewRestore(inZip).let { it.entries + it.plans.size })
+
+        // A backup made by the browser page opens here too.
+        val js = Backup.unzip(javaClass.getResource("/js-backup.zip")!!.readBytes())
+        assertEquals(listOf("plan-2026-12.json", "tx-linux-aaaa-2026-12.jsonl"), js.map { it.name })
+        assertTrue(js[0].text.contains("é ✓") && js[1].text.contains("from the browser"))
+    }
+
+    @Test
+    fun widget() {
+        val (vm, _) = startApp(clean = true)
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun render(s: WidgetSnapshot, name: String): android.view.View {
+            val v = EpochWidgets.views(ctx, s).apply(ctx, android.widget.FrameLayout(ctx))
+            val d = ctx.resources.displayMetrics.density
+            val w = (330 * d).toInt(); val h = (74 * d).toInt()
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, w, h)
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+            File(out, "$name.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            return v
+        }
+        fun text(v: android.view.View, id: Int) = v.findViewById<android.widget.TextView>(id).text.toString()
+
+        val view = vm.state.value.view!!
+        val real = EpochWidgets.snapshot(view, false, LocalDate.of(2026, 12, 23))
+        assertEquals(view.totals.effective - view.totals.spent, real.left)
+        assertEquals(8, real.daysLeft)
+        val v = render(real, "79-widget")
+        assertEquals("Left of ${Ledger.formatMoney(real.budget).removeSuffix(".00")} · 8 days left", text(v, R.id.w_label))
+        assertEquals(Ledger.formatMoney(real.left), text(v, R.id.w_amount))
+        // Everything fits in a one-row widget.
+        val root = v as android.view.ViewGroup
+        val body = root.getChildAt(0) as android.view.ViewGroup
+        assertTrue("widget content is clipped", body.height <= root.height - root.paddingTop - root.paddingBottom)
+
+        val over = render(WidgetSnapshot(true, true, left = -4210, budget = 330000, spent = 334210, daysLeft = 1), "79a-widget-over")
+        assertEquals("Over budget · 1 day left", text(over, R.id.w_label))
+        assertEquals("$42.10", text(over, R.id.w_amount))
+        val hidden = render(real.copy(privacy = true), "79b-widget-privacy")
+        assertEquals("$•••", text(hidden, R.id.w_amount))
+        assertEquals("Left this month · 8 days left", text(hidden, R.id.w_label))
+        assertEquals("Spent this month · no plan yet", text(render(WidgetSnapshot(true, false, spent = 1234, daysLeft = 3), "79c-widget-no-plan"), R.id.w_label))
+        assertEquals("Not set up", text(render(WidgetSnapshot(false), "79d-widget-not-set-up"), R.id.w_amount))
+        // With nothing saved on the phone, the widget says so instead of failing.
+        assertTrue(!EpochWidgets.load(ctx).setUp)
     }
 
     @Test fun setupEmpty() = setup("01-setup", UiState(loading = false, needsSetup = true))

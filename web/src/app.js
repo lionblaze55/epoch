@@ -142,13 +142,26 @@
   }
 
   let toastTimer = null;
-  function toast(msg, isErr, icon) {
+  /** undo: what a write returned as `undo`; adds an Undo button and keeps the toast up longer. */
+  function toast(msg, isErr, icon, undo) {
     const t = $('#toast');
-    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg));
+    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg),
+      undo ? h('button', { class: 'toast-undo', id: 'toastUndo', onclick: () => runUndo(undo) }, ic('undo', 14), 'Undo') : null);
     t.className = 'toast' + (isErr ? ' err' : '');
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, isErr ? 4200 : 2200);
+    toastTimer = setTimeout(() => { t.hidden = true; }, undo ? UNDO_MS : (isErr ? 4200 : 2200));
+  }
+
+  const UNDO_MS = 7000;
+  async function runUndo(action) {
+    $('#toast').hidden = true;
+    jotFlash('');
+    try {
+      await api.undo(action);
+      toast('Undone', false, 'undo');
+      await reload();
+    } catch (e) { toast(e.message, true); }
   }
 
   // ───────────────────────── donut chart ─────────────────────────
@@ -1269,7 +1282,7 @@
       const snap = await api.stampFixed(state.month, id);
       applySnapshot(snap);
       const cat = snap.categories.find((c) => c.id === id);
-      toast('Logged ' + (state.privacy ? cat.name : fmt(cat.allocated) + ' for ' + cat.name), false, 'checkCircle');
+      toast('Logged ' + (state.privacy ? cat.name : fmt(cat.allocated) + ' for ' + cat.name), false, 'checkCircle', snap.stamped ? { kind: 'add', items: [snap.stamped] } : null);
     } catch (e) { toast(e.message, true); }
   }
 
@@ -1278,10 +1291,11 @@
     const todo = state.snap.categories.filter((c) => c.fixed_recurring && !c.fixedStamped && c.allocated > 0);
     if (!todo.length) { toast('All fixed bills are already logged for ' + C.monthLabel(state.month), false, 'check'); return; }
     let snap = state.snap;
+    const stamped = [];
     try {
-      for (const c of todo) snap = await api.stampFixed(state.month, c.id);
+      for (const c of todo) { snap = await api.stampFixed(state.month, c.id); if (snap.stamped) stamped.push(snap.stamped); }
       applySnapshot(snap);
-      toast('Logged ' + plural(todo.length, 'fixed bill'), false, 'checkCircle');
+      toast('Logged ' + plural(todo.length, 'fixed bill'), false, 'checkCircle', stamped.length ? { kind: 'add', items: stamped } : null);
     } catch (e) { toast(e.message, true); reload(); }
   }
 
@@ -1382,10 +1396,10 @@
     if (cents === null || cents === 0) { err.textContent = 'Enter a non-zero amount'; err.hidden = false; return; }
     if (!C.isValidDate(date)) { err.textContent = 'Pick a valid date'; err.hidden = false; return; }
     try {
-      await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho });
+      const res = await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho, before: t });
       $('#editDialog').close();
       state.editing = null;
-      toast(C.monthOfDate(date) !== C.monthOfDate(t.date) ? 'Moved to ' + C.monthLabel(C.monthOfDate(date)) : 'Changes saved', false, 'check');
+      toast(C.monthOfDate(date) !== C.monthOfDate(t.date) ? 'Moved to ' + C.monthLabel(C.monthOfDate(date)) : 'Changes saved', false, 'check', res.undo);
       await reload();
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   }
@@ -1393,7 +1407,7 @@
   async function deleteTx(t) {
     const when = new Date(t.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     const summary = h('div', null,
-      'This will permanently delete:',
+      'This will delete:',
       h('div', { class: 'tx-summary' },
         chip(t.catIcon, t.catColor, 34),
         h('div', { class: 'tx-main' },
@@ -1401,11 +1415,11 @@
           h('span', null, (t.note ? t.catName + ' · ' : '') + when + (t.author ? ' · added by ' + t.author : ''))),
         h('span', { class: 'amt money' }, state.privacy ? '•••' : fmt(t.amountCents))));
     const ok = await confirmBox('Delete this transaction?', summary, 'Delete transaction', true, 'trash',
-      'It will be removed on every device that shares this budget, and it can’t be undone.');
+      'It will be removed on every device that shares this budget. You can undo it for a few seconds afterwards.');
     if (!ok) return false;
     try {
-      await api.deleteTx(t.id, t.date);
-      toast('Transaction deleted', false, 'trash');
+      const res = await api.deleteTx(t.id, t.date, t);
+      toast('Transaction deleted', false, 'trash', res.undo);
       await reload();
       return true;
     } catch (e) { toast(e.message, true); return false; }
@@ -1453,6 +1467,13 @@
             h('button', { class: 'btn small', id: 'exportYearTx', onclick: () => downloadCsv('year', state.month) }, ic('download', 14), state.month.slice(0, 4) + ' transactions'),
             h('button', { class: 'btn small', id: 'exportSummary', onclick: () => downloadCsv('summary', state.month) }, ic('sheet', 14), state.month.slice(0, 4) + ' by category and month'),
             h('button', { class: 'btn small', id: 'exportAll', onclick: () => downloadCsv('all', state.month) }, ic('download', 14), 'Everything'))),
+        row('archive', 'Backup', 'Syncthing copies changes everywhere, including mistakes, so it isn’t a backup. Save a copy of the folder now and then.',
+          h('div', null,
+            h('div', { class: 'export-grid' },
+              h('button', { class: 'btn small', id: 'backupNow', onclick: backupNow }, ic('download', 14), 'Back up now'),
+              h('button', { class: 'btn small', id: 'restoreBtn', onclick: () => $('#restoreFile').click() }, ic('upload', 14), 'Restore from a backup'),
+              h('input', { type: 'file', id: 'restoreFile', accept: '.zip,application/zip', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFrom(f); } })),
+            h('div', { class: 'muted small', style: { marginTop: '8px', lineHeight: '1.5' } }, 'A backup is one zip with every plan and log. Restoring only puts back what’s missing; it never changes or removes what’s in the folder now.'))),
         row('lock', 'Privacy', null,
           h('div', { class: 'muted', style: { lineHeight: '1.55' } }, 'Epoch runs entirely in this browser tab and is forbidden from making network requests. There’s no account, no telemetry and no cloud. Your data is plain JSON in your folder, readable by any text editor.')),
         row('heart', 'Support Epoch', 'Version ' + cfg.version,
@@ -1462,6 +1483,40 @@
               h('a', { class: 'btn', href: 'https://ko-fi.com/lionblaze55', target: '_blank', rel: 'noopener' }, ic('coffee', 16), 'Ko-fi'),
               h('a', { class: 'btn', href: 'https://lionblaze55.github.io/epoch/wiki/', target: '_blank', rel: 'noopener' }, ic('book', 16), 'Help & wiki')))))));
     renderDevices();
+  }
+
+  // ───────────────────────── backup & restore ─────────────────────────
+  function saveBlob(bytes, type, fileName) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: type }));
+    const a = h('a', { href: url, download: fileName, hidden: true });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  async function backupNow() {
+    try {
+      await flushSave();
+      const b = await api.backup();
+      if (!b.files) { toast('There’s nothing in the folder to back up yet', true); return; }
+      saveBlob(b.bytes, 'application/zip', b.fileName);
+      toast('Saved ' + b.fileName + ' (' + plural(b.files, 'file') + ')', false, 'archive');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function restoreFrom(file) {
+    try {
+      const plan = await api.previewRestore(new Uint8Array(await file.arrayBuffer()));
+      if (!plan.entries && !plan.plans.length) { toast('Nothing to restore: everything in that backup is already in the folder', false, 'checkCircle'); return; }
+      const what = [plan.entries ? plural(plan.entries, 'missing entry') : null, plan.plans.length ? plural(plan.plans.length, 'missing plan') : null].filter(Boolean).join(' and ');
+      const msg = file.name + ' has ' + what + '. Entries go into this device’s logs' + (plan.plans.length ? ', and plans come back for ' + plan.plans.map((p) => C.monthLabel(C.parsePlanFileName(p.name).month)).join(', ') : '') + '. Nothing that’s in the folder now is changed or removed.';
+      if (!(await confirmBox('Restore from this backup?', msg, 'Restore', false, 'upload'))) return;
+      await api.applyRestore(plan);
+      toast('Restored ' + what.replace(/missing /g, ''), false, 'upload');
+      await reload();
+      renderDevices();
+    } catch (e) { toast('Couldn’t restore: ' + e.message, true); }
   }
 
   // ───────────────────────── devices ─────────────────────────
@@ -1685,13 +1740,14 @@
     renderJotDisplay();
   }
 
-  function jotFlash(msg, isErr) {
+  function jotFlash(msg, isErr, undo) {
     const f = $('#jotFlash');
     f.replaceChildren();
     if (msg) f.append(ic(isErr ? 'alert' : 'checkCircle', 15), msg);
+    if (msg && undo) f.append(h('button', { class: 'flash-undo', id: 'jotUndo', onclick: () => runUndo(undo) }, 'Undo'));
     f.className = 'jot-flash' + (isErr ? ' err' : '');
     clearTimeout(jotFlash.t);
-    jotFlash.t = setTimeout(() => { f.replaceChildren(); }, isErr ? 2600 : 2600);
+    jotFlash.t = setTimeout(() => { f.replaceChildren(); }, undo ? UNDO_MS : 2600);
   }
 
   async function saveJot() {
@@ -1709,7 +1765,7 @@
       const disp = $('#jotDisplay');
       disp.classList.add('saved');
       setTimeout(() => disp.classList.remove('saved'), 900);
-      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''));
+      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''), false, res.undo);
       state.jot.expr = ''; state.jot.note = ''; state.jot.catId = null; state.jot.date = C.localDateISO();
       $('#jotNote').value = ''; $('#jotDate').value = state.jot.date;
       await reload();

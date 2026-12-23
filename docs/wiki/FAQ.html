@@ -147,6 +147,7 @@
         <a class="page" href="Insights.html">Insights</a>
         <a class="page" href="Activity.html">Activity</a>
         <a class="page" href="Exporting.html">Exporting to a spreadsheet</a>
+        <a class="page" href="Backup-and-Restore.html">Backup and restore</a>
         <a class="page" href="Settings-and-Privacy.html">Settings and privacy mode</a>
         <a class="page" href="Troubleshooting.html">Troubleshooting</a>
         <a class="page here" href="FAQ.html" aria-current="page">FAQ</a>
@@ -188,6 +189,10 @@ Yes. Download <a href="https://github.com/lionblaze55/epoch/releases/latest/down
 Only to check GitHub for new versions of Epoch, and you can turn that off in Settings → Updates. Your budget is never sent anywhere. The browser page doesn't connect at all.</p>
 <p><strong>Why are there so many files in the folder? Why not one file?</strong>
 One file would break as soon as two devices changed it before syncing: Syncthing would keep one version and set the other aside as a conflict copy, losing entries. So each device writes its own log, one per month. A normal folder has a plan file plus one log per device each month. If you see many device ids, they're probably from reinstalls (before 1.4.0 each install started a new id); tidy them up in Settings → Devices. <a href="How-Sync-Works.html#why-not-one-file">How sync works</a> has the details.</p>
+<p><strong>Is Syncthing a backup?</strong>
+No. It keeps devices the same, so a deleted or damaged file is copied everywhere too. Use Settings → Backup to save a zip of the whole folder now and then. <a href="Backup-and-Restore.html">Backup and restore</a> explains how restoring works.</p>
+<p><strong>I deleted something by mistake. Can I get it back?</strong>
+For a few seconds, yes: the message after a delete (or an add or edit) has an Undo button. After that, add it again, or restore it from a backup if its file was lost.</p>
 <p><strong>Can I get my spending into a spreadsheet?</strong>
 Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See <a href="Exporting.html">Exporting to a spreadsheet</a>.</p>
 <p><strong>Does it connect to my bank?</strong>

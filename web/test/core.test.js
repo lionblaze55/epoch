@@ -396,3 +396,97 @@ test('device summaries and moving an old device into this one', () => {
   assert.ok(moved[1].includes('"id":"b"'));
   assert.deepStrictEqual(C.moveLines(logs[1].text), [logs[1].text.trim()]);
 });
+
+test('undo: add, edit, move and delete are taken back with more events', () => {
+  const dir = tmpDir();
+  const L = () => repo.loaderFor(dir);
+  const now = new Date(2026, 11, 20);
+  const view = (m) => C.computeMonthView(m, L(), now);
+  const put = (list) => list.forEach((x) => repo.appendEvent(dir, 'linux-aaaa', x.month, x.ev));
+  const add = C.makeAddEvent({ id: 't1', ts: '2026-12-05T10:00:00.000Z', date: '2026-12-05', device: 'linux-aaaa', author: 'Wife', logged_by: 'Me', cat_id: 'c1', amountCents: 1250, note: 'Pho' });
+  repo.appendEvent(dir, 'linux-aaaa', '2026-12', add);
+  const original = view('2026-12').transactions[0];
+
+  // add → undo removes it
+  put(C.undoEvents({ kind: 'add', items: [{ id: 't1', month: '2026-12' }] }, 'linux-aaaa', new Set()));
+  assert.strictEqual(view('2026-12').transactions.length, 0);
+
+  // delete → undo puts it back under a new id, same details and time
+  put(C.undoEvents({ kind: 'delete', before: original }, 'linux-aaaa', new Set()));
+  let back = view('2026-12').transactions;
+  assert.strictEqual(back.length, 1);
+  assert.notStrictEqual(back[0].id, 't1');
+  assert.deepStrictEqual([back[0].ts, back[0].date, back[0].author, back[0].loggedBy, back[0].cat_id, back[0].amountCents, back[0].note],
+    ['2026-12-05T10:00:00.000Z', '2026-12-05', 'Wife', 'Me', 'c1', 1250, 'Pho']);
+
+  // edit → undo restores every field
+  const before = back[0];
+  repo.appendEvent(dir, 'linux-aaaa', '2026-12', C.makeEditEvent({ target_id: before.id, device: 'linux-aaaa', date: '2026-12-09', cat_id: 'c2', amountCents: 9900, note: 'x', author: 'Me' }));
+  assert.strictEqual(view('2026-12').transactions[0].amountCents, 9900);
+  put(C.undoEvents({ kind: 'edit', before: before }, 'linux-aaaa', new Set()));
+  back = view('2026-12').transactions;
+  assert.deepStrictEqual([back[0].id, back[0].date, back[0].author, back[0].cat_id, back[0].amountCents, back[0].note], [before.id, '2026-12-05', 'Wife', 'c1', 1250, 'Pho']);
+
+  // move to another month → undo deletes the copy and puts the original back
+  repo.appendEvent(dir, 'linux-aaaa', '2026-12', C.makeDeleteEvent({ target_id: before.id, device: 'linux-aaaa' }));
+  const moved = C.makeAddEvent({ id: 'm1', date: '2026-11-30', device: 'linux-aaaa', author: 'Wife', cat_id: 'c1', amountCents: 1250, note: 'Pho' });
+  repo.appendEvent(dir, 'linux-aaaa', '2026-11', moved);
+  put(C.undoEvents({ kind: 'move', newId: 'm1', newMonth: '2026-11', before: before }, 'linux-aaaa', new Set()));
+  assert.strictEqual(view('2026-11').transactions.length, 0);
+  assert.strictEqual(view('2026-12').transactions.length, 1);
+  assert.strictEqual(view('2026-12').transactions[0].date, '2026-12-05');
+
+  // a one-tap fixed bill that's deleted comes back as a fixed bill
+  const fx = C.makeAddEvent({ id: 'fixed-c9-2026-12', date: '2026-12-01', device: 'linux-aaaa', author: 'Me', cat_id: 'c9', amountCents: 5000, note: 'Fixed: Rent' });
+  const evs = C.undoEvents({ kind: 'delete', before: { id: fx.id, ts: fx.ts, date: fx.date, author: 'Me', cat_id: 'c9', amountCents: 5000, note: fx.note } }, 'linux-aaaa', new Set([fx.id]));
+  assert.strictEqual(evs[0].ev.id, 'fixed-c9-2026-12-r2');
+  assert.throws(() => C.undoEvents({ kind: 'nope' }, 'x', new Set()));
+});
+
+test('restore only adds what the folder is missing', () => {
+  const a = (id, date) => C.serializeEvent(C.makeAddEvent({ id: id, ts: date + 'T10:00:00.000Z', date: date, device: 'x', author: 'Me', cat_id: 'c', amountCents: 100 }));
+  const backup = [
+    { name: 'tx-android-old-2026-11.jsonl', text: a('n1', '2026-11-02') + '\n' + a('n2', '2026-11-03') + '\n{"torn' },
+    { name: 'tx-linux-me-2026-12.jsonl', text: a('d1', '2026-12-01') + '\n' + a('d2', '2026-12-02') + '\n' },
+    { name: 'plan-2026-11.json', text: '{"month":"2026-11"}' },
+    { name: 'plan-2026-12.json', text: '{"month":"2026-12","old":true}' },
+    { name: 'plan-2026-10.json', text: 'not json' },
+    { name: 'tx-android-old-2026-11.sync-conflict-20261101-1-ABC.jsonl', text: a('zz', '2026-11-09') + '\n' },
+    { name: 'README.txt', text: 'hello' }
+  ];
+  const current = [
+    { name: 'tx-linux-me-2026-12.jsonl', text: a('d1', '2026-12-01') + '\n' + a('d3', '2026-12-03') + '\n' },
+    { name: 'tx-tablet-zz-2026-11.jsonl', text: a('n2', '2026-11-03') + '\n' }, // n2 already moved into another device's log
+    { name: 'plan-2026-12.json', text: '{"month":"2026-12","new":true}' }
+  ];
+  const r = C.planRestore(backup, current, 'linux-me');
+  assert.strictEqual(r.entries, 2);
+  assert.deepStrictEqual(r.appends.map((x) => [x.name, x.lines.length]), [['tx-linux-me-2026-11.jsonl', 1], ['tx-linux-me-2026-12.jsonl', 1]]);
+  assert.ok(r.appends[0].lines[0].includes('"id":"n1"'));
+  assert.ok(r.appends[1].lines[0].includes('"id":"d2"'));
+  assert.deepStrictEqual(r.plans.map((p) => p.name), ['plan-2026-11.json']); // existing plan is left alone, bad one skipped
+  // Restoring again finds nothing to do.
+  const after = current.concat(r.appends.map((x) => ({ name: 'tx-other-' + x.name.slice(-13), text: x.lines.join('\n') })), r.plans);
+  const again = C.planRestore(backup, after, 'linux-me');
+  assert.strictEqual(again.entries, 0);
+  assert.strictEqual(again.plans.length, 0);
+  assert.ok(C.isBackupFile('plan-2026-12.json') && C.isBackupFile('tx-a-b-2026-12.jsonl') && C.isBackupFile('plan-2026-12.sync-conflict-1.json'));
+  assert.ok(!C.isBackupFile('../plan-2026-12.json') && !C.isBackupFile('notes.txt') && !C.isBackupFile('.stfolder'));
+});
+
+test('zip: round trip, and reading a compressed zip made elsewhere', async () => {
+  const files = [{ name: 'plan-2026-12.json', text: '{"a":"é ✓"}' }, { name: 'tx-a-b-2026-12.jsonl', text: 'line1\nline2\n' }, { name: 'empty.txt', text: '' }];
+  const zip = C.zipFiles(files, new Date(2026, 11, 23, 15, 30, 10));
+  assert.deepStrictEqual(await C.unzipFiles(zip), files);
+  assert.strictEqual(C.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
+  // The system's own tools can read it, and we can read theirs (deflate, in a subfolder).
+  const { execFileSync } = require('child_process');
+  const dir = tmpDir();
+  fs.writeFileSync(path.join(dir, 'ours.zip'), zip);
+  const listed = execFileSync('python3', ['-c', 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(z.read("plan-2026-12.json").decode())', path.join(dir, 'ours.zip')]).toString().trim();
+  assert.strictEqual(listed, '{"a":"é ✓"}');
+  execFileSync('python3', ['-c', 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED); z.writestr("Budget/tx-x-y-2026-01.jsonl","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\n"*50); z.writestr("Budget/","" ); z.close()', path.join(dir, 'theirs.zip')]);
+  const theirs = await C.unzipFiles(new Uint8Array(fs.readFileSync(path.join(dir, 'theirs.zip'))));
+  assert.deepStrictEqual(theirs.map((f) => [f.name, f.text.length]), [['tx-x-y-2026-01.jsonl', 33 * 50]]);
+  await assert.rejects(C.unzipFiles(new Uint8Array([1, 2, 3])));
+});

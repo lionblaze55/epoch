@@ -357,8 +357,77 @@ try {
   console.log('exports: summary ok, month', monthRows, 'rows, all', allRows, 'rows');
   await page.click('.nav-item[data-view="insights"]');
 
-  // ── Devices: tidy up logs left behind by reinstalls ──
+  // ── Undo: add, delete and edit can each be taken back ──
   const repoMod = (await import('./node-repo.js')).default;
+  const coreMod = (await import('../src/core.js')).default;
+  const dec = (m) => { const v = repoMod.loadMonthView(FOLDER, m || '2026-12', new Date(2026, 11, 16)); return v.totals.spent + '/' + v.transactions.length; };
+  const t0 = dec();
+  await page.click('.nav-item[data-view="activity"]');
+  await page.click('.month-label');
+  await page.keyboard.type('9.99');
+  await page.click('.jot-cat:has-text("Groceries")');
+  await page.click('#jotSave');
+  await page.waitForSelector('#jotUndo');
+  if (dec() === t0) throw new Error('add did not land');
+  await shot(page, '22-quickadd-undo');
+  await page.click('#jotUndo');
+  await page.waitForSelector('#toast:has-text("Undone")');
+  if (dec() !== t0) throw new Error('undo add: ' + t0 + ' → ' + dec());
+  await page.locator('#view-activity .tx:has-text("Pho night")').hover();
+  await page.locator('#view-activity .tx:has-text("Pho night") button[title="Delete"]').click();
+  await page.click('#confirmOk');
+  await page.waitForSelector('#toastUndo');
+  await page.waitForSelector('#view-activity .tx:has-text("Pho night")', { state: 'detached' });
+  await shot(page, '54-delete-undo');
+  await page.click('#toastUndo');
+  await page.waitForSelector('#view-activity .tx:has-text("Pho night")');
+  if (dec() !== t0) throw new Error('undo delete: ' + t0 + ' → ' + dec());
+  await page.locator('#view-activity .tx:has-text("Pho night")').hover();
+  await page.locator('#view-activity .tx:has-text("Pho night") button[title="Edit"]').click();
+  await page.fill('#editAmount', '1');
+  await page.fill('#editNote', 'changed by mistake');
+  await page.click('#editSave');
+  await page.waitForSelector('#view-activity .tx:has-text("changed by mistake")');
+  await page.click('#toastUndo');
+  await page.waitForSelector('#view-activity .tx:has-text("Pho night")');
+  if (dec() !== t0) throw new Error('undo edit: ' + t0 + ' → ' + dec());
+  console.log('undo: add, delete, edit all restored', t0);
+
+  // ── Backup and restore ──
+  await page.click('.nav-item[data-view="settings"]');
+  await page.evaluate(() => document.querySelector('#backupNow').scrollIntoView({ block: 'center' }));
+  await shot(page, '76-settings-backup');
+  const [bdl] = await Promise.all([page.waitForEvent('download'), page.click('#backupNow')]);
+  const zipPath = path.join(FOLDER, '..', bdl.suggestedFilename());
+  await bdl.saveAs(zipPath);
+  const inZip = await coreMod.unzipFiles(new Uint8Array(fs.readFileSync(zipPath)));
+  const budgetFiles = fs.readdirSync(FOLDER).filter((n) => coreMod.isBackupFile(n));
+  if (inZip.length !== budgetFiles.length + 1 || !inZip.some((f) => f.name === 'README.txt')) throw new Error('backup has ' + inZip.length + ' files, folder ' + budgetFiles.length);
+  for (const f of inZip) if (f.name !== 'README.txt' && fs.readFileSync(path.join(FOLDER, f.name), 'utf8') !== f.text) throw new Error('backup differs: ' + f.name);
+  // A log and a plan get lost (say, a bad delete that Syncthing copied everywhere)…
+  const marBefore = dec('2026-03'), janBefore = dec('2026-01');
+  const janPlan = fs.readFileSync(path.join(FOLDER, 'plan-2026-01.json'), 'utf8');
+  fs.unlinkSync(path.join(FOLDER, 'tx-tablet-c2d1-2026-03.jsonl'));
+  fs.unlinkSync(path.join(FOLDER, 'plan-2026-01.json'));
+  if (dec('2026-03') === marBefore) throw new Error('March should have lost its entries');
+  await sleep(3500);
+  // …and come back from the backup.
+  await page.setInputFiles('#restoreFile', zipPath);
+  await page.waitForSelector('#confirmDialog[open]');
+  await shot(page, '76a-settings-restore-confirm');
+  await page.click('#confirmOk');
+  await page.waitForSelector('#toast:has-text("Restored")');
+  if (dec('2026-03') !== marBefore || dec('2026-01') !== janBefore) throw new Error('restore: March ' + marBefore + ' → ' + dec('2026-03') + ', January ' + janBefore + ' → ' + dec('2026-01'));
+  if (fs.readFileSync(path.join(FOLDER, 'plan-2026-01.json'), 'utf8') !== janPlan) throw new Error('plan not restored exactly');
+  if (fs.existsSync(path.join(FOLDER, 'tx-tablet-c2d1-2026-03.jsonl'))) throw new Error('restore must not write another device’s log');
+  if (dec() !== t0) throw new Error('restore changed December');
+  await page.setInputFiles('#restoreFile', zipPath);
+  await page.waitForSelector('#toast:has-text("Nothing to restore")');
+  fs.unlinkSync(zipPath);
+  console.log('backup: ' + inZip.length + ' files; restore brought March and the January plan back; second restore did nothing');
+  await page.click('.nav-item[data-view="insights"]');
+
+  // ── Devices: tidy up logs left behind by reinstalls ──
   const old = (id, ts, date, cat, amount, author) => JSON.stringify({ op: 'add', id, ts, date, device: 'x', author, cat_id: cat, amount, note: 'old phone' });
   fs.writeFileSync(path.join(FOLDER, 'tx-android-020f-2026-10.jsonl'), old('od1', '2026-10-03T12:00:00.000Z', '2026-10-03', 'cat_groceries', 84.5, 'Wife') + '\n' + old('od2', '2026-10-09T12:00:00.000Z', '2026-10-09', 'cat_dining', 31, 'Sam') + '\n');
   fs.writeFileSync(path.join(FOLDER, 'tx-android-2614-2026-10.jsonl'), old('od3', '2026-10-20T12:00:00.000Z', '2026-10-20', 'cat_kids', 60, 'Wife') + '\n');

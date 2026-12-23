@@ -112,7 +112,8 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
     if (catId != null && cats.none { it.id == catId }) catId = null
     val selected = cats.firstOrNull { it.id == catId }
 
-    LaunchedEffect(flash) { if (flash != null) { delay(2600); flash = null } }
+    var canUndo by remember { mutableStateOf(false) }
+    LaunchedEffect(flash) { if (flash != null) { delay(if (canUndo) 7000 else 2600); flash = null; canUndo = false } }
     var pulseOn by remember { mutableStateOf(false) }
     LaunchedEffect(pulse) { if (pulse > 0) { pulseOn = true; delay(700); pulseOn = false } }
     val borderColor by animateColorAsState(if (pulseOn) EpochColors.Green else EpochColors.Border, tween(220), label = "border")
@@ -128,7 +129,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
             selected == null -> "Pick a category"
             else -> null
         }
-        if (err != null) { Haptics.reject(view); flash = err to true; return }
+        if (err != null) { Haptics.reject(view); canUndo = false; flash = err to true; return }
         val cents = Ledger.toCents(v!!)
         val cat = selected!!
         saving = true
@@ -142,10 +143,12 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 val m = Ledger.monthOfDate(date)
                 flash = ((if (state.privacy) "Added to " else "Added ${fmt(cents)} to ") + cat.name + (if (who != null) " for $who" else "") +
                     (if (m != state.month) " (${Ledger.monthLabel(m)})" else "")) to false
+                canUndo = true
                 expr = ""; note = ""; catId = null; date = Ledger.localDateIso()
                 focus.clearFocus()
             } else {
                 Haptics.reject(view)
+                canUndo = false
                 flash = res to true
             }
         }
@@ -185,6 +188,13 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                     EIcon(if (f.second) "alert" else "checkCircle", tint = if (f.second) EpochColors.Red else EpochColors.Green, size = 15.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(f.first, color = if (f.second) EpochColors.Red else EpochColors.Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    if (canUndo && !f.second) {
+                        Text(
+                            "Undo", color = EpochColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 4.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable { canUndo = false; flash = null; vm.undoLastAdd() }.padding(horizontal = 8.dp, vertical = 4.dp).testTag("jot-undo"),
+                        )
+                    }
                 } else if (selected != null) {
                     CatChip(selected.icon, hexColor(selected.color), size = 22.dp)
                     Spacer(Modifier.width(6.dp))

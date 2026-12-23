@@ -190,6 +190,22 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Settings export](screenshots/web-74-settings-export.webp)
 
+### Quick add undo
+
+![Quick add undo](screenshots/web-22-quickadd-undo.webp)
+
+### Delete undo
+
+![Delete undo](screenshots/web-54-delete-undo.webp)
+
+### Settings backup
+
+![Settings backup](screenshots/web-76-settings-backup.webp)
+
+### Settings restore confirm
+
+![Settings restore confirm](screenshots/web-76a-settings-restore-confirm.webp)
+
 ### Settings devices
 
 ![Settings devices](screenshots/web-75-settings-devices.webp)
@@ -439,6 +455,34 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Settings export
 
 ![Settings export](screenshots/android-76-settings-export.webp)
+
+### Widget
+
+![Widget](screenshots/android-79-widget.webp)
+
+### Widget over budget
+
+![Widget over budget](screenshots/android-79a-widget-over.webp)
+
+### Widget in privacy mode
+
+![Widget in privacy mode](screenshots/android-79b-widget-privacy.webp)
+
+### Add undo
+
+![Add undo](screenshots/android-19-add-undo.webp)
+
+### Delete undo
+
+![Delete undo](screenshots/android-54-activity-delete-undo.webp)
+
+### Settings backup
+
+![Settings backup](screenshots/android-78-settings-backup.webp)
+
+### Settings restore confirm
+
+![Settings restore confirm](screenshots/android-78a-settings-restore-confirm.webp)
 
 ### Settings devices
 

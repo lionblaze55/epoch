@@ -839,6 +839,170 @@
     return parsed.entries.map(function (e) { return parts[e.line].replace(/\r$/, '').trim(); });
   }
 
+  // ───────────────────────── undo ─────────────────────────
+  /**
+   * The events that take back the last thing done. Logs are append-only, so undo is more events:
+   *   { kind: 'add', items: [{ id, month }] }           → delete what was added
+   *   { kind: 'edit', before: tx }                      → edit it back to how it was
+   *   { kind: 'move', newId, newMonth, before: tx }     → delete the moved copy, put the original back
+   *   { kind: 'delete', before: tx }                    → put it back
+   * A deleted id can never come back (deletes always win), so "put it back" adds the same entry under a
+   * new id, keeping its original time so it sits where it was. Returns [{ month, ev }].
+   */
+  function undoEvents(action, device, allIds) {
+    const out = [];
+    function readd(t) {
+      const month = monthOfDate(t.date);
+      const fixed = String(t.id).indexOf('fixed-') === 0;
+      out.push({ month: month, ev: makeAddEvent({
+        id: fixed ? nextFixedStampId(t.cat_id, month, allIds || new Set()) : undefined, ts: t.ts, date: t.date, device: device,
+        author: t.author, logged_by: t.loggedBy || t.logged_by || '', cat_id: t.cat_id, amountCents: t.amountCents, note: t.note
+      }) });
+    }
+    if (action.kind === 'add') {
+      action.items.forEach(function (it) { out.push({ month: it.month, ev: makeDeleteEvent({ target_id: it.id, device: device }) }); });
+    } else if (action.kind === 'edit') {
+      const b = action.before;
+      out.push({ month: monthOfDate(b.date), ev: makeEditEvent({ target_id: b.id, device: device, date: b.date, cat_id: b.cat_id, amountCents: b.amountCents, note: b.note, author: b.author || undefined }) });
+    } else if (action.kind === 'move') {
+      out.push({ month: action.newMonth, ev: makeDeleteEvent({ target_id: action.newId, device: device }) });
+      readd(action.before);
+    } else if (action.kind === 'delete') {
+      readd(action.before);
+    } else {
+      throw new Error('Nothing to undo');
+    }
+    return out;
+  }
+
+  // ───────────────────────── backup & restore ─────────────────────────
+  /**
+   * What restoring a backup into the folder would do. backup and current are [{ name, text }].
+   * Restore only ever adds: entries the folder no longer has go into THIS device's logs (so the
+   * one-writer rule holds), and plan files the folder no longer has are written back. Nothing that's
+   * there now is changed or removed, so restoring twice, or restoring an old backup, is harmless.
+   */
+  function planRestore(backup, current, thisDevice) {
+    const have = new Set();
+    const names = new Set();
+    current.forEach(function (f) {
+      names.add(f.name);
+      if (!isConflictFile(f.name) && parseTxFileName(f.name)) moveLines(f.text).forEach(function (l) { have.add(l); });
+    });
+    const appends = new Map();
+    const plans = [];
+    let entries = 0;
+    backup.slice().sort(function (a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); }).forEach(function (f) {
+      if (isConflictFile(f.name)) return;
+      const tx = parseTxFileName(f.name);
+      if (tx) {
+        const own = txFileName(thisDevice, tx.month);
+        moveLines(f.text).forEach(function (l) {
+          if (have.has(l)) return;
+          have.add(l);
+          if (!appends.has(own)) appends.set(own, []);
+          appends.get(own).push(l);
+          entries++;
+        });
+      } else if (parsePlanFileName(f.name) && !names.has(f.name)) {
+        let ok = false;
+        try { const j = JSON.parse(f.text); ok = !!j && typeof j === 'object' && !Array.isArray(j); } catch (e) { /* not a plan */ }
+        if (ok) { plans.push({ name: f.name, text: f.text }); names.add(f.name); }
+      }
+    });
+    return {
+      appends: Array.from(appends.keys()).sort().map(function (k) { return { name: k, lines: appends.get(k) }; }),
+      plans: plans, entries: entries
+    };
+  }
+
+  /** True for the files a backup holds: plans and logs, conflict copies included. */
+  function isBackupFile(name) {
+    return /^[A-Za-z0-9._~-]+$/.test(name) && (/^plan-\d{4}-\d{2}\b.*\.json$/.test(name) || /^tx-.+\.jsonl$/.test(name));
+  }
+
+  // A minimal zip, so a backup is one ordinary file any computer can open. Written uncompressed
+  // (budget files are tiny); read with or without compression, since Android writes compressed ones.
+  let crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; }
+    }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  /** files: [{ name, text }] → Uint8Array of a zip. date sets every entry's timestamp. */
+  function zipFiles(files, date) {
+    const enc = new TextEncoder();
+    const d = date || new Date();
+    const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dosDate = ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const parts = [], central = [];
+    let offset = 0;
+    files.forEach(function (f) {
+      const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true); local.setUint16(8, 0, true);
+      local.setUint16(10, dosTime, true); local.setUint16(12, dosDate, true); local.setUint32(14, crc, true);
+      local.setUint32(18, data.length, true); local.setUint32(22, data.length, true); local.setUint16(26, name.length, true); local.setUint16(28, 0, true);
+      const cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true); cen.setUint16(10, 0, true);
+      cen.setUint16(12, dosTime, true); cen.setUint16(14, dosDate, true); cen.setUint32(16, crc, true);
+      cen.setUint32(20, data.length, true); cen.setUint32(24, data.length, true); cen.setUint16(28, name.length, true);
+      cen.setUint32(42, offset, true);
+      parts.push(new Uint8Array(local.buffer), name, data);
+      central.push(new Uint8Array(cen.buffer), name);
+      offset += 30 + name.length + data.length;
+    });
+    let cenSize = 0;
+    central.forEach(function (c) { cenSize += c.length; });
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cenSize, true); end.setUint32(16, offset, true);
+    const all = parts.concat(central, [new Uint8Array(end.buffer)]);
+    const out = new Uint8Array(offset + cenSize + 22);
+    let p = 0;
+    all.forEach(function (a) { out.set(a, p); p += a.length; });
+    return out;
+  }
+
+  const UNZIP_MAX_FILE = 32 * 1024 * 1024;
+
+  /** Uint8Array of a zip → Promise of [{ name, text }] (files only; folders and oversized entries are skipped). */
+  async function unzipFiles(bytes) {
+    const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let e = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) { if (v.getUint32(i, true) === 0x06054b50) { e = i; break; } }
+    if (e < 0) throw new Error('That isn’t a zip file');
+    const count = v.getUint16(e + 10, true);
+    let p = v.getUint32(e + 16, true);
+    const dec = new TextDecoder();
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      if (p + 46 > bytes.length || v.getUint32(p, true) !== 0x02014b50) throw new Error('The zip file is damaged');
+      const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), usize = v.getUint32(p + 24, true);
+      const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), lho = v.getUint32(p + 42, true);
+      const name = dec.decode(bytes.subarray(p + 46, p + 46 + nlen));
+      p += 46 + nlen + xlen + clen;
+      if (name.endsWith('/') || usize > UNZIP_MAX_FILE) continue;
+      if (lho + 30 > bytes.length || v.getUint32(lho, true) !== 0x04034b50) throw new Error('The zip file is damaged');
+      const start = lho + 30 + v.getUint16(lho + 26, true) + v.getUint16(lho + 28, true);
+      const raw = bytes.subarray(start, start + csize);
+      let data;
+      if (method === 0) data = raw;
+      else if (method === 8) {
+        if (typeof DecompressionStream === 'undefined') throw new Error('This browser can’t open compressed zip files');
+        const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        data = new Uint8Array(await new Response(stream).arrayBuffer());
+      } else continue;
+      out.push({ name: name.split('/').pop(), text: dec.decode(data) });
+    }
+    return out;
+  }
+
   // ───────────────────────── year view ─────────────────────────
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const TREND_RECENT_MONTHS = 3;
@@ -1020,7 +1184,8 @@
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
     makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
     serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView,
-    summarizeDevices: summarizeDevices, moveLines: moveLines,
+    summarizeDevices: summarizeDevices, moveLines: moveLines, undoEvents: undoEvents,
+    planRestore: planRestore, isBackupFile: isBackupFile, zipFiles: zipFiles, unzipFiles: unzipFiles, crc32: crc32,
     MONTH_SHORT: MONTH_SHORT, computeYearView: computeYearView, transactionsForMonths: transactionsForMonths,
     transactionsCsv: transactionsCsv, yearCsv: yearCsv, csvText: csvText, csvAmount: csvAmount
   };

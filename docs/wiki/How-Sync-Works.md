@@ -36,6 +36,8 @@ Logs are only ever added to, one line per change (this is called event sourcing)
 - **edit** records a change to an existing entry, naming it by id,
 - **delete** records that an entry was removed.
 
+Undo works the same way: it adds lines that reverse the last change (a delete for an add, an edit back to the old values, or a fresh copy of a deleted entry). Nothing is ever taken out of a log.
+
 To show the month, Epoch reads every device's log, puts all the lines in one order and replays them. Every device uses the same rules and the same order, so every device ends up with the same list of transactions. The JavaScript and Kotlin versions of these rules are tested to give identical results.
 
 ## The merge rules

@@ -1,5 +1,7 @@
 package app.epoch.budget.data
 
+import app.epoch.budget.core.BackupFile
+import app.epoch.budget.core.RestorePlan
 import app.epoch.budget.core.DeviceLog
 import app.epoch.budget.core.DeviceSummary
 import app.epoch.budget.core.EventsRead
@@ -210,6 +212,24 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         for ((e, _, _) in plan) { folder.delete(e); cache.remove(e.docId) }
         listing()
         return moved to files.size
+    }
+
+    /** Every plan and log in the folder, as they are (conflict copies included), for a backup. */
+    fun backupFiles(): List<BackupFile> =
+        listing().filter { Ledger.isBackupFile(it.name) }.sortedBy { it.name }
+            .map { BackupFile(it.name, folder.readText(it) ?: throw IllegalStateException("Couldn't read ${it.name}")) }
+
+    /** What restoring these backup files would add to the folder (see Ledger.planRestore). */
+    fun previewRestore(backup: List<BackupFile>): RestorePlan = Ledger.planRestore(backup, backupFiles(), deviceId)
+
+    /** Adds the missing entries to this device's logs and writes the missing plan files. */
+    fun applyRestore(plan: RestorePlan) {
+        for ((name, lines) in plan.appends) {
+            invalidate(name)
+            folder.appendLine(name, lines.joinToString("\n"), known[name]?.docId)
+        }
+        for (p in plan.plans) folder.writeText(p.name, p.text, known[p.name]?.docId)
+        listing()
     }
 
     /** Appends to THIS device's own log for [month] only. */

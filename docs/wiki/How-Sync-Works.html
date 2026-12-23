@@ -147,6 +147,7 @@
         <a class="page" href="Insights.html">Insights</a>
         <a class="page" href="Activity.html">Activity</a>
         <a class="page" href="Exporting.html">Exporting to a spreadsheet</a>
+        <a class="page" href="Backup-and-Restore.html">Backup and restore</a>
         <a class="page" href="Settings-and-Privacy.html">Settings and privacy mode</a>
         <a class="page" href="Troubleshooting.html">Troubleshooting</a>
         <a class="page" href="FAQ.html">FAQ</a>
@@ -189,6 +190,7 @@
 <li><strong>edit</strong> records a change to an existing entry, naming it by id,</li>
 <li><strong>delete</strong> records that an entry was removed.</li>
 </ul>
+<p>Undo works the same way: it adds lines that reverse the last change (a delete for an add, an edit back to the old values, or a fresh copy of a deleted entry). Nothing is ever taken out of a log.</p>
 <p>To show the month, Epoch reads every device's log, puts all the lines in one order and replays them. Every device uses the same rules and the same order, so every device ends up with the same list of transactions. The JavaScript and Kotlin versions of these rules are tested to give identical results.</p>
 <h2 id="the-merge-rules">The merge rules<a class="headerlink" href="#the-merge-rules" title="Link to this section">#</a></h2>
 <ol>

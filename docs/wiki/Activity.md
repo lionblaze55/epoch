@@ -20,10 +20,15 @@ Changing the date to another month moves the entry to that month. Behind the sce
 
 Tap the bin icon next to an entry, or **Delete** in the edit screen. Epoch then shows exactly what's about to go (amount, category, date and who added it) and warns you before anything happens:
 
-- the entry is removed on **every device** that shares the budget, and
-- it **can't be undone**.
+- the entry is removed on **every device** that shares the budget.
 
-Nothing is deleted unless you tap **Delete transaction**. Cancel is always the safe choice. If you delete something by mistake, add it again from the Add tab.
+Nothing is deleted unless you tap **Delete transaction**. Cancel is always the safe choice.
+
+## Undo
+
+After you add, edit, move or delete an entry, or log fixed bills, the message that confirms it has an **Undo** button for a few seconds. Tapping it puts things back the way they were, on every device.
+
+Undo is saved the same way as everything else: as new lines in your own log. Undoing an edit writes the old values back. Undoing a delete adds the entry again with the same details and time (a deleted entry can't be revived, so it comes back as a new one). After the message has gone, you can still fix things by hand: edit the entry again, or add it again from the Add tab.
 
 ## Who can change what
 

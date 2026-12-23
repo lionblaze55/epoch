@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen widget: what's left this month, and a + that opens straight to the keypad. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:id="@+id/w_body"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/w_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_sample_label"
+            android:textColor="#FF8B93A7"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/w_amount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:layout_marginTop="2dp"
+            android:maxLines="1"
+            android:text="@string/widget_sample_amount"
+            android:textColor="#FFF2F4F8"
+            android:textSize="24sp" />
+
+        <ProgressBar
+            android:id="@+id/w_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="12dp"
+            android:max="1000"
+            android:progress="620"
+            android:progressDrawable="@drawable/widget_bar" />
+
+        <ProgressBar
+            android:id="@+id/w_bar_over"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginEnd="12dp"
+            android:max="1000"
+            android:progress="1000"
+            android:progressDrawable="@drawable/widget_bar_over"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/w_add"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@drawable/widget_add_bg"
+        android:contentDescription="@string/add_expense"
+        android:padding="12dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/lc_plus" />
+</LinearLayout>

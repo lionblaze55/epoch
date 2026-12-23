@@ -8,6 +8,10 @@ import app.epoch.budget.core.Category
 import app.epoch.budget.core.Ledger
 import app.epoch.budget.core.YearView
 import app.epoch.budget.core.DeviceSummary
+import app.epoch.budget.core.RestorePlan
+import app.epoch.budget.core.UndoAction
+import app.epoch.budget.data.Backup
+import app.epoch.budget.widget.EpochWidgets
 import app.epoch.budget.core.MonthView
 import app.epoch.budget.core.Plan
 import app.epoch.budget.core.TxView
@@ -63,7 +67,19 @@ enum class YearSort(val label: String) {
 }
 
 /** A CSV file waiting for the user to pick where to save it. */
-data class PendingExport(val fileName: String, val text: String, val rows: Int, val kind: String)
+class PendingExport(val fileName: String, val bytes: ByteArray, val rows: Int, val kind: String, val mime: String = "text/csv")
+
+/** "3 missing entries and 1 missing plan", or without "missing" once restored. */
+fun restoreSummary(plan: RestorePlan, missing: Boolean = true): String {
+    val m = if (missing) "missing " else ""
+    return listOfNotNull(
+        plan.entries.takeIf { it > 0 }?.let { if (it == 1) "1 ${m}entry" else "$it ${m}entries" },
+        plan.plans.size.takeIf { it > 0 }?.let { if (it == 1) "1 ${m}plan" else "$it ${m}plans" },
+    ).joinToString(" and ")
+}
+
+/** A backup the user picked, and what restoring it would add. */
+class RestorePreview(val fileName: String, val plan: RestorePlan)
 
 data class UiState(
     val loading: Boolean = true,
@@ -115,6 +131,8 @@ data class UiState(
     /** Every device with logs in the folder (Settings → Devices); null until Settings is opened. */
     val devices: List<DeviceSummary>? = null,
     val devicesBusy: Boolean = false,
+    /** A backup waiting for the user to confirm the restore. */
+    val pendingRestore: RestorePreview? = null,
 ) {
     val shownYear: Int get() = year ?: month.substring(0, 4).toInt()
 
@@ -123,7 +141,8 @@ data class UiState(
         get() = (listOf(author) + view?.people.orEmpty() + extraPeople).filter { it.isNotEmpty() }.distinct()
 }
 
-data class UiMessage(val text: String, val isError: Boolean = false)
+/** undo: when set, the message offers Undo for the thing it reports. */
+data class UiMessage(val text: String, val isError: Boolean = false, val undo: UndoAction? = null)
 
 class BudgetViewModel @JvmOverloads constructor(
     app: Application,
@@ -224,7 +243,7 @@ class BudgetViewModel @JvmOverloads constructor(
         viewModelScope.launch { reloadNow() }
     }
 
-    private fun msg(text: String, isError: Boolean = false) { _messages.tryEmit(UiMessage(text, isError)) }
+    private fun msg(text: String, isError: Boolean = false, undo: UndoAction? = null) { _messages.tryEmit(UiMessage(text, isError, undo)) }
 
     // ───────────────────────── boot & setup ─────────────────────────
     private suspend fun boot(setupError: String? = null) {
@@ -333,6 +352,7 @@ class BudgetViewModel @JvmOverloads constructor(
         val on = !_state.value.privacy
         _state.update { it.copy(privacy = on) }
         viewModelScope.launch { settingsStore.setPrivacy(on) }
+        _state.value.view?.takeIf { it.isCurrentMonth }?.let { EpochWidgets.push(getApplication(), it, on) }
         msg(if (on) "Privacy on: amounts hidden. Tap the eye to show them." else "Amounts visible")
     }
 
@@ -419,6 +439,7 @@ class BudgetViewModel @JvmOverloads constructor(
                     lastSyncMillis = System.currentTimeMillis(),
                 )
             }
+            if (view.isCurrentMonth) EpochWidgets.push(getApplication(), view, _state.value.privacy)
             if (_state.value.insightYear) refreshYear()
             if (_state.value.tab == Tab.SETTINGS && _state.value.devices != null) loadDevices()
         } catch (e: CancellationException) {
@@ -541,6 +562,65 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    // ───────────────────────── backup & restore ─────────────────────────
+    /** Zips the whole folder; the screen then asks where to save it and calls [finishExport]. */
+    fun prepareBackup() {
+        val r = repo ?: return
+        viewModelScope.launch {
+            try {
+                flushSave()
+                val files = withContext(Dispatchers.IO) { ioMutex.withLock { r.backupFiles() } }
+                if (files.isEmpty()) { msg("There's nothing in the folder to back up yet"); return@launch }
+                _state.update { it.copy(pendingExport = PendingExport(Backup.fileName(), Backup.zip(files), files.size, "backup", "application/zip")) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                msg("Couldn't make the backup: ${e.message}", true)
+            }
+        }
+    }
+
+    /** Reads a backup the user picked and works out what restoring it would add; the screen then confirms. */
+    fun previewRestore(uri: android.net.Uri?, displayName: String? = null) {
+        val r = repo ?: return
+        if (uri == null) return
+        val resolver = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            try {
+                val plan = withContext(Dispatchers.IO) {
+                    val bytes = (resolver.openInputStream(uri) ?: throw IllegalStateException("can't open the file")).use { it.readBytes() }
+                    val files = Backup.unzip(bytes)
+                    if (files.isEmpty()) throw IllegalArgumentException("That zip has no Epoch budget files in it")
+                    ioMutex.withLock { r.previewRestore(files) }
+                }
+                if (plan.entries == 0 && plan.plans.isEmpty()) msg("Nothing to restore: everything in that backup is already in the folder")
+                else _state.update { it.copy(pendingRestore = RestorePreview(displayName ?: "This backup", plan)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                msg("Couldn't restore: ${e.message}", true)
+            }
+        }
+    }
+
+    fun cancelRestore() = _state.update { it.copy(pendingRestore = null) }
+
+    fun applyRestore() {
+        val r = repo ?: return
+        val p = _state.value.pendingRestore ?: return
+        _state.update { it.copy(pendingRestore = null) }
+        viewModelScope.launch {
+            try {
+                write { it.applyRestore(p.plan) }
+                msg("Restored " + restoreSummary(p.plan, missing = false))
+            } catch (e: Exception) {
+                msg("Couldn't restore: ${e.message}", true)
+            }
+            reloadNow()
+            if (_state.value.devices != null) loadDevices()
+        }
+    }
+
     // ───────────────────────── CSV export ─────────────────────────
     /**
      * Builds a CSV ("month", "year", "summary" or "all"; see BudgetRepository.exportCsv). The screen then
@@ -555,7 +635,7 @@ class BudgetViewModel @JvmOverloads constructor(
                     msg(if (kind == "summary") "Nothing in ${month.substring(0, 4)} to export yet" else "No transactions to export there yet")
                     return@launch
                 }
-                _state.update { it.copy(pendingExport = PendingExport(e.fileName, e.text, e.rows, kind)) }
+                _state.update { it.copy(pendingExport = PendingExport(e.fileName, e.text.toByteArray(Charsets.UTF_8), e.rows, kind)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -573,9 +653,9 @@ class BudgetViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    (resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("can't open the file")).use { it.write(p.text.toByteArray(Charsets.UTF_8)) }
+                    (resolver.openOutputStream(uri, "wt") ?: throw IllegalStateException("can't open the file")).use { it.write(p.bytes) }
                 }
-                msg("Saved ${p.fileName}" + if (p.kind == "summary") "" else " (${plural(p.rows, "transaction")})")
+                msg("Saved ${p.fileName}" + when (p.kind) { "summary" -> ""; "backup" -> " (${plural(p.rows, "file")})"; else -> " (${plural(p.rows, "transaction")})" })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -612,12 +692,12 @@ class BudgetViewModel @JvmOverloads constructor(
         if (!Ledger.isValidDate(date)) return "Pick a valid date"
         if (amountCents == 0L) return "Enter an amount"
         return try {
-            write { r ->
-                r.append(Ledger.monthOfDate(date), Ledger.makeAddEvent(
-                    date, s.deviceId, person?.takeIf { it.isNotBlank() } ?: _state.value.author, catId, amountCents, note.trim().take(200),
-                    loggedBy = _state.value.author,
-                ))
-            }
+            val ev = Ledger.makeAddEvent(
+                date, s.deviceId, person?.takeIf { it.isNotBlank() } ?: _state.value.author, catId, amountCents, note.trim().take(200),
+                loggedBy = _state.value.author,
+            )
+            write { r -> r.append(Ledger.monthOfDate(date), ev) }
+            lastAdded = UndoAction.Added(listOf(ev.id to Ledger.monthOfDate(date)))
             // Confirm as soon as the line is on disk; refresh totals in the background.
             viewModelScope.launch { reloadNow() }
             null
@@ -634,6 +714,7 @@ class BudgetViewModel @JvmOverloads constructor(
                 val newMonth = Ledger.monthOfDate(date)
                 val cleanNote = note.take(200)
                 val who = person.ifBlank { tx.author }.ifEmpty { _state.value.author }
+                val moved = Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote)
                 write { r ->
                     if (oldMonth == newMonth) {
                         r.append(oldMonth, Ledger.makeEditEvent(
@@ -643,13 +724,38 @@ class BudgetViewModel @JvmOverloads constructor(
                     } else {
                         // Cross-month move = tombstone + re-add (each month's logs stay self-contained).
                         r.append(oldMonth, Ledger.makeDeleteEvent(tx.id, s.deviceId))
-                        r.append(newMonth, Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote))
+                        r.append(newMonth, moved)
                     }
                 }
-                msg(if (oldMonth == newMonth) "Edit saved" else "Moved to ${Ledger.monthLabel(newMonth)}")
+                if (oldMonth == newMonth) msg("Edit saved", undo = UndoAction.Edited(tx))
+                else msg("Moved to ${Ledger.monthLabel(newMonth)}", undo = UndoAction.Moved(moved.id, newMonth, tx))
                 reloadNow()
             } catch (e: Exception) {
                 msg(e.message ?: "Couldn't save edit", true)
+            }
+        }
+    }
+
+    // ───────────────────────── undo ─────────────────────────
+    /** The entry the Add screen saved last, so its confirmation can offer Undo. */
+    private var lastAdded: UndoAction.Added? = null
+
+    fun undoLastAdd() { lastAdded?.let { lastAdded = null; undo(it) } }
+
+    /** Takes back an add, edit, move or delete by writing the events that reverse it (see Ledger.undoEvents). */
+    fun undo(action: UndoAction) {
+        val s = settings ?: return
+        viewModelScope.launch {
+            try {
+                write { r ->
+                    val before = when (action) { is UndoAction.Deleted -> action.before; is UndoAction.Moved -> action.before; else -> null }
+                    val ids = if (before != null && before.id.startsWith("fixed-")) r.loadMonthView(Ledger.monthOfDate(before.date)).allIds else emptySet()
+                    Ledger.undoEvents(action, s.deviceId, ids).forEach { (month, ev) -> r.append(month, ev) }
+                }
+                msg("Undone")
+                reloadNow()
+            } catch (e: Exception) {
+                msg(e.message ?: "Couldn't undo", true)
             }
         }
     }
@@ -659,7 +765,7 @@ class BudgetViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             try {
                 write { r -> r.append(Ledger.monthOfDate(tx.date), Ledger.makeDeleteEvent(tx.id, s.deviceId)) }
-                msg("Deleted")
+                msg("Deleted", undo = UndoAction.Deleted(tx))
                 reloadNow()
             } catch (e: Exception) {
                 msg(e.message ?: "Couldn't delete", true)
@@ -673,6 +779,7 @@ class BudgetViewModel @JvmOverloads constructor(
             flushSave()
             val month = _state.value.month
             try {
+                val stamped = ArrayList<Pair<String, String>>()
                 val count = write { r ->
                     val v = r.loadMonthView(month)
                     val ids = v.allIds.toMutableSet()
@@ -682,13 +789,14 @@ class BudgetViewModel @JvmOverloads constructor(
                         if (c.fixedStamped || c.allocated <= 0) continue
                         val id = Ledger.nextFixedStampId(catId, month, ids)
                         ids += id
+                        stamped += id to month
                         val date = if (v.isCurrentMonth) v.today else "$month-01"
                         r.append(month, Ledger.makeAddEvent(date, s.deviceId, _state.value.author, catId, c.allocated, "Fixed: ${c.name}", id = id))
                         n++
                     }
                     n
                 }
-                msg(if (count == 0) "Nothing to stamp" else "Stamped $count fixed bill${if (count == 1) "" else "s"}")
+                msg(if (count == 0) "Nothing to stamp" else "Stamped $count fixed bill${if (count == 1) "" else "s"}", undo = UndoAction.Added(stamped).takeIf { count > 0 })
                 reloadNow()
             } catch (e: Exception) {
                 msg(e.message ?: "Couldn't stamp", true)

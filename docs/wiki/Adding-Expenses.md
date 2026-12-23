@@ -41,6 +41,14 @@ Start the amount with the **−** key (for example `−24.99`) and the button ch
 
 You don't need the mouse. With the Quick add panel open, type numbers and `+ − * /` anywhere on the page, press **Backspace** to delete, **Esc** to clear, and **Enter** to save.
 
+## Getting to the keypad faster (Android)
+
+- **Widget.** Add the "Left this month" widget to your home screen (long-press the home screen and pick Widgets, or use **Settings → Home screen** in Epoch). It shows what's left in this month's budget and how many days are left, and its **+** opens Epoch straight on the keypad. Tapping the rest of the widget opens Insights. It refreshes whenever you use Epoch and about every half hour otherwise, so spending synced from another phone shows up without opening the app. In privacy mode the amount is hidden.
+- **Quick Settings tile.** Pull down the notification shade, edit the tiles, and drag **Add expense** in. One tap opens the keypad.
+- **App shortcut.** Long-press the Epoch icon and choose **Add expense**.
+
 ## Changing your mind
+
+Right after you add something, the confirmation shows **Undo** for a few seconds. Tap it and the entry is gone again.
 
 Edit or delete any entry from [Activity](Activity.md). Edits and deletes are saved as new lines in your own log, so they sync like everything else, and anyone in the household can fix an entry, not just the person who added it.

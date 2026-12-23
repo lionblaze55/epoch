@@ -12,6 +12,8 @@ Privacy mode only changes what's on screen. Your files are untouched.
 - **Your name:** shown next to everything you add from this device. Changing it doesn't change past entries.
 - **People:** everyone you can log spending for. Anyone who has logged something in the last few months appears on their own. Add a name here for someone who hasn't, such as a partner who doesn't use Epoch; once something is logged under that name, every device sees it.
 - **Devices:** this device's id and the log file it writes to (for example `tx-android-a8f3-2026-12.jsonl`), and every other device that has written to the folder, with when it was last used, how many entries it has and who used it. **Move into this device** tidies away an old device, such as one left behind by a reinstall: its entries are copied into this device's logs and its files are removed, so your budget doesn't change. **Tidy up** does this for every device not used in 30 days. See [How sync works](How-Sync-Works.md#device-ids-and-reinstalls).
+- **Home screen** (Android): add the widget to your home screen, and where to find the Quick Settings tile and app shortcut. See [Adding expenses](Adding-Expenses.md#getting-to-the-keypad-faster-android).
+- **Backup:** save the whole budget folder as one zip, or restore what's missing from one. See [Backup and restore](Backup-and-Restore.md).
 - **Export:** save your transactions or a year summary as CSV files for a spreadsheet. See [Exporting to a spreadsheet](Exporting.md).
 - **Privacy:** a short summary of the points below.
 - **Updates** (Android): your version, a Check now button, what's new in each newer release, and two switches. See [Updates](#updates) below.

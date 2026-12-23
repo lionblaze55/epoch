@@ -33,6 +33,12 @@ Only to check GitHub for new versions of Epoch, and you can turn that off in Set
 **Why are there so many files in the folder? Why not one file?**
 One file would break as soon as two devices changed it before syncing: Syncthing would keep one version and set the other aside as a conflict copy, losing entries. So each device writes its own log, one per month. A normal folder has a plan file plus one log per device each month. If you see many device ids, they're probably from reinstalls (before 1.4.0 each install started a new id); tidy them up in Settings → Devices. [How sync works](How-Sync-Works.md#why-not-one-file) has the details.
 
+**Is Syncthing a backup?**
+No. It keeps devices the same, so a deleted or damaged file is copied everywhere too. Use Settings → Backup to save a zip of the whole folder now and then. [Backup and restore](Backup-and-Restore.md) explains how restoring works.
+
+**I deleted something by mistake. Can I get it back?**
+For a few seconds, yes: the message after a delete (or an add or edit) has an Undo button. After that, add it again, or restore it from a backup if its file was lost.
+
 **Can I get my spending into a spreadsheet?**
 Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See [Exporting to a spreadsheet](Exporting.md).
 

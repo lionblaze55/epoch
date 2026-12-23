@@ -84,6 +84,8 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
         Setting("laptop", "Devices", "Each device writes only its own log, so two devices never edit the same file and Syncthing never has to merge anything.") {
             DevicesSetting(state, vm)
         }
+        Setting("bolt", "Home screen", "Faster ways to add an expense.") { QuickAddSetting() }
+        Setting("archive", "Backup", "Syncthing copies changes everywhere, including mistakes, so it isn't a backup. Save a copy of the folder now and then.") { BackupSetting(vm) }
         Setting("sheet", "Export", "Save your spending as CSV files for a spreadsheet.") { ExportSetting(state, vm) }
         Setting("lock", "Privacy", null) {
             Text(

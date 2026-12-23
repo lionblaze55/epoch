@@ -560,3 +560,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
 .device-top { display: flex; align-items: center; gap: 8px; }
 .device-top .ic { color: var(--muted); }
 .device-top .pill { margin-left: auto; background: var(--surface-3); color: var(--muted); font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+
+/* ───────── undo ───────── */
+.toast-undo, .flash-undo { background: none; border: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border-radius: 6px; }
+.toast-undo { margin-left: 8px; padding-left: 14px; border-left: 1px solid var(--border-strong); border-radius: 0; }
+.toast-undo .ic { color: var(--accent); }
+.toast-undo:hover, .flash-undo:hover { text-decoration: underline; }
+.flash-undo { margin-left: 6px; }

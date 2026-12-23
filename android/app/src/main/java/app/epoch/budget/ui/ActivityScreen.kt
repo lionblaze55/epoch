@@ -163,8 +163,8 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
 }
 
 /**
- * Asks before deleting, showing exactly what will go and warning that it's removed on every device
- * and can't be undone. Cancel is the default-looking choice.
+ * Asks before deleting, showing exactly what will go and warning that it's removed on every device.
+ * Cancel is the default-looking choice; afterwards the confirmation offers Undo.
  */
 @Composable
 private fun DeleteTxDialog(t: TxView, privacy: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -180,7 +180,7 @@ private fun DeleteTxDialog(t: TxView, privacy: Boolean, onConfirm: () -> Unit, o
         title = { Text("Delete this transaction?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("This will permanently delete:", color = EpochColors.Muted, fontSize = 14.sp)
+                Text("This will delete:", color = EpochColors.Muted, fontSize = 14.sp)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -209,7 +209,7 @@ private fun DeleteTxDialog(t: TxView, privacy: Boolean, onConfirm: () -> Unit, o
                     EIcon("alert", tint = EpochColors.Red, size = 16.dp)
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        "It will be removed on every device that shares this budget, and it can't be undone.",
+                        "It will be removed on every device that shares this budget. You can undo it for a few seconds afterwards.",
                         color = Color(0xFFFCA5A5), fontSize = 13.5.sp, lineHeight = 19.sp,
                     )
                 }

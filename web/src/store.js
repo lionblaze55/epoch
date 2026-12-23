@@ -425,10 +425,11 @@
       const who = String(author || cfg.author).trim().slice(0, 24) || cfg.author;
       const ev = C.makeAddEvent({ date, device: cfg.deviceId, author: who, logged_by: cfg.author, cat_id, amountCents, note: String(note || '').slice(0, 200) });
       await appendEvent(C.monthOfDate(date), ev);
-      return { id: ev.id, month: C.monthOfDate(date) };
+      return { id: ev.id, month: C.monthOfDate(date), undo: { kind: 'add', items: [{ id: ev.id, month: C.monthOfDate(date) }] } };
     },
 
-    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author }) {
+    /** before: the transaction as it was (from the month view), so the edit can be undone. */
+    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author, before }) {
       assertDate(original_date); assertDate(date); assertCents(amountCents);
       const dev = deviceId();
       const oldMonth = C.monthOfDate(original_date);
@@ -439,17 +440,60 @@
         const patch = { target_id, device: dev, date, cat_id, amountCents, note: cleanNote };
         if (who && who !== original_author) patch.author = who;
         await appendEvent(oldMonth, C.makeEditEvent(patch));
+        return { undo: before ? { kind: 'edit', before: before } : null };
       } else {
         // Cross-month move: tombstone in the old month, re-add in the new one.
         await appendEvent(oldMonth, C.makeDeleteEvent({ target_id, device: dev }));
-        await appendEvent(newMonth, C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote }));
+        const moved = C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote });
+        await appendEvent(newMonth, moved);
+        return { undo: before ? { kind: 'move', newId: moved.id, newMonth: newMonth, before: before } : null };
       }
+    },
+
+    /** before: the transaction being deleted (from the month view), so it can be put back. */
+    async deleteTx(target_id, date, before) {
+      assertDate(date);
+      await appendEvent(C.monthOfDate(date), C.makeDeleteEvent({ target_id, device: deviceId() }));
+      return { undo: before ? { kind: 'delete', before: before } : null };
+    },
+
+    /** Takes back an add, edit, move or delete (the `undo` a write returned). See undoEvents in core.js. */
+    async undo(action) {
+      let allIds = new Set();
+      if (action.before && String(action.before.id).indexOf('fixed-') === 0) allIds = new Set((await loadView(C.monthOfDate(action.before.date))).allIds);
+      for (const x of C.undoEvents(action, deviceId(), allIds)) await appendEvent(x.month, x.ev);
       return true;
     },
 
-    async deleteTx(target_id, date) {
-      assertDate(date);
-      await appendEvent(C.monthOfDate(date), C.makeDeleteEvent({ target_id, device: deviceId() }));
+    /** The whole budget folder as one zip: { fileName, bytes, files }. */
+    async backup() {
+      const names = (await scan()).filter((n) => C.isBackupFile(n)).sort();
+      const files = names.map((n) => ({ name: n, text: textOf(n) || '' }));
+      const day = C.localDateISO();
+      const readme = 'Epoch budget backup, made ' + day + '.\r\n\r\nThese are the plain files from the budget folder: plan-YYYY-MM.json is a month\'s plan,\r\ntx-<device>-YYYY-MM.jsonl is one device\'s spending log for a month.\r\nTo restore, open Epoch, go to Settings, Backup, and choose this file.\r\n';
+      return { fileName: 'epoch-backup-' + day + '.zip', bytes: C.zipFiles([{ name: 'README.txt', text: readme }].concat(files)), files: files.length };
+    },
+
+    /** What restoring this zip would add (see planRestore in core.js). Pass the result to applyRestore. */
+    async previewRestore(bytes) {
+      const inZip = (await C.unzipFiles(bytes)).filter((f) => C.isBackupFile(f.name));
+      if (!inZip.length) throw new Error('That zip has no Epoch budget files in it');
+      const names = (await scan()).filter((n) => C.isBackupFile(n));
+      const plan = C.planRestore(inZip, names.map((n) => ({ name: n, text: textOf(n) || '' })), deviceId());
+      plan.filesInBackup = inZip.length;
+      return plan;
+    },
+
+    async applyRestore(plan) {
+      await withLock(async () => {
+        for (const a of plan.appends) await appendLinesUnlocked(a.name, a.lines.join('\n'));
+        const d = requireDir();
+        for (const p of plan.plans) {
+          const w = await (await d.getFileHandle(p.name, { create: true })).createWritable();
+          await w.write(p.text);
+          await w.close();
+        }
+      });
       return true;
     },
 
@@ -463,7 +507,9 @@
       const id = C.nextFixedStampId(cat_id, month, new Set(v.allIds));
       const date = v.isCurrentMonth ? v.today : month + '-01';
       await appendEvent(month, C.makeAddEvent({ id, date, device: cfg.deviceId, author: cfg.author, cat_id, amountCents: cat.allocated, note: 'Fixed: ' + cat.name }));
-      return loadView(month);
+      const after = await loadView(month);
+      after.stamped = { id: id, month: month };
+      return after;
     },
 
     onFolderChanged(cb) { listeners.add(cb); return () => listeners.delete(cb); }

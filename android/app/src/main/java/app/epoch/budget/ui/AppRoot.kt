@@ -20,7 +20,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,7 +58,10 @@ fun EpochApp(vm: BudgetViewModel) {
         // Newest message replaces the current one instead of queueing behind it.
         vm.messages.collectLatest { m ->
             snackbar.currentSnackbarData?.dismiss()
-            snackbar.showSnackbar(m.text)
+            val undo = m.undo
+            val result = snackbar.showSnackbar(m.text, actionLabel = if (undo != null) "Undo" else null,
+                duration = if (undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed && undo != null) vm.undo(undo)
         }
     }
 
@@ -84,11 +90,17 @@ internal fun MainScaffold(state: UiState, vm: BudgetViewModel, snackbar: Snackba
                 NavItem(state, vm, Tab.SETTINGS, "Settings", "settings")
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar(data, shape = RoundedCornerShape(14.dp), containerColor = EpochColors.Surface3, contentColor = EpochColors.Text,
+                    actionColor = EpochColors.Accent, dismissActionContentColor = EpochColors.Muted)
+            }
+        },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Banners(state)
             ExportSaver(state, vm)
+    RestoreDialog(state, vm)
     state.update?.takeIf { it.available && state.updatePopupOn && !state.updatePopupDismissed }?.let { UpdatePopup(it, vm) }
             Box(Modifier.weight(1f)) {
                 when (state.tab) {
