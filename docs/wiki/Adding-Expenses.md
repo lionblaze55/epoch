@@ -28,7 +28,7 @@ Epoch records both names: whose spending it is, and who typed it in. Activity sh
 
 ## Note and date
 
-- **Note** is optional, up to 200 characters. It shows in Activity and is searchable.
+- **Note** is optional, up to 200 characters. It shows in Activity and is searchable. On Android, typing a note brings up the phone's keyboard over the keypad. To get the keypad back, tap the amount, or press Done on the keyboard. You can fill things in in any order.
 - **Date** starts as **Today**. Tap it to pick another day if you're logging something late. Entries for an earlier month go into that month.
 
 Then tap **Add expense**. You'll feel a short buzz and see a green flash when it's saved.

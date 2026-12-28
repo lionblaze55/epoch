@@ -27,6 +27,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.ViewCompat
+import androidx.core.graphics.Insets
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
@@ -513,6 +519,57 @@ class WalkthroughTest {
         assertTrue(a != app.epoch.budget.data.stableDeviceHex("3f2a9c0d11e4b7ab"))
         assertEquals(null, app.epoch.budget.data.stableDeviceHex(null))
         assertEquals(null, app.epoch.budget.data.stableDeviceHex("9774d56d682e549c"))
+    }
+
+    /** Person first, then the note, then the amount: the keypad has to be easy to get back to. */
+    @Test
+    fun noteBeforeAmount() {
+        val (vm, _) = startApp(clean = true)
+        val count = vm.state.value.view!!.transactions.size
+        val note = compose.onNodeWithTag("jot-note")
+        /** Pretends the phone's keyboard opened or closed (Robolectric has none). */
+        fun keyboard(up: Boolean) {
+            compose.runOnUiThread {
+                val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, if (up) 700 else 0))
+                    .setVisible(WindowInsetsCompat.Type.ime(), up).build()
+                val content = compose.activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                ViewCompat.dispatchApplyWindowInsets(content.getChildAt(0), insets) // the ComposeView
+            }
+            compose.waitForIdle()
+        }
+        /** Puts the cursor in the note, does something, and expects the note to have let go of it. */
+        fun leavesNote(what: String, action: () -> Unit) {
+            note.performClick()
+            note.assertIsFocused()
+            action()
+            compose.waitForIdle()
+            try { note.assertIsNotFocused() } catch (e: AssertionError) { throw AssertionError("$what should leave the note", e) }
+        }
+
+        compose.onNodeWithTag("who-switch").performClick()
+        compose.onNodeWithTag("switch-Me").performClick()
+        waitFor("acting as Me") { vm.state.value.actingAs == "Me" }
+        note.performClick()
+        note.performTextReplacement("Farmers market")
+        compose.onNodeWithText("Tap to enter the amount").assertExists()
+        shot("19a-add-note-first")
+        compose.onNodeWithTag("jot-amount").performClick()
+        note.assertIsNotFocused()
+        compose.onNodeWithText("Tap to enter the amount").assertDoesNotExist()
+
+        leavesNote("Done on the keyboard") { note.performImeAction() }
+        leavesNote("The user menu") { compose.onNodeWithTag("who-switch").performClick() }
+        compose.onNodeWithTag("switch-Me").performClick()
+        leavesNote("Picking a category") { tap("Groceries") }
+        leavesNote("Hiding the keyboard") { keyboard(true); note.assertIsFocused(); keyboard(false) }
+
+        tapKeys("12.50")
+        settle() // the "Logging for Me" message covers the save button until it goes away
+        compose.onNodeWithText("Add expense for Me").performClick()
+        waitFor("added") { vm.state.value.view!!.transactions.size == count + 1 }
+        val tx = vm.state.value.view!!.transactions.first { it.note == "Farmers market" }
+        assertEquals("Me", tx.author)
+        assertEquals(1250L, tx.amountCents)
     }
 
     @Test

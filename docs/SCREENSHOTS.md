@@ -300,6 +300,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Add undo](screenshots/android-19-add-undo.webp)
 
+### Add note first
+
+![Add note first](screenshots/android-19a-add-note-first.webp)
+
 ### Insights
 
 ![Insights](screenshots/android-20-insights.webp)
@@ -527,3 +531,11 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Clean activity
 
 ![Clean activity](screenshots/android-93-clean-activity.webp)
+
+### FAIL acting as Wife
+
+![FAIL acting as Wife](screenshots/android-FAIL-acting-as-Wife.webp)
+
+### FAIL added
+
+![FAIL added](screenshots/android-FAIL-added.webp)

@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -179,13 +180,14 @@ private fun TopBar(state: UiState, vm: BudgetViewModel) {
         Spacer(Modifier.width(4.dp))
         // The avatar shows who new spending is logged for; tap it to switch to someone else in the household.
         var menu by remember { mutableStateOf(false) }
+        val focus = LocalFocusManager.current // so the keyboard doesn't come back when the menu closes
         val acting = state.actingAs.ifEmpty { state.author }
         Box {
             Row(
                 Modifier
                     .clip(RoundedCornerShape(50))
                     .then(if (state.actingAs.isNotEmpty()) Modifier.background(avatarColor(acting).copy(alpha = 0.16f)) else Modifier)
-                    .clickable { menu = true }
+                    .clickable { focus.clearFocus(); menu = true }
                     .testTag("who-switch")
                     .padding(start = if (state.actingAs.isNotEmpty()) 10.dp else 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,

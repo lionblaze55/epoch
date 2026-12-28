@@ -7,20 +7,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,10 +51,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,7 +103,7 @@ object JotInput {
 }
 
 /** The Add tab: the amount display, category tiles, note and date, the keypad and the save button. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun JotScreen(state: UiState, vm: BudgetViewModel) {
     val view = LocalView.current
@@ -121,6 +131,19 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
     LaunchedEffect(pulse) { if (pulse > 0) { pulseOn = true; delay(700); pulseOn = false } }
     val borderColor by animateColorAsState(if (pulseOn) EpochColors.Green else EpochColors.Border, tween(220), label = "border")
 
+    // Typing a note opens the phone's keyboard on top of our keypad. Everything else on this screen gives
+    // the keypad back by taking focus away from the note: tapping the amount, a category, the date or an
+    // empty spot, and Done on the keyboard. Hiding the keyboard with Back does it too; otherwise the note
+    // would keep the cursor and the keyboard would pop up again after the next menu or dialog.
+    val noteFocus = remember { MutableInteractionSource() }
+    val writingNote by noteFocus.collectIsFocusedAsState()
+    val keyboardUp = WindowInsets.isImeVisible
+    var keyboardWasUp by remember { mutableStateOf(false) }
+    LaunchedEffect(keyboardUp) {
+        if (keyboardWasUp && !keyboardUp) focus.clearFocus()
+        keyboardWasUp = keyboardUp
+    }
+
     val value = Ledger.evalExpression(expr)
     val refund = value != null && value < 0
 
@@ -133,7 +156,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
             selected == null -> "Pick a category"
             else -> null
         }
-        if (err != null) { Haptics.reject(view); canUndo = false; flash = err to true; return }
+        if (err != null) { focus.clearFocus(); Haptics.reject(view); canUndo = false; flash = err to true; return }
         val cents = Ledger.toCents(v!!)
         val cat = selected!!
         saving = true
@@ -158,7 +181,10 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }.padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         // ── amount ──
         Column(
             Modifier
@@ -166,10 +192,15 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 .clip(RoundedCornerShape(20.dp))
                 .background(EpochColors.Surface)
                 .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
+                .clickable(enabled = writingNote, onClickLabel = "Show the keypad") { focus.clearFocus() }
+                .testTag("jot-amount")
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            Text(
+            // The top line shows the sum being typed. While the keyboard hides the keypad, and there's no
+            // amount yet, it says how to get back.
+            if (writingNote && expr.isEmpty()) Text("Tap to enter the amount", color = EpochColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            else Text(
                 if (JotInput.hasOperator(expr)) expr else " ",
                 color = EpochColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -259,7 +290,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (sel) color.copy(alpha = 0.16f) else EpochColors.Surface)
                             .border(if (sel) 1.5.dp else 1.dp, if (sel) color else EpochColors.Border, RoundedCornerShape(12.dp))
-                            .clickable { Haptics.tap(view); catId = if (sel) null else c.id },
+                            .clickable { focus.clearFocus(); Haptics.tap(view); catId = if (sel) null else c.id },
                     ) {
                         Row(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = if (v != null) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                             CatChip(c.icon, color, size = 24.dp)
@@ -283,7 +314,10 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.take(200) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).testTag("jot-note"),
+                interactionSource = noteFocus,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 placeholder = { Text("Note (optional)", color = EpochColors.Faint) },
                 leadingIcon = { EIcon("edit", tint = EpochColors.Faint, size = 16.dp) },
                 singleLine = true,
@@ -297,7 +331,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                     .clip(RoundedCornerShape(14.dp))
                     .background(EpochColors.Surface2)
                     .border(1.dp, EpochColors.BorderStrong, RoundedCornerShape(14.dp))
-                    .clickable { showDate = true }
+                    .clickable { focus.clearFocus(); showDate = true }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -326,7 +360,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(EpochColors.Surface)
                                 .combinedClickable(
-                                    onClick = { Haptics.tap(view); expr = JotInput.apply(expr, k) },
+                                    onClick = { focus.clearFocus(); Haptics.tap(view); expr = JotInput.apply(expr, k) },
                                     onLongClick = if (k == "⌫") ({ Haptics.confirm(view); expr = "" }) else null,
                                 ),
                             contentAlignment = Alignment.Center,
