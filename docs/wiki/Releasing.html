@@ -138,7 +138,7 @@
       <summary>Wiki pages</summary>
       <div class="list">
         <a class="page" href="index.html">Home</a>
-        <div class="group">Using Epoch</div>
+        <div class="group">User guide</div>
         <a class="page" href="Getting-Started.html">Getting started</a>
         <a class="page" href="Syncing-with-Syncthing.html">Syncing with Syncthing</a>
         <a class="page" href="Planning-a-Month.html">Planning a month</a>
@@ -155,10 +155,14 @@
         <a class="page" href="How-Sync-Works.html">How sync works</a>
         <a class="page" href="File-Format.html">File format</a>
         <a class="page" href="Budget-Maths.html">Budget maths</a>
-        <div class="group">Developers</div>
+        <div class="group">Developer guide</div>
+        <a class="page" href="Developer-Guide.html">Developer guide</a>
         <a class="page" href="Architecture.html">Architecture</a>
+        <a class="page" href="Code-Tour.html">Code tour</a>
+        <a class="page" href="Changing-and-Extending.html">Changing and extending</a>
         <a class="page" href="Building-and-Testing.html">Building and testing</a>
         <a class="page here" href="Releasing.html" aria-current="page">Releasing</a>
+        <a class="page" href="Maintenance.html">Maintenance</a>
       </div>
     </details>
   </aside>
@@ -170,11 +174,23 @@
 <p>Every release is signed with the same permanent key, so a new version installs over the old one. Releases are published on GitHub from a build signed with that key, so each APK can be traced to the commit it was built from.</p>
 <h2 id="making-a-release">Making a release<a class="headerlink" href="#making-a-release" title="Link to this section">#</a></h2>
 <ol>
-<li>Add a section for the new version at the top of <code>CHANGELOG.md</code>, for example <code>## [1.2.0] - 2027-01-10</code>, followed by what changed. This becomes the release notes.</li>
-<li>In <code>android/app/build.gradle.kts</code>, raise <code>versionCode</code> by one and set <code>versionName</code> to the same version.</li>
-<li>Commit and push to <code>main</code>.</li>
-<li>Publish it, in one of two ways (below).</li>
+<li>Make sure everything that changed is listed under <strong>Unreleased</strong> at the top of <code>CHANGELOG.md</code>. That section becomes the release notes, so write it for users.</li>
+<li>Run every check, including the browser walkthrough:</li>
 </ol>
+<p><code>sh
+   tools/check.sh --e2e</code></p>
+<ol start="3">
+<li>Set the version number:</li>
+</ol>
+<p><code>sh
+   python3 tools/bump_version.py 1.6.0</code></p>
+<p>This sets <code>versionName</code> and raises <code>versionCode</code> in <code>android/app/build.gradle.kts</code>, sets the version in <code>web/src/store.js</code> and <code>web/package.json</code>, and turns <strong>Unreleased</strong> into <code>## [1.6.0] - &lt;today&gt;</code>. It refuses if Unreleased is empty or the number isn't higher. To do it by hand, change those four places.
+4. If screens changed, refresh the screenshots: <code>python3 tools/update_screenshots.py</code>.
+5. Rebuild the site so the bundled browser page and wiki are current: <code>python3 tools/build_site.py</code>.
+6. Commit and push to <code>main</code>.
+7. Publish it, in one of two ways (below).
+8. Afterwards, check the <a href="https://github.com/lionblaze55/epoch/releases/latest">release page</a> has <code>epoch.apk</code>, <code>Epoch.html</code> and <code>SHA256SUMS.txt</code>, and install the APK over the previous version on a phone.</p>
+<p>Step 3 matters for more than the label: Android only installs an update whose <code>versionCode</code> is higher than the installed one, and the in-app update check compares <code>versionName</code> with the newest release on GitHub.</p>
 <p>Either way, a version that already has a release is never published twice, so pushing other changes is safe.</p>
 <h3 id="from-a-signed-build-how-its-done-now">From a signed build (how it's done now)<a class="headerlink" href="#from-a-signed-build-how-its-done-now" title="Link to this section">#</a></h3>
 <p>Run:</p>
@@ -234,11 +250,21 @@ keyPassword=...
 </tbody>
 </table>
 <p>To check which key an APK was signed with:</p>
-<pre><code class="language-sh">keytool -printcert -jarfile epoch.apk
+<pre><code class="language-sh">apksigner verify --print-certs epoch.apk    # apksigner is in the Android SDK's build-tools folder
+</code></pre>
+<p>To make a new key (only for a fork or a fresh start; a new key can't update existing installs):</p>
+<pre><code class="language-sh">keytool -genkeypair -v -keystore my-release.jks -storetype PKCS12 -alias myapp -keyalg RSA -keysize 4096 -validity 10000
 </code></pre>
 <p>Epoch's release key has the SHA-256 fingerprint <code>8C:2B:07:27:34:B0:FA:00:C0:48:9B:D9:09:F4:8F:04:AC:FA:B3:B1:2C:46:E3:29:35:93:8D:42:36:D0:36:A4</code>.</p>
+<h2 id="if-a-release-goes-wrong">If a release goes wrong<a class="headerlink" href="#if-a-release-goes-wrong" title="Link to this section">#</a></h2>
+<ul>
+<li><strong>The Publish APK run failed.</strong> Open it in the Actions tab and read the log. Fix the cause and run <code>tools/drop-release.sh</code> again; it replaces the drop.</li>
+<li><strong>The release is out but broken.</strong> Don't delete it or reuse its number. Fix the problem, bump to the next version (1.6.1) and release again. People on the broken version are offered the new one by the update check.</li>
+<li><strong>The wrong key signed it.</strong> <code>drop-release.sh</code> refuses to publish a debug-signed build, so this shouldn't happen. If an APK signed with another key does get out, people who installed it must uninstall before they can install a correctly signed one.</li>
+<li><strong>The website still shows the old version.</strong> The Website workflow runs after the release is published. Run it by hand from the Actions tab, or run <code>python3 tools/build_site.py</code> and commit.</li>
+</ul>
     </article>
-    <nav class="pager"><a class="prev" href="Building-and-Testing.html"><small>Previous</small><span>Building and testing</span></a></nav>
+    <nav class="pager"><a class="prev" href="Building-and-Testing.html"><small>Previous</small><span>Building and testing</span></a><a class="next" href="Maintenance.html"><small>Next</small><span>Maintenance</span></a></nav>
     <p class="edit">Something wrong or missing? <a href="https://github.com/lionblaze55/epoch/edit/main/docs/wiki/Releasing.md">Edit this page on GitHub</a> or <a href="https://github.com/lionblaze55/epoch/issues">open an issue</a>.</p>
   </main>
 
@@ -247,6 +273,7 @@ keyPassword=...
     <a href="#making-a-release">Making a release</a>
     <a href="#version-numbers">Version numbers</a>
     <a href="#the-signing-key">The signing key</a>
+    <a href="#if-a-release-goes-wrong">If a release goes wrong</a>
   </aside>
 </div>
 

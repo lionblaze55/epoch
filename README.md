@@ -52,14 +52,22 @@ The details are in the wiki: [How sync works](https://lionblaze55.github.io/epoc
 2. **Computer:** [open Epoch in your browser](https://lionblaze55.github.io/epoch/app/), or download `Epoch.html` from the [latest release](https://github.com/lionblaze55/epoch/releases/latest) and open the file to use it fully offline.
 3. **Sync:** install [Syncthing](https://syncthing.net) on each device and share a folder between them, then point Epoch at that folder on each one. The wiki has a [step-by-step guide](https://lionblaze55.github.io/epoch/wiki/Syncing-with-Syncthing.html).
 
-## Building
+## Working on the code
 
 ```sh
-cd web && npm test && npm run build          # → web/dist/Epoch.html
-cd android && ./gradlew testDebugUnitTest assembleRelease
+cd web && npm install && npm test && npm run build     # → web/dist/Epoch.html
+cd android && ./gradlew testDebugUnitTest assembleDebug
+tools/check.sh                                         # every check, before you push
 ```
 
-See [Building and testing](https://lionblaze55.github.io/epoch/wiki/Building-and-Testing.html) for the walkthrough tests, screenshots and the website, and [Architecture](https://lionblaze55.github.io/epoch/wiki/Architecture.html) for how the code is laid out.
+The [Developer guide](https://lionblaze55.github.io/epoch/wiki/Developer-Guide.html) is the place to start. It covers setup, the rules that keep budgets safe, and where everything is. From there:
+
+- [Architecture](https://lionblaze55.github.io/epoch/wiki/Architecture.html): how it's designed, and why
+- [Code tour](https://lionblaze55.github.io/epoch/wiki/Code-Tour.html): every file and what it does
+- [Changing and extending](https://lionblaze55.github.io/epoch/wiki/Changing-and-Extending.html): step-by-step recipes
+- [Building and testing](https://lionblaze55.github.io/epoch/wiki/Building-and-Testing.html), [Releasing](https://lionblaze55.github.io/epoch/wiki/Releasing.html), [Maintenance](https://lionblaze55.github.io/epoch/wiki/Maintenance.html)
+
+Every source file starts with a comment that says what it's for, and every function has one saying what it does.
 
 ## Support
 

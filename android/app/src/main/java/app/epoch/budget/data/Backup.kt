@@ -1,5 +1,6 @@
 package app.epoch.budget.data
 
+import app.epoch.budget.core.Now
 import app.epoch.budget.core.BackupFile
 import app.epoch.budget.core.Ledger
 import java.io.ByteArrayInputStream
@@ -13,9 +14,11 @@ import java.util.zip.ZipOutputStream
 object Backup {
     private const val MAX_FILE = 32 * 1024 * 1024
 
-    fun fileName(today: LocalDate = LocalDate.now()) = "epoch-backup-$today.zip"
+    /** The suggested name for a backup made today. */
+    fun fileName(today: LocalDate = Now.date()) = "epoch-backup-$today.zip"
 
-    fun zip(files: List<BackupFile>, today: LocalDate = LocalDate.now()): ByteArray {
+    /** Packs the given files, plus a short README, into a zip. */
+    fun zip(files: List<BackupFile>, today: LocalDate = Now.date()): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             val readme = "Epoch budget backup, made $today.\r\n\r\nThese are the plain files from the budget folder: plan-YYYY-MM.json is a month's plan,\r\n" +

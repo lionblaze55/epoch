@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.epoch.budget.core.Ledger
 
+/** The Settings tab: a list of sections, each built with Setting(...). To add a section, add a Setting line here and put its content in its own composable. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
@@ -109,6 +110,7 @@ fun SettingsScreen(state: UiState, vm: BudgetViewModel) {
     }
 }
 
+/** One Settings section: icon, title, optional hint, then its content. */
 @Composable
 private fun Setting(icon: String, title: String, hint: String?, content: @Composable () -> Unit) {
     Card {

@@ -8,6 +8,19 @@
  *  - Every write goes through a Web Lock, so two tabs can never interleave appends to this
  *    device's log. createWritable() writes to a swap file and swaps it in on close(), so
  *    Syncthing never sees a half-written file.
+ *
+ * This file is the only one that touches the folder. app.js calls the functions in the object at the
+ * bottom (window.EpochStore, called `api` there); core.js does the thinking and never sees a file handle.
+ * Its Android twin is data/SyncFolder.kt + data/BudgetRepository.kt + data/SettingsStore.kt.
+ *
+ * Contents, in order:
+ *   IndexedDB key/value store   remembers the folder handle between visits
+ *   state                       settings in localStorage, the device id, the file cache, scan and loaders
+ *   year, export                loadYear, exportCsv
+ *   writes                      appendEvent (this device's log only), devices, absorbDevice, writePlan
+ *   polling                     notices when Syncthing changes the folder
+ *   public API                  everything app.js may call: setup, loading, saving, add/edit/delete, undo,
+ *                               backup and restore, fixed bills, people
  */
 (function (root) {
   'use strict';
@@ -33,6 +46,7 @@
   const idbGet = (k) => idb('readonly', (s) => s.get(k)).catch(() => null);
   const idbSet = (k, v) => idb('readwrite', (s) => s.put(v, k)).catch(() => null);
 
+  /** Reads (one argument) or writes (two) a localStorage value, quietly doing nothing where storage is blocked. */
   function ls(k, v) {
     try {
       if (v === undefined) return localStorage.getItem(k);
@@ -41,6 +55,7 @@
     return null;
   }
 
+  /** "windows", "macos", "linux"... for the start of a new device id. */
   function platformSlug() {
     const p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
     if (p.indexOf('win') !== -1) return 'windows';
@@ -50,6 +65,7 @@
     return 'web';
   }
 
+  /** This browser's device id, made up once and kept in localStorage. It names the log files this browser writes. */
   function deviceId() {
     let id = ls(LS.device);
     if (!id) {
@@ -70,6 +86,7 @@
 
   const supported = () => typeof root.showDirectoryPicker === 'function';
 
+  /** The settings the page needs: your name, the device id, the folder's name and the app version. */
   function config() {
     return {
       author: ls(LS.author) || '',
@@ -80,11 +97,13 @@
     };
   }
 
+  /** Runs fn while holding the "epoch-write" Web Lock, so two tabs of the page never write at the same time. */
   async function withLock(fn) {
     if (navigator.locks && navigator.locks.request) return navigator.locks.request('epoch-write', fn);
     return fn();
   }
 
+  /** The connected folder handle, or an error if no folder is connected yet. */
   function requireDir() {
     if (!dir) throw new Error('No budget folder connected');
     return dir;
@@ -114,6 +133,7 @@
     return names;
   }
 
+  /** A cheap fingerprint of the folder (names, sizes, modified times) without reading any file. Polling compares it with the last scan to notice changes. */
   async function signature() {
     const d = requireDir();
     const parts = [];
@@ -126,8 +146,10 @@
     return parts.sort().join('|');
   }
 
+  /** The cached text of a file, or null if it isn't there. */
   function textOf(name) { const c = cache.get(name); return c ? c.text : null; }
 
+  /** A month's plan from the cache: { plan, error }. Both null means there is no plan file. */
   function readPlanSync(month) {
     const text = textOf(C.planFileName(month));
     if (text === null || !text.trim()) return { plan: null, error: null };
@@ -136,6 +158,7 @@
     }
   }
 
+  /** Scans the folder and returns a loader the core can use (see computeMonthView in core.js), backed by the cache. */
   async function makeLoader() {
     const names = await scan();
     const loader = {
@@ -158,6 +181,7 @@
     return { names: names, loader: loader };
   }
 
+  /** Everything for one month, fresh from the folder. This is what the screens are drawn from. */
   async function loadView(month) {
     const { names, loader } = await makeLoader();
     const view = C.computeMonthView(month, loader, new Date());
@@ -165,6 +189,7 @@
     return view;
   }
 
+  /** The year view, fresh from the folder. */
   async function loadYear(year) {
     const { loader } = await makeLoader();
     return C.computeYearView(year, loader, new Date());
@@ -223,6 +248,7 @@
     await w.close();
   }
 
+  /** Adds one event to THIS browser's log for a month. The only way spending is ever written. */
   async function appendEvent(month, ev) {
     const name = C.txFileName(deviceId(), month);
     await withLock(() => appendLinesUnlocked(name, C.serializeEvent(ev)));
@@ -260,6 +286,7 @@
     });
   }
 
+  /** Replaces a month's plan file. The browser writes to a temporary file and swaps it in, so Syncthing never sees half a plan. */
   async function writePlan(plan) {
     await withLock(async () => {
       const fh = await requireDir().getFileHandle(C.planFileName(plan.month), { create: true });
@@ -269,12 +296,15 @@
     });
   }
 
+  /** Throws unless d is a real YYYY-MM-DD date. */
   function assertDate(d) { if (!C.isValidDate(d)) throw new Error('Invalid date'); }
+  /** Throws unless c is a whole, non-zero, sane number of cents. */
   function assertCents(c) { if (!Number.isInteger(c) || c === 0 || Math.abs(c) > 1e11) throw new Error('Invalid amount'); }
 
   // ───────────── polling (hot reload when Syncthing changes files) ─────────────
   function notify() { listeners.forEach((cb) => { try { cb(); } catch (e) { /* ignore */ } }); }
 
+  /** Checks the folder's signature every few seconds while the page is visible, and notifies when Syncthing has changed something. */
   function startPolling() {
     stopPolling();
     pollTimer = setInterval(async () => {
@@ -285,9 +315,11 @@
       } catch (e) { notify(); }
     }, POLL_MS);
   }
+  /** Stops the polling timer. */
   function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && dir) notify(); });
 
+  /** How many plan and log files a folder holds, shown when choosing a folder. */
   async function countFiles(d) {
     let planFiles = 0, txFiles = 0;
     for await (const [name, h] of d.entries()) {

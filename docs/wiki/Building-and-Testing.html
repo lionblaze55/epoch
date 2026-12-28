@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Building and testing · Epoch wiki</title>
-<meta name="description" content="You need Node 18 or newer.">
+<meta name="description" content="Everything here runs on your own machine. No phone or emulator is needed for the tests.">
 <meta name="theme-color" content="#0B0D12">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <style>
@@ -138,7 +138,7 @@
       <summary>Wiki pages</summary>
       <div class="list">
         <a class="page" href="index.html">Home</a>
-        <div class="group">Using Epoch</div>
+        <div class="group">User guide</div>
         <a class="page" href="Getting-Started.html">Getting started</a>
         <a class="page" href="Syncing-with-Syncthing.html">Syncing with Syncthing</a>
         <a class="page" href="Planning-a-Month.html">Planning a month</a>
@@ -155,10 +155,14 @@
         <a class="page" href="How-Sync-Works.html">How sync works</a>
         <a class="page" href="File-Format.html">File format</a>
         <a class="page" href="Budget-Maths.html">Budget maths</a>
-        <div class="group">Developers</div>
+        <div class="group">Developer guide</div>
+        <a class="page" href="Developer-Guide.html">Developer guide</a>
         <a class="page" href="Architecture.html">Architecture</a>
+        <a class="page" href="Code-Tour.html">Code tour</a>
+        <a class="page" href="Changing-and-Extending.html">Changing and extending</a>
         <a class="page here" href="Building-and-Testing.html" aria-current="page">Building and testing</a>
         <a class="page" href="Releasing.html">Releasing</a>
+        <a class="page" href="Maintenance.html">Maintenance</a>
       </div>
     </details>
   </aside>
@@ -167,78 +171,214 @@
     <div class="crumbs"><a href="./">Wiki</a></div>
     <article>
 <h1 id="building-and-testing">Building and testing<a class="headerlink" href="#building-and-testing" title="Link to this section">#</a></h1>
-<h2 id="web">Web<a class="headerlink" href="#web" title="Link to this section">#</a></h2>
-<p>You need Node 18 or newer.</p>
+<p>Everything here runs on your own machine. No phone or emulator is needed for the tests.</p>
+<h2 id="the-short-version">The short version<a class="headerlink" href="#the-short-version" title="Link to this section">#</a></h2>
+<pre><code class="language-sh">tools/check.sh           # every check: wiki links, web tests, web build, shared test data, Android tests
+tools/check.sh --e2e     # the same, plus the browser walkthrough
+</code></pre>
+<p>GitHub runs the same checks on every push (<code>.github/workflows/build.yml</code>).</p>
+<h2 id="the-browser-page">The browser page<a class="headerlink" href="#the-browser-page" title="Link to this section">#</a></h2>
+<p>You need Node 20 or newer.</p>
 <pre><code class="language-sh">cd web
-npm run build      # → dist/Epoch.html, open it straight from disk
-npm test           # core tests: merging, rollover, torn lines, round-trips
+npm install        # once; installs the two test tools (playwright-core, lucide-static)
+npm test           # core tests and the parity check
+npm run build      # → dist/Epoch.html, a single file you can open from disk
+npm run golden     # rewrite test/golden/ after an intended change to the shared logic
+npm run e2e        # build, then the browser walkthrough → shots/*.png
+npm run perf       # timings for view switches, slider drags and reloads
+npm run icons      # regenerate the icons for both apps
 </code></pre>
-<p>While developing you can open <code>web/src/index.html</code> directly.</p>
-<h3 id="the-browser-walkthrough">The browser walkthrough<a class="headerlink" href="#the-browser-walkthrough" title="Link to this section">#</a></h3>
-<p><code>npm run e2e</code> drives the built page in Chromium through every screen and saves screenshots to <code>web/shots/</code>. It uses a real folder on disk (<code>web/.e2e-folder/</code>) through a stand-in for the folder picker.</p>
-<p>The screens start from <code>web/test/fixture/</code> (November and December). For the Year view, the walkthrough then adds January to November from <code>web/test/year-history/</code>, which <code>node test/make-year-history.mjs</code> generates. The Android walkthrough uses a copy of both folders in <code>android/app/src/test/resources/</code>; after regenerating, copy <code>year-history</code> there too.</p>
-<pre><code class="language-sh">npm install                                   # playwright-core, dev only
-CHROME_PATH=/usr/bin/google-chrome npm run e2e
-</code></pre>
-<p><code>node test/perf.mjs</code> (same setup) times view switches, slider drags and reloads.</p>
-<h2 id="android">Android<a class="headerlink" href="#android" title="Link to this section">#</a></h2>
-<p>You need JDK 17 and the Android SDK (set <code>sdk.dir</code> in <code>android/local.properties</code>, or <code>ANDROID_HOME</code>).</p>
+<p>While developing, open <code>web/src/index.html</code> directly in Chrome and reload after each edit. <code>dist/Epoch.html</code> is only needed for the walkthrough and for releases.</p>
+<p>The page itself has no dependencies and no build tooling beyond <code>build.mjs</code>, which inlines the scripts and styles into one file and writes a Content Security Policy that pins each script by its hash and blocks all network requests. That's why you can't edit <code>dist/Epoch.html</code> by hand: the hashes would no longer match and the browser would refuse to run it.</p>
+<h2 id="the-android-app">The Android app<a class="headerlink" href="#the-android-app" title="Link to this section">#</a></h2>
+<p>You need JDK 17 and the Android SDK (platform 35). Tell Gradle where the SDK is with <code>android/local.properties</code> (<code>sdk.dir=/path/to/Sdk</code>) or the <code>ANDROID_HOME</code> variable.</p>
 <pre><code class="language-sh">cd android
-./gradlew assembleDebug        # app/build/outputs/apk/debug/
-./gradlew assembleRelease      # minified, with baseline profiles; the one to actually use
-./gradlew testDebugUnitTest    # everything below
+./gradlew assembleDebug        # app/build/outputs/apk/debug/; installs alongside the released app, not over it
+./gradlew assembleRelease      # optimised; the one to judge speed on
+./gradlew testDebugUnitTest    # all tests
+./gradlew testDebugUnitTest --tests app.epoch.budget.ParityTest    # one test class
 </code></pre>
-<p>Debug builds are several times slower than release builds. Judge speed on a release build.</p>
-<h3 id="tests">Tests<a class="headerlink" href="#tests" title="Link to this section">#</a></h3>
-<p>They all run on the JVM with Robolectric, so no phone or emulator is needed.</p>
+<p>Debug builds are several times slower than release builds. Without a signing key, release builds are signed with the debug key, which is fine on your own phone; see <a href="Releasing.html#the-signing-key">Releasing</a>.</p>
+<p>Test reports are in <code>android/app/build/reports/tests/testDebugUnitTest/index.html</code>.</p>
+<h2 id="what-the-tests-are">What the tests are<a class="headerlink" href="#what-the-tests-are" title="Link to this section">#</a></h2>
 <table class="table">
 <thead>
 <tr>
 <th>Test</th>
-<th>What it covers</th>
+<th>Where</th>
+<th>What it proves</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>SyncFolderTest</code></td>
-<td>Storage Access Framework listing, reading, appending, truncating and file creation through a test document provider</td>
+<td>Core tests</td>
+<td><code>web/test/core.test.js</code></td>
+<td>The shared logic does what the specification says: merging, carry-over, torn lines, undo, restore, CSV, zip</td>
 </tr>
 <tr>
-<td><code>WalkthroughTest</code></td>
-<td>The real app through every screen, saving screenshots to <code>build/test-out/android-screens/</code></td>
+<td>Parity check</td>
+<td><code>web/test/core.test.js</code> and <code>android/.../ParityTest.kt</code></td>
+<td><code>core.js</code> and <code>Ledger.kt</code> give identical results</td>
 </tr>
 <tr>
-<td><code>PerfTest</code></td>
-<td>Counts storage calls for reloads and saves on a year of data, and checks appends after a torn line</td>
+<td>Browser walkthrough</td>
+<td><code>web/test/e2e.mjs</code></td>
+<td>The built page works end to end in a real browser, against a real folder</td>
+</tr>
+<tr>
+<td>Android walkthrough</td>
+<td><code>android/.../WalkthroughTest.kt</code></td>
+<td>The real app works end to end, screen by screen</td>
+</tr>
+<tr>
+<td>Storage test</td>
+<td><code>android/.../SyncFolderTest.kt</code></td>
+<td>Reading, appending and writing through Android's storage framework</td>
+</tr>
+<tr>
+<td>Performance test</td>
+<td><code>android/.../PerfTest.kt</code></td>
+<td>Reloads and saves don't make more storage calls than they should</td>
+</tr>
+<tr>
+<td>Update checker test</td>
+<td><code>android/.../UpdateCheckerTest.kt</code></td>
+<td>Version comparison and reading GitHub's reply</td>
 </tr>
 </tbody>
 </table>
-<h2 id="website">Website<a class="headerlink" href="#website" title="Link to this section">#</a></h2>
-<p>GitHub Pages serves the <code>docs/</code> folder on <code>main</code>. The page is <code>docs/index.html</code>; edit it directly and open it in a browser to preview. It uses the screenshots in <code>docs/screenshots/</code>.</p>
-<pre><code class="language-sh">python3 tools/build_site.py
+<p>The Android tests run on the JVM using Robolectric, which provides a working copy of Android, including Compose rendering. The first run downloads that copy, which is large, and needs the internet.</p>
+<h2 id="the-parity-check">The parity check<a class="headerlink" href="#the-parity-check" title="Link to this section">#</a></h2>
+<p>The two apps each have their own copy of the budget logic, and they must agree. The parity check is how that's guaranteed.</p>
+<ul>
+<li><code>web/test/parity.js</code> has a function, <code>dump()</code>, that runs everything the cores share (month views, year views, both CSV exports, device summaries, restore planning, the file writers, the keypad calculator, icon guessing) over a folder of budget files and prints the results as text.</li>
+<li><code>ParityTest.kt</code> has the same <code>dump()</code> written in Kotlin.</li>
+<li><code>web/test/golden/</code> holds the expected output for eight cases: different folders, dates and months.</li>
+<li><code>npm test</code> fails if <code>core.js</code> doesn't produce the golden files. <code>./gradlew testDebugUnitTest</code> fails if <code>Ledger.kt</code> doesn't. If both pass, the two agree.</li>
+</ul>
+<p>When you change the shared logic on purpose:</p>
+<pre><code class="language-sh">cd web
+npm run golden               # rewrite the golden files from core.js
+git diff test/golden         # read it: it should show the change you meant, and only that
+cd ../android
+./gradlew testDebugUnitTest  # now Ledger.kt must match
 </code></pre>
-<p>This rebuilds the browser version into <code>docs/app/</code>, updates the version and APK size shown on the page, and rebuilds the wiki pages. The <strong>Website</strong> workflow runs it after every release and commits the result, so you rarely need to run it yourself.</p>
-<h2 id="wiki">Wiki<a class="headerlink" href="#wiki" title="Link to this section">#</a></h2>
-<p>The wiki is the Markdown in <code>docs/wiki/</code>. It's published as pages on the website at <code>docs/wiki/*.html</code>.</p>
-<pre><code class="language-sh">pip install markdown           # once
-python3 tools/build_wiki.py    # → docs/wiki/*.html
-python3 tools/check_docs.py    # every link between wiki pages and headings resolves
+<p>When you add something new to the cores, add a line for it to <code>dump()</code> in <strong>both</strong> files, or it isn't being compared.</p>
+<p>To add a case, put a folder of budget files under <code>web/test/parity/</code> and add it to <code>CASES</code> in <code>parity.js</code> and <code>cases</code> in <code>ParityTest.kt</code>.</p>
+<h2 id="test-data">Test data<a class="headerlink" href="#test-data" title="Link to this section">#</a></h2>
+<table class="table">
+<thead>
+<tr>
+<th>Folder</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>web/test/fixture/</code></td>
+<td>A small household: November and December 2026, a phone and a laptop, two people. It deliberately contains a Syncthing conflict copy and a half-written log line, so the warning banners show</td>
+</tr>
+<tr>
+<td><code>web/test/year-history/</code></td>
+<td>January to November 2026 for the same household, for the Year view. Generated by <code>node test/make-year-history.mjs</code></td>
+</tr>
+<tr>
+<td><code>web/test/parity/</code></td>
+<td>Three more folders used only by the parity check</td>
+</tr>
+<tr>
+<td><code>android/app/src/test/resources/fixture</code>, <code>year-history</code></td>
+<td>Copies of the first two, for the Android walkthrough</td>
+</tr>
+</tbody>
+</table>
+<p>The copies must stay identical. <code>tools/check.sh</code> and the GitHub build compare them. After changing a fixture or regenerating the history, copy it across:</p>
+<pre><code class="language-sh">cp -r web/test/fixture web/test/year-history android/app/src/test/resources/
 </code></pre>
-<p>To add a page, create <code>Page-Name.md</code> and add it to <code>_Sidebar.md</code>, which sets the order and the previous/next links. The page layout is <code>tools/wiki-template.html</code>.</p>
-<h2 id="screenshots">Screenshots<a class="headerlink" href="#screenshots" title="Link to this section">#</a></h2>
-<p><code>docs/screenshots/</code> holds the screenshots from both walkthroughs, as WebP. To refresh them, run both walkthroughs and convert the PNGs. <code>docs/SCREENSHOTS.md</code> lists them all.</p>
+<h3 id="the-date-in-tests">The date in tests<a class="headerlink" href="#the-date-in-tests" title="Link to this section">#</a></h3>
+<p>The test data is set in late 2026, so the tests pin "today" to <strong>16 December 2026</strong> instead of using the real date. Otherwise they'd start failing as soon as the calendar moved on.</p>
+<ul>
+<li>Android: <code>TestClock.pin()</code> in each test's <code>@Before</code> replaces <code>Now.date</code> and <code>Now.millis</code> (see <code>core/Now.kt</code>).</li>
+<li>Browser walkthrough: Playwright's clock is set before the page loads.</li>
+<li>Core tests and the parity check pass the date in explicitly.</li>
+</ul>
+<p>If you write app code that needs the date or time, get it from <code>Now</code> on Android. In the shared logic, take it as a parameter like the existing functions do.</p>
+<h2 id="the-walkthroughs">The walkthroughs<a class="headerlink" href="#the-walkthroughs" title="Link to this section">#</a></h2>
+<p>Both walkthroughs do the same thing: start with the fixture folder, go through every screen the way a person would, check what happened in the files, and save a screenshot at each step.</p>
+<ul>
+<li><strong>Browser:</strong> <code>npm run e2e</code> drives <code>dist/Epoch.html</code> in Chrome. The browser's folder picker can't be automated, so the test replaces it with one that reads and writes a real folder on disk (<code>web/.e2e-folder/</code>). Everything else is the page's own code. Set <code>CHROME_PATH</code> if Chrome isn't found.</li>
+<li><strong>Android:</strong> <code>WalkthroughTest</code> runs the real UI under Robolectric against a real folder on disk, through a stand-in storage provider (<code>TestDocsProvider</code>). Screenshots go to <code>android/build/test-out/android-screens/</code>.</li>
+</ul>
+<h3 id="adding-to-a-walkthrough">Adding to a walkthrough<a class="headerlink" href="#adding-to-a-walkthrough" title="Link to this section">#</a></h3>
+<p>Add steps where the feature belongs in the flow. A good step does three things: performs the action through the UI, waits for the result, and checks it in the data, not only on screen.</p>
+<ul>
+<li>Browser: <code>await page.click(...)</code>, <code>await page.waitForSelector(...)</code>, then read the folder with the helpers already in the file and <code>throw</code> if it's wrong. <code>await shot(page, '57-my-feature')</code> saves a screenshot.</li>
+<li>Android: <code>compose.onNodeWithTag("my-tag").performClick()</code>, <code>waitFor("what you're waiting for") { ... }</code>, <code>assertEquals(...)</code>, <code>shot("57-my-feature")</code>. Give the element a <code>Modifier.testTag("my-tag")</code> so the test can find it.</li>
+</ul>
+<p>Screenshot names start with a number, which sets their order in <code>docs/SCREENSHOTS.md</code>.</p>
+<h2 id="when-a-test-fails">When a test fails<a class="headerlink" href="#when-a-test-fails" title="Link to this section">#</a></h2>
+<table class="table">
+<thead>
+<tr>
+<th>What you see</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>core.js no longer matches test/golden/…</code></td>
+<td>The shared logic's output changed. If you meant it, run <code>npm run golden</code> and port the change to <code>Ledger.kt</code>. If you didn't, you've changed behaviour by accident; the message shows the line</td>
+</tr>
+<tr>
+<td><code>Ledger.kt no longer matches web/test/golden/…</code></td>
+<td><code>Ledger.kt</code> and <code>core.js</code> disagree. The message shows the golden line and what <code>Ledger.kt</code> produced. Look at the function that produces that line in both files</td>
+</tr>
+<tr>
+<td>A walkthrough times out waiting for something</td>
+<td>The element wasn't found or the action didn't have its effect. Look at the last screenshot saved before the failure. Often a label or test tag was renamed</td>
+</tr>
+<tr>
+<td>Every Android test fails at <code>MavenArtifactFetcher</code></td>
+<td>The Android test runtime couldn't be downloaded. Check the connection and run again</td>
+</tr>
+<tr>
+<td><code>Shared test data differs</code></td>
+<td>The fixture copies have drifted apart. Copy them across as shown above</td>
+</tr>
+<tr>
+<td>A test passes locally but fails on GitHub</td>
+<td>Usually a download failure on their side; open the run and re-run the failed job. If it keeps failing, it's real</td>
+</tr>
+</tbody>
+</table>
+<h2 id="website-wiki-and-screenshots">Website, wiki and screenshots<a class="headerlink" href="#website-wiki-and-screenshots" title="Link to this section">#</a></h2>
+<p>GitHub Pages serves the <code>docs/</code> folder on <code>main</code>.</p>
+<pre><code class="language-sh">pip install markdown pillow          # once
+python3 tools/build_site.py          # rebuild docs/app/, the version on the home page, and the wiki pages
+python3 tools/check_docs.py          # every link between wiki pages resolves
+python3 tools/update_screenshots.py  # after running both walkthroughs: refresh docs/screenshots/
+</code></pre>
+<ul>
+<li><code>docs/index.html</code> is the home page. Edit it by hand and open it in a browser to preview.</li>
+<li>The wiki is the Markdown in <code>docs/wiki/</code>. <code>build_wiki.py</code> turns each page into an HTML page beside it, using <code>tools/wiki-template.html</code>. Commit both the <code>.md</code> and the <code>.html</code>.</li>
+<li>The <strong>Website</strong> workflow runs <code>build_site.py</code> after every release and commits the result, so the version number and download size stay current by themselves.</li>
+</ul>
     </article>
-    <nav class="pager"><a class="prev" href="Architecture.html"><small>Previous</small><span>Architecture</span></a><a class="next" href="Releasing.html"><small>Next</small><span>Releasing</span></a></nav>
+    <nav class="pager"><a class="prev" href="Changing-and-Extending.html"><small>Previous</small><span>Changing and extending</span></a><a class="next" href="Releasing.html"><small>Next</small><span>Releasing</span></a></nav>
     <p class="edit">Something wrong or missing? <a href="https://github.com/lionblaze55/epoch/edit/main/docs/wiki/Building-and-Testing.md">Edit this page on GitHub</a> or <a href="https://github.com/lionblaze55/epoch/issues">open an issue</a>.</p>
   </main>
 
   <aside class="toc">
     <div class="label">On this page</div>
-    <a href="#web">Web</a>
-    <a href="#android">Android</a>
-    <a href="#website">Website</a>
-    <a href="#wiki">Wiki</a>
-    <a href="#screenshots">Screenshots</a>
+    <a href="#the-short-version">The short version</a>
+    <a href="#the-browser-page">The browser page</a>
+    <a href="#the-android-app">The Android app</a>
+    <a href="#what-the-tests-are">What the tests are</a>
+    <a href="#the-parity-check">The parity check</a>
+    <a href="#test-data">Test data</a>
+    <a href="#the-walkthroughs">The walkthroughs</a>
+    <a href="#when-a-test-fails">When a test fails</a>
+    <a href="#website-wiki-and-screenshots">Website, wiki and screenshots</a>
   </aside>
 </div>
 

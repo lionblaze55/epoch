@@ -1,5 +1,6 @@
 package app.epoch.budget.ui
 
+import app.epoch.budget.core.Now
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +40,8 @@ const val OLD_DEVICE_DAYS = 30
 
 private val DAY_FMT = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
-fun lastUsedText(d: DeviceSummary, now: Long = System.currentTimeMillis()): String {
+/** "Last used Dec 14, 2026 (2 days ago)" for a device. */
+fun lastUsedText(d: DeviceSummary, now: Long = Now.millis()): String {
     if (d.lastMillis <= 0) return "never used"
     val date = Instant.ofEpochMilli(d.lastMillis).atZone(ZoneId.systemDefault()).toLocalDate()
     val days = ((now - d.lastMillis) / 86_400_000L).toInt()
@@ -52,8 +54,10 @@ fun lastUsedText(d: DeviceSummary, now: Long = System.currentTimeMillis()): Stri
     return "Last used ${date.format(DAY_FMT)} ($ago)"
 }
 
-fun isOldDevice(d: DeviceSummary, now: Long = System.currentTimeMillis()) = !d.isThis && now - d.lastMillis >= OLD_DEVICE_DAYS * 86_400_000L
+/** True for another device that hasn't written anything for OLD_DEVICE_DAYS. */
+fun isOldDevice(d: DeviceSummary, now: Long = Now.millis()) = !d.isThis && now - d.lastMillis >= OLD_DEVICE_DAYS * 86_400_000L
 
+/** The months a device has logs for: "November 2026 to December 2026". */
 private fun monthsText(d: DeviceSummary): String = when (d.months.size) {
     0 -> "no logs yet"
     1 -> Ledger.monthLabel(d.months[0])
@@ -104,6 +108,7 @@ fun DevicesSetting(state: UiState, vm: BudgetViewModel) {
     confirm?.let { list -> MoveDialog(list, onDismiss = { confirm = null }) { confirm = null; vm.absorbDevices(list.map { it.device }) } }
 }
 
+/** One other device in Settings → Devices, with its Move button. */
 @Composable
 private fun DeviceRow(d: DeviceSummary, busy: Boolean, onMove: () -> Unit) {
     Column(
@@ -132,6 +137,7 @@ private fun DeviceRow(d: DeviceSummary, busy: Boolean, onMove: () -> Unit) {
     }
 }
 
+/** Confirms moving one or more devices into this one, with a warning if any was used recently. */
 @Composable
 private fun MoveDialog(list: List<DeviceSummary>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val entries = list.sumOf { it.entries }

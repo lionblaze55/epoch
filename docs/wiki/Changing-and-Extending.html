@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Generated from docs/wiki/Changing-and-Extending.md by tools/build_wiki.py. Edit the Markdown file, not this one.
+     The page layout below comes from tools/wiki-template.html. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changing and extending · Epoch wiki</title>
+<meta name="description" content="Step-by-step recipes for the changes you&#x27;re most likely to make. Each one lists every place that has to change, so nothing is forgotten. File paths for Android are under android/app/src/main/java/app/epoch/budget/.">
+<meta name="theme-color" content="#0B0D12">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #0B0D12; --bg-2: #0E1117; --surface: #141821; --surface-2: #1A1F2B; --surface-3: #232937;
+    --border: #222836; --border-strong: #2F3647;
+    --text: #ECEEF4; --muted: #8B93A7; --faint: #5E6578;
+    --accent: #7C8CFF; --accent-2: #A78BFA; --green: #34D399; --amber: #F5A524; --pink: #EF5DA8;
+    --font: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+  html, body { overflow-x: clip; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.7 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  header.top { position: sticky; top: 0; z-index: 10; background: rgba(11, 13, 18, .86); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  header.top .bar { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 20px; height: 62px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 800; font-size: 19px; letter-spacing: -.3px; }
+  .brand:hover { text-decoration: none; }
+  .brand svg { width: 28px; height: 28px; }
+  .brand .tag { color: var(--muted); font-weight: 600; font-size: 15px; letter-spacing: 0; }
+  nav.links { display: flex; gap: 22px; margin-left: auto; font-size: 14.5px; }
+  nav.links a { color: var(--muted); }
+  nav.links a:hover, nav.links a.here { color: var(--text); text-decoration: none; }
+
+  .layout { max-width: 1320px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 240px minmax(0, 1fr) 210px; gap: 48px; }
+  .layout > * { min-width: 0; }
+
+  /* sidebar */
+  aside.side { position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 62px); overflow-y: auto; padding: 30px 0 40px; }
+  aside.side details { border: 0; }
+  aside.side summary { display: none; }
+  .side .group { color: var(--faint); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin: 22px 0 8px 10px; }
+  .side .group:first-child { margin-top: 0; }
+  .side a.page { display: block; padding: 5px 10px; border-radius: 9px; color: #B4BACA; font-size: 14.5px; line-height: 1.45; }
+  .side a.page:hover { background: var(--surface); color: var(--text); text-decoration: none; }
+  .side a.page.here { background: rgba(124, 140, 255, .12); color: var(--text); font-weight: 600; }
+
+  /* article */
+  main.doc { padding: 34px 0 60px; }
+  .crumbs { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+  .crumbs a { color: var(--muted); }
+  article h1 { font-size: 38px; line-height: 1.15; letter-spacing: -1px; margin: 0 0 18px; }
+  article h2 { font-size: 25px; letter-spacing: -.4px; margin: 44px 0 12px; padding-top: 6px; }
+  article h3 { font-size: 19px; margin: 30px 0 8px; }
+  article h4 { font-size: 16px; margin: 24px 0 6px; }
+  article p, article li { color: #CDD2DE; }
+  article p { margin: 0 0 16px; }
+  article ul, article ol { padding-left: 24px; margin: 0 0 16px; }
+  article li { margin: 4px 0; }
+  article li > ul, article li > ol { margin: 4px 0 0; }
+  article strong { color: var(--text); }
+  article hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
+  article blockquote { margin: 0 0 16px; padding: 12px 18px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 12px 12px 0; }
+  article blockquote p:last-child { margin: 0; }
+  article code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); border: 1px solid var(--border); padding: 1px 6px; border-radius: 6px; }
+  article pre { background: var(--bg-2); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; overflow-x: auto; margin: 0 0 18px; }
+  article pre code { background: none; border: 0; padding: 0; font-size: 13.5px; line-height: 1.7; color: #C9CEDA; }
+  article table { width: 100%; border-collapse: collapse; margin: 0 0 20px; font-size: 15px; display: block; overflow-x: auto; }
+  article th, article td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  article th { color: var(--muted); font-weight: 600; font-size: 13.5px; border-bottom-color: var(--border-strong); white-space: nowrap; }
+  article td { color: #CDD2DE; }
+  article tr:hover td { background: rgba(255, 255, 255, .015); }
+  article .headerlink { margin-left: 8px; color: var(--faint); opacity: 0; font-weight: 400; }
+  article h2:hover .headerlink, article h3:hover .headerlink, article h4:hover .headerlink { opacity: 1; }
+  article .headerlink:hover { color: var(--accent); text-decoration: none; }
+
+  .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 46px; padding-top: 26px; border-top: 1px solid var(--border); }
+  .pager a { display: block; padding: 14px 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  .pager a:hover { border-color: var(--border-strong); text-decoration: none; }
+  .pager small { display: block; color: var(--muted); font-size: 13px; }
+  .pager span { color: var(--text); font-weight: 600; }
+  .pager .next { text-align: right; grid-column: 2; }
+  .edit { margin-top: 22px; font-size: 14px; color: var(--muted); }
+  .edit a { color: var(--muted); }
+
+  /* on this page */
+  aside.toc { position: sticky; top: 62px; align-self: start; padding: 34px 0; font-size: 14px; }
+  .toc .label { color: var(--faint); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 10px; }
+  .toc a { display: block; color: var(--muted); padding: 4px 0 4px 12px; border-left: 1px solid var(--border); line-height: 1.4; }
+  .toc a:hover { color: var(--text); text-decoration: none; border-left-color: var(--accent); }
+
+  footer { border-top: 1px solid var(--border); padding: 28px 24px 44px; color: var(--muted); font-size: 14px; }
+  footer .bar { max-width: 1320px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 10px 22px; }
+  footer .links { margin-left: auto; display: flex; gap: 18px; flex-wrap: wrap; }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 1180px) {
+    .layout { grid-template-columns: 230px minmax(0, 1fr); gap: 40px; }
+    aside.toc { display: none; }
+  }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; gap: 0; padding: 0 18px; }
+    header.top .bar { padding: 0 18px; }
+    nav.links a.opt { display: none; }
+    aside.side { position: static; max-height: none; padding: 16px 0 0; }
+    aside.side summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none; padding: 11px 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); font-weight: 600; }
+    aside.side summary::-webkit-details-marker { display: none; }
+    aside.side summary::after { content: "▾"; color: var(--muted); }
+    aside.side details[open] summary { border-radius: 12px 12px 0 0; }
+    aside.side details > .list { border: 1px solid var(--border-strong); border-top: 0; border-radius: 0 0 12px 12px; padding: 14px 8px; background: var(--bg-2); }
+    main.doc { padding-top: 22px; }
+    article h1 { font-size: 30px; }
+    .pager { grid-template-columns: 1fr; }
+    .pager .next { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="../"><svg aria-hidden="true" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#232937" stroke-width="7"/> <path d="M18.70 5.85A10.5 10.5 0 0 1 26.46 16.92" fill="none" stroke="#7C8CFF" stroke-width="7" stroke-linecap="round"/> <path d="M22.63 24.14A10.5 10.5 0 0 1 10.43 24.90" fill="none" stroke="#34D399" stroke-width="7" stroke-linecap="round"/> <path d="M5.73 18.20A10.5 10.5 0 0 1 10.60 6.99" fill="none" stroke="#F5A524" stroke-width="7" stroke-linecap="round"/></svg>Epoch <span class="tag">wiki</span></a>
+    <nav class="links">
+      <a class="opt" href="../#features">Features</a>
+      <a class="opt" href="../#install">Install</a>
+      <a class="here" href="./">Wiki</a>
+      <a href="https://github.com/lionblaze55/epoch">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <details open>
+      <summary>Wiki pages</summary>
+      <div class="list">
+        <a class="page" href="index.html">Home</a>
+        <div class="group">User guide</div>
+        <a class="page" href="Getting-Started.html">Getting started</a>
+        <a class="page" href="Syncing-with-Syncthing.html">Syncing with Syncthing</a>
+        <a class="page" href="Planning-a-Month.html">Planning a month</a>
+        <a class="page" href="Rollover-and-Fixed-Bills.html">Rollover and fixed bills</a>
+        <a class="page" href="Adding-Expenses.html">Adding expenses</a>
+        <a class="page" href="Insights.html">Insights</a>
+        <a class="page" href="Activity.html">Activity</a>
+        <a class="page" href="Exporting.html">Exporting to a spreadsheet</a>
+        <a class="page" href="Backup-and-Restore.html">Backup and restore</a>
+        <a class="page" href="Settings-and-Privacy.html">Settings and privacy mode</a>
+        <a class="page" href="Troubleshooting.html">Troubleshooting</a>
+        <a class="page" href="FAQ.html">FAQ</a>
+        <div class="group">How it works</div>
+        <a class="page" href="How-Sync-Works.html">How sync works</a>
+        <a class="page" href="File-Format.html">File format</a>
+        <a class="page" href="Budget-Maths.html">Budget maths</a>
+        <div class="group">Developer guide</div>
+        <a class="page" href="Developer-Guide.html">Developer guide</a>
+        <a class="page" href="Architecture.html">Architecture</a>
+        <a class="page" href="Code-Tour.html">Code tour</a>
+        <a class="page here" href="Changing-and-Extending.html" aria-current="page">Changing and extending</a>
+        <a class="page" href="Building-and-Testing.html">Building and testing</a>
+        <a class="page" href="Releasing.html">Releasing</a>
+        <a class="page" href="Maintenance.html">Maintenance</a>
+      </div>
+    </details>
+  </aside>
+
+  <main class="doc">
+    <div class="crumbs"><a href="./">Wiki</a></div>
+    <article>
+<h1 id="changing-and-extending">Changing and extending<a class="headerlink" href="#changing-and-extending" title="Link to this section">#</a></h1>
+<p>Step-by-step recipes for the changes you're most likely to make. Each one lists every place that has to change, so nothing is forgotten. File paths for Android are under <code>android/app/src/main/java/app/epoch/budget/</code>.</p>
+<p>After any of them: run <code>tools/check.sh</code>, update the wiki page that describes the feature, and add a line under <strong>Unreleased</strong> in <code>CHANGELOG.md</code>.</p>
+<h2 id="change-the-shared-logic">Change the shared logic<a class="headerlink" href="#change-the-shared-logic" title="Link to this section">#</a></h2>
+<p>This covers anything about how numbers are worked out: carry-over, pace, the forecast, trends, what counts as a person's spending.</p>
+<p>The logic lives twice, in <code>web/src/core.js</code> and <code>core/Ledger.kt</code>, and the two must agree exactly.</p>
+<ol>
+<li>Decide what should change and update <a href="Budget-Maths.html">Budget maths</a> or <a href="How-Sync-Works.html">How sync works</a> first. Those pages are the specification; writing the rule down in words before coding it catches most mistakes.</li>
+<li>Change <code>core.js</code>. Add or adjust a test in <code>web/test/core.test.js</code> that would have failed before. Run <code>npm test</code> in <code>web/</code>.</li>
+<li>The parity tests will now fail, because <code>core.js</code> no longer matches <code>web/test/golden/</code>. That's expected.</li>
+<li>Make the same change in <code>Ledger.kt</code>, in the function of the same name. Keep the order of operations the same, especially rounding.</li>
+<li>In <code>web/</code>, run <code>npm run golden</code>, then <code>git diff test/golden</code>. The diff should show exactly the change you intended and nothing else. If unrelated lines changed, something is wrong.</li>
+<li>In <code>android/</code>, run <code>./gradlew testDebugUnitTest</code>. <code>ParityTest</code> compares <code>Ledger.kt</code> with the new golden files and names the first line that differs.</li>
+</ol>
+<p>Things that bite:</p>
+<ul>
+<li><strong>Rounding.</strong> JavaScript's <code>Math.round</code> and Kotlin's <code>Math.round</code> both round halves up, and both are used on purpose. Don't swap in <code>roundToInt()</code> or integer division on one side only.</li>
+<li><strong>Sorting.</strong> Whenever two things can tie, say what breaks the tie (usually the id or name), on both sides. Otherwise the two apps list things in different orders.</li>
+<li><strong>Integers.</strong> Do sums in cents. Divide last.</li>
+<li><strong>Text comparison.</strong> Compare ids and file names as plain strings on both sides, never with locale-aware comparison.</li>
+</ul>
+<h3 id="add-a-number-to-the-month-view">Add a number to the month view<a class="headerlink" href="#add-a-number-to-the-month-view" title="Link to this section">#</a></h3>
+<p>A worked example: showing the largest single purchase of the month.</p>
+<ol>
+<li><code>core.js</code>, in <code>computeMonthView</code>: work it out from <code>transactions</code> and add <code>largestCents</code> to the object it returns.</li>
+<li><code>Ledger.kt</code>: add <code>val largestCents: Long = 0</code> to <code>data class MonthView</code>, and set it in <code>computeMonthView</code>.</li>
+<li>Add it to both parity dumps, so the two are compared from now on: in <code>dump()</code> in <code>web/test/parity.js</code> and in <code>dump()</code> in <code>ParityTest.kt</code>, add it to the line that starts <code>totals=</code>.</li>
+<li><code>npm run golden</code>, check the diff, run the Android tests.</li>
+<li>Show it: see the next recipe.</li>
+</ol>
+<p>The year view (<code>computeYearView</code>) works the same way.</p>
+<h2 id="add-something-to-a-screen">Add something to a screen<a class="headerlink" href="#add-something-to-a-screen" title="Link to this section">#</a></h2>
+<p>Screens only draw what's in the state, so there are two cases.</p>
+<p><strong>The number already exists</strong> in the month view (<code>state.snap</code> in the browser, <code>state.view</code> on Android). Then it's only drawing:</p>
+<ul>
+<li>Browser: find the screen's section in <code>web/src/app.js</code> (the contents list at the top says where). Each card is a function that returns an element built with <code>h(...)</code>. Add yours and append it where the screen is assembled, for example in <code>renderInsights</code>. Style it in <code>styles.css</code>.</li>
+<li>Android: find the screen in <code>ui/</code>. Each card is a <code>@Composable</code> function. Add yours and call it from the screen's <code>LazyColumn</code>. Reusable pieces (<code>Card</code>, <code>CardHeader</code>, <code>StatBox</code>, <code>Pill</code>, <code>MoneyText</code>) are in <code>Components.kt</code>.</li>
+</ul>
+<p>Amounts must respect privacy mode. In the browser use <code>money(cents)</code>, which is blurred in privacy mode (plain text made with <code>fmt(cents)</code> is not). On Android use <code>MoneyText(cents, privacy)</code>.</p>
+<p><strong>The number doesn't exist yet.</strong> Add it to the shared logic first (above), then draw it.</p>
+<p>Keep the two apps saying the same thing in the same words. Then add a step to both walkthroughs so it gets a screenshot and a check; see <a href="Building-and-Testing.html#adding-to-a-walkthrough">Building and testing</a>.</p>
+<h2 id="add-a-setting">Add a setting<a class="headerlink" href="#add-a-setting" title="Link to this section">#</a></h2>
+<p>Settings are stored on the device and never synced.</p>
+<p><strong>Android</strong></p>
+<ol>
+<li><code>data/SettingsStore.kt</code>: add a field to <code>AppSettings</code> with a default, a key in <code>Keys</code>, a line in <code>load()</code>, and a <code>set…</code> function. Never rename an existing key.</li>
+<li><code>ui/BudgetViewModel.kt</code>: add a field to <code>UiState</code>, copy it from the settings where the others are copied (search for <code>updateCheckOn = s.updateCheck</code>), and add a function that updates the state and calls the store's setter. <code>setUpdatePopup</code> is a short one to copy.</li>
+<li><code>ui/SettingsScreen.kt</code>: add it to an existing section, or add a section with <code>Setting("icon", "Title", "hint") { ... }</code>. For an on/off setting use <code>SwitchRow</code> (in <code>UpdateUi.kt</code>).</li>
+</ol>
+<p><strong>Browser</strong></p>
+<ol>
+<li><code>web/src/store.js</code>: add a key to <code>LS</code> and read or write it with <code>ls(...)</code>. If the page needs it at start-up, add it to <code>config()</code>.</li>
+<li><code>web/src/app.js</code>, <code>renderSettings</code>: add a <code>row('icon', 'Title', 'hint', content)</code>.</li>
+</ol>
+<p>Small display choices that only the page cares about (the Insights sort order, Month or Year) are read and written with <code>localStorage</code> directly in <code>app.js</code>, under keys starting <code>epoch.</code>. Wrap those in <code>try</code>/<code>catch</code>, as the existing ones do, because storage can be blocked.</p>
+<h2 id="add-an-icon">Add an icon<a class="headerlink" href="#add-an-icon" title="Link to this section">#</a></h2>
+<p>All icons come from <a href="https://lucide.dev">Lucide</a> and are generated for both apps from one list.</p>
+<ol>
+<li>Find the icon's Lucide name.</li>
+<li><code>tools/gen-icons.mjs</code>: add <code>yourKey: 'lucide-name'</code> to <code>CATEGORY</code> (icons people can pick for a category; the order is the picker's order) or to <code>UI</code> (interface icons).</li>
+<li>In <code>web/</code>, run <code>npm install</code> once, then <code>npm run icons</code>. This rewrites <code>web/src/icons.js</code>, <code>ui/IconRes.kt</code> and the <code>lc_*.xml</code> drawables.</li>
+<li>For a category icon only: add the key to <code>ICON_KEYS</code> in <strong>both</strong> <code>core.js</code> and <code>Ledger.kt</code>, in the same position. If a category name should pick it automatically ("Dentist" → a tooth), add a rule to <code>ICON_RULES</code> in both.</li>
+<li>Use it: <code>ic('yourKey')</code> in the browser, <code>EIcon("yourKey")</code> on Android.</li>
+</ol>
+<p>Never rename or remove a category icon key. Plan files store the key, and an unknown key falls back to a guess from the category's name.</p>
+<h2 id="add-a-field-to-the-files">Add a field to the files<a class="headerlink" href="#add-a-field-to-the-files" title="Link to this section">#</a></h2>
+<p>Read <a href="File-Format.html">File format</a> first. The rule is that every version of the app, older and newer, must keep working with every file.</p>
+<p><strong>A new optional field on an entry</strong> (say, a <code>tag</code>):</p>
+<ol>
+<li>Readers: in <code>mergeEvents</code>, in both cores, read it with a default when it's missing or the wrong type, exactly like <code>note</code>. Old files don't have it.</li>
+<li>Writers: add it to <code>makeAddEvent</code> and to <code>serializeEvent</code> in both cores. Write it only when it's set, so files stay as they were for people who don't use it. <code>logged_by</code> is the example to copy.</li>
+<li>If it can be edited, handle it in <code>makeEditEvent</code> and where edits are applied in <code>mergeEvents</code>.</li>
+<li>Carry it through to <code>TxView</code> (Android) and the transaction object (browser), and add it to the parity dump lines that start <code>tx</code>.</li>
+<li>Document it in <a href="File-Format.html">File format</a>.</li>
+</ol>
+<p>What older versions do with it: they ignore fields they don't know, so they keep working, but they won't show the new field. When an older version edits such an entry, it writes an <code>edit</code> line with only the fields it changed, so your field survives.</p>
+<p><strong>A new field in the plan file:</strong> same idea, in <code>normalizePlan</code> (read with a default) and <code>serializePlan</code> (write). One difference matters: plan files are rewritten whole, so an older version that saves a plan will drop a field it doesn't know. Only add plan fields that are safe to lose, or treat it as a breaking change.</p>
+<p><strong>A new kind of entry</strong> (beyond <code>add</code>, <code>edit</code>, <code>delete</code>): older versions count an unknown kind as an unreadable line and ignore it. If ignoring it would make their totals wrong, that's a breaking change: raise the first version number and say so in the changelog.</p>
+<p><strong>Never:</strong> rename a field, change what an existing field means, change the file name patterns, or change the order rule in <code>compareEntries</code>.</p>
+<h2 id="add-a-screen-or-tab">Add a screen or tab<a class="headerlink" href="#add-a-screen-or-tab" title="Link to this section">#</a></h2>
+<p><strong>Android</strong></p>
+<ol>
+<li>Add a value to <code>enum class Tab</code> in <code>ui/BudgetViewModel.kt</code>.</li>
+<li>Write the screen as <code>@Composable fun YourScreen(state: UiState, vm: BudgetViewModel)</code> in a new file in <code>ui/</code>.</li>
+<li><code>ui/AppRoot.kt</code>: add a <code>NavItem(...)</code> to the bottom bar and a line to the <code>when (state.tab)</code> that shows the screen.</li>
+</ol>
+<p>The bottom bar is comfortable with five tabs. A sixth is better as a section inside an existing tab; the Year view is a mode of Insights for that reason.</p>
+<p><strong>Browser</strong></p>
+<ol>
+<li><code>web/src/index.html</code>: add a <code>&lt;button class="nav-item" data-view="yours"&gt;</code> to the sidebar and a <code>&lt;section id="view-yours"&gt;</code> next to the others.</li>
+<li><code>web/src/app.js</code>: add the title to <code>VIEW_TITLES</code>, write <code>renderYours()</code>, and call it from <code>renderView</code>.</li>
+</ol>
+<h2 id="add-an-export">Add an export<a class="headerlink" href="#add-an-export" title="Link to this section">#</a></h2>
+<p>The CSV exports are built in the shared logic so both apps produce identical files.</p>
+<ol>
+<li>Add a function next to <code>transactionsCsv</code> and <code>yearCsv</code> in both cores. Build rows of cells with <code>csvText</code> (text) and <code>csvAmount</code> (money), and finish with <code>csvJoin</code>.</li>
+<li>Give it a <code>kind</code> name and handle that in <code>exportCsv</code> in <code>web/src/store.js</code> and in <code>data/BudgetRepository.kt</code>.</li>
+<li>Add a button in Settings → Export on both sides (<code>ExportSetting</code> in <code>ui/YearUi.kt</code>; the <code>export-grid</code> in <code>renderSettings</code>).</li>
+<li>Add it to the parity dump, and document it in <a href="Exporting.html">Exporting to a spreadsheet</a>.</li>
+</ol>
+<h2 id="change-the-widget">Change the widget<a class="headerlink" href="#change-the-widget" title="Link to this section">#</a></h2>
+<p>The widget isn't Compose. The launcher draws it from <code>res/layout/widget_epoch.xml</code>, and <code>widget/EpochWidgets.kt</code> fills in the text.</p>
+<ul>
+<li>What it says: <code>EpochWidgets.views</code>.</li>
+<li>What it's based on: <code>WidgetSnapshot</code> and <code>EpochWidgets.snapshot</code>.</li>
+<li>How it looks: the layout file and the <code>widget_*.xml</code> drawables. Only a limited set of views works in widgets (text, images, progress bars, simple layouts).</li>
+<li>Size and refresh rate: <code>res/xml/epoch_widget_info.xml</code>. Android won't refresh a widget more often than every 30 minutes on its own; the app also pushes an update whenever it reloads the month.</li>
+</ul>
+<p>The <code>widget</code> test in <code>WalkthroughTest.kt</code> checks the text for each state and that the content fits the smallest size. Try layout changes on a real home screen too, because launchers differ.</p>
+<h2 id="change-colours-or-wording">Change colours or wording<a class="headerlink" href="#change-colours-or-wording" title="Link to this section">#</a></h2>
+<ul>
+<li><strong>Colours and type.</strong> The browser's are CSS variables at the top of <code>web/src/styles.css</code>. Android's are in <code>ui/Theme.kt</code>. The two lists mirror each other; change both.</li>
+<li><strong>Category colours</strong> offered when planning: <code>PALETTE</code> in both cores.</li>
+<li><strong>Starter categories</strong> for a new plan: <code>starterCategories</code> in both cores.</li>
+<li><strong>Wording.</strong> Screen text is written where it's used, in <code>app.js</code> and the <code>ui/*.kt</code> files, not in a strings file. Search for the phrase and change it on both sides. Keep it plain and specific, and the same in both apps. The walkthroughs find some elements by their text, so run them afterwards.</li>
+<li><strong>Limits and thresholds</strong> (how far back carry-over looks, how far ahead of pace counts as "ahead", how many months a trend compares): constants at the top of both cores. They change results, so treat it as a change to the shared logic.</li>
+</ul>
+<h2 id="make-your-own-version">Make your own version<a class="headerlink" href="#make-your-own-version" title="Link to this section">#</a></h2>
+<p>To publish a fork under your own name:</p>
+<ol>
+<li><strong>Identity.</strong> In <code>android/app/build.gradle.kts</code> change <code>applicationId</code> (and <code>namespace</code> if you also move the package). The app name is in <code>res/values/strings.xml</code> and the manifest.</li>
+<li><strong>Updates.</strong> <code>REPO</code> in <code>data/UpdateChecker.kt</code> is where the app looks for new versions. Point it at your repository, or users will be told about the original's releases.</li>
+<li><strong>Signing.</strong> Make your own key and keep it safe; see <a href="Releasing.html#the-signing-key">Releasing</a>. An app signed with a different key can't update the original; it installs alongside it.</li>
+<li><strong>Links.</strong> Search the repository for <code>lionblaze55</code> to find the website, issue, download and Ko-fi links (Settings in both apps, <code>docs/index.html</code>, the wiki, the workflows and <code>tools/</code>).</li>
+<li><strong>Licence.</strong> Epoch is GPL-3.0. Your version must stay under it and keep the notices in <code>LICENSE</code> and <code>NOTICE.md</code>.</li>
+</ol>
+<p>If your fork changes the file format, change the file name patterns too, so the two apps never read each other's folders.</p>
+<h2 id="add-a-wiki-page">Add a wiki page<a class="headerlink" href="#add-a-wiki-page" title="Link to this section">#</a></h2>
+<ol>
+<li>Create <code>docs/wiki/Page-Name.md</code>.</li>
+<li>Add it to <code>docs/wiki/_Sidebar.md</code>, under <strong>User guide</strong> or <strong>Developer guide</strong>. The sidebar sets the order and the previous/next links.</li>
+<li>Link to it from <code>Home.md</code>.</li>
+<li><code>python3 tools/build_wiki.py</code> and <code>python3 tools/check_docs.py</code>.</li>
+</ol>
+<p>Write plainly, use ordinary labels for headings, and describe what the app does today.</p>
+    </article>
+    <nav class="pager"><a class="prev" href="Code-Tour.html"><small>Previous</small><span>Code tour</span></a><a class="next" href="Building-and-Testing.html"><small>Next</small><span>Building and testing</span></a></nav>
+    <p class="edit">Something wrong or missing? <a href="https://github.com/lionblaze55/epoch/edit/main/docs/wiki/Changing-and-Extending.md">Edit this page on GitHub</a> or <a href="https://github.com/lionblaze55/epoch/issues">open an issue</a>.</p>
+  </main>
+
+  <aside class="toc">
+    <div class="label">On this page</div>
+    <a href="#change-the-shared-logic">Change the shared logic</a>
+    <a href="#add-something-to-a-screen">Add something to a screen</a>
+    <a href="#add-a-setting">Add a setting</a>
+    <a href="#add-an-icon">Add an icon</a>
+    <a href="#add-a-field-to-the-files">Add a field to the files</a>
+    <a href="#add-a-screen-or-tab">Add a screen or tab</a>
+    <a href="#add-an-export">Add an export</a>
+    <a href="#change-the-widget">Change the widget</a>
+    <a href="#change-colours-or-wording">Change colours or wording</a>
+    <a href="#make-your-own-version">Make your own version</a>
+    <a href="#add-a-wiki-page">Add a wiki page</a>
+  </aside>
+</div>
+
+<footer>
+  <div class="bar">
+    <span>Epoch is free and open source (GPL-3.0).</span>
+    <span class="links">
+      <a href="../">Website</a>
+      <a href="https://github.com/lionblaze55/epoch/releases/latest/download/epoch.apk">Download</a>
+      <a href="https://github.com/lionblaze55/epoch">Source code</a>
+      <a href="https://ko-fi.com/lionblaze55">Ko-fi</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+  // On small screens the page list starts folded away; on wide screens it's always shown.
+  if (window.matchMedia('(max-width: 820px)').matches) document.querySelector('aside.side details').removeAttribute('open');
+</script>
+</body>
+</html>

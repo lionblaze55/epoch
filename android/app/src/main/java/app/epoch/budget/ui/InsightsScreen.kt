@@ -55,6 +55,7 @@ import app.epoch.budget.core.MonthView
 import app.epoch.budget.core.PaceStatus
 import app.epoch.budget.core.TxView
 
+/** The Insights tab: the Month / Year switch, then either the month's cards or the Year view (see YearUi.kt). */
 @Composable
 fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
     val view = state.view ?: return
@@ -208,6 +209,7 @@ private fun DailyCard(view: MonthView, privacy: Boolean) {
     }
 }
 
+/** 1 → "1st", 2 → "2nd", 23 → "23rd". */
 private fun ordinal(n: Int): String = "$n" + when {
     n % 100 in 11..13 -> "th"
     n % 10 == 1 -> "st"
@@ -217,6 +219,7 @@ private fun ordinal(n: Int): String = "$n" + when {
 }
 
 
+/** The month's top card: spent against budget, the forecast and the comparison with last month. */
 @Composable
 private fun Hero(view: MonthView, privacy: Boolean) {
     val t = view.totals
@@ -306,6 +309,7 @@ private fun Hero(view: MonthView, privacy: Boolean) {
     }
 }
 
+/** "Needs attention": categories over or ahead of pace, and fixed bills not logged yet. */
 @Composable
 private fun Attention(view: MonthView, privacy: Boolean, vm: BudgetViewModel) {
     val flagged = view.categories.filter { it.status != PaceStatus.OK }
@@ -358,6 +362,7 @@ private fun Attention(view: MonthView, privacy: Boolean, vm: BudgetViewModel) {
     }
 }
 
+/** The two donuts (planned and actual), or the per-category rings. */
 @Composable
 private fun ChartsCard(view: MonthView, privacy: Boolean, rings: Boolean, onRings: (Boolean) -> Unit) {
     val plan = view.plan
@@ -370,6 +375,7 @@ private fun ChartsCard(view: MonthView, privacy: Boolean, rings: Boolean, onRing
     if (view.uncategorizedSpent > 0) actual += Slice(Ledger.UNCATEGORIZED_ID, "Uncategorized", view.uncategorizedSpent, hexColor(Ledger.UNCATEGORIZED_COLOR))
     val over = budget > 0 && t.spent > budget
     var selected by remember { mutableStateOf<String?>(null) }
+    /** An amount as short text, or hidden in privacy mode. */
     fun m(c: Long) = if (privacy) "$•••" else fmtShort(c)
     Card {
         CardHeader("pie", "Planned vs actual") { Segmented(listOf("Side", "Rings"), if (rings) 1 else 0) { onRings(it == 1) } }
@@ -405,6 +411,7 @@ private fun ChartsCard(view: MonthView, privacy: Boolean, rings: Boolean, onRing
     }
 }
 
+/** A small two-or-three-way switch. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
@@ -421,6 +428,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
+/** One category's card: bar, numbers, and notes such as the carry-over or last month's figure. */
 @Composable
 private fun CategoryCard(c: CategoryView, view: MonthView, privacy: Boolean) {
     val frac = if (c.effective > 0) c.spent.toDouble() / c.effective else if (c.spent > 0) 1.0 else 0.0

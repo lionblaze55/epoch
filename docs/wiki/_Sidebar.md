@@ -1,6 +1,6 @@
 **[Home](Home.md)**
 
-**Using Epoch**
+**User guide**
 - [Getting started](Getting-Started.md)
 - [Syncing with Syncthing](Syncing-with-Syncthing.md)
 - [Planning a month](Planning-a-Month.md)
@@ -19,7 +19,11 @@
 - [File format](File-Format.md)
 - [Budget maths](Budget-Maths.md)
 
-**Developers**
+**Developer guide**
+- [Developer guide](Developer-Guide.md)
 - [Architecture](Architecture.md)
+- [Code tour](Code-Tour.md)
+- [Changing and extending](Changing-and-Extending.md)
 - [Building and testing](Building-and-Testing.md)
 - [Releasing](Releasing.md)
+- [Maintenance](Maintenance.md)

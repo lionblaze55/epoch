@@ -4,10 +4,27 @@ Every release is signed with the same permanent key, so a new version installs o
 
 ## Making a release
 
-1. Add a section for the new version at the top of `CHANGELOG.md`, for example `## [1.2.0] - 2027-01-10`, followed by what changed. This becomes the release notes.
-2. In `android/app/build.gradle.kts`, raise `versionCode` by one and set `versionName` to the same version.
-3. Commit and push to `main`.
-4. Publish it, in one of two ways (below).
+1. Make sure everything that changed is listed under **Unreleased** at the top of `CHANGELOG.md`. That section becomes the release notes, so write it for users.
+2. Run every check, including the browser walkthrough:
+
+   ```sh
+   tools/check.sh --e2e
+   ```
+
+3. Set the version number:
+
+   ```sh
+   python3 tools/bump_version.py 1.6.0
+   ```
+
+   This sets `versionName` and raises `versionCode` in `android/app/build.gradle.kts`, sets the version in `web/src/store.js` and `web/package.json`, and turns **Unreleased** into `## [1.6.0] - <today>`. It refuses if Unreleased is empty or the number isn't higher. To do it by hand, change those four places.
+4. If screens changed, refresh the screenshots: `python3 tools/update_screenshots.py`.
+5. Rebuild the site so the bundled browser page and wiki are current: `python3 tools/build_site.py`.
+6. Commit and push to `main`.
+7. Publish it, in one of two ways (below).
+8. Afterwards, check the [release page](https://github.com/lionblaze55/epoch/releases/latest) has `epoch.apk`, `Epoch.html` and `SHA256SUMS.txt`, and install the APK over the previous version on a phone.
+
+Step 3 matters for more than the label: Android only installs an update whose `versionCode` is higher than the installed one, and the in-app update check compares `versionName` with the newest release on GitHub.
 
 Either way, a version that already has a release is never published twice, so pushing other changes is safe.
 
@@ -68,7 +85,20 @@ For the fully-on-GitHub route, add these in the repository's **Settings → Secr
 To check which key an APK was signed with:
 
 ```sh
-keytool -printcert -jarfile epoch.apk
+apksigner verify --print-certs epoch.apk    # apksigner is in the Android SDK's build-tools folder
+```
+
+To make a new key (only for a fork or a fresh start; a new key can't update existing installs):
+
+```sh
+keytool -genkeypair -v -keystore my-release.jks -storetype PKCS12 -alias myapp -keyalg RSA -keysize 4096 -validity 10000
 ```
 
 Epoch's release key has the SHA-256 fingerprint `8C:2B:07:27:34:B0:FA:00:C0:48:9B:D9:09:F4:8F:04:AC:FA:B3:B1:2C:46:E3:29:35:93:8D:42:36:D0:36:A4`.
+
+## If a release goes wrong
+
+- **The Publish APK run failed.** Open it in the Actions tab and read the log. Fix the cause and run `tools/drop-release.sh` again; it replaces the drop.
+- **The release is out but broken.** Don't delete it or reuse its number. Fix the problem, bump to the next version (1.6.1) and release again. People on the broken version are offered the new one by the update check.
+- **The wrong key signed it.** `drop-release.sh` refuses to publish a debug-signed build, so this shouldn't happen. If an APK signed with another key does get out, people who installed it must uninstall before they can install a correctly signed one.
+- **The website still shows the old version.** The Website workflow runs after the release is published. Run it by hand from the Actions tab, or run `python3 tools/build_site.py` and commit.

@@ -490,3 +490,20 @@ test('zip: round trip, and reading a compressed zip made elsewhere', async () =>
   assert.deepStrictEqual(theirs.map((f) => [f.name, f.text.length]), [['tx-x-y-2026-01.jsonl', 33 * 50]]);
   await assert.rejects(C.unzipFiles(new Uint8Array([1, 2, 3])));
 });
+
+// The parity check: core.js must still produce exactly what's in test/golden/. The Android tests compare
+// Ledger.kt with the same files, so the two cores can't drift apart. See test/parity.js for what to do
+// when this fails.
+const parity = require('./parity');
+for (const c of parity.CASES) {
+  test('parity with Android: ' + c.name, () => {
+    const want = fs.readFileSync(parity.goldenPath(c), 'utf8').split('\n');
+    const got = parity.run(c).split('\n');
+    const at = got.findIndex((l, i) => l !== want[i]);
+    if (at !== -1 || got.length !== want.length) {
+      const i = at === -1 ? Math.min(got.length, want.length) : at;
+      assert.fail(`core.js no longer matches test/golden/${c.name}.txt at line ${i + 1}:\n  golden:  ${want[i]}\n  core.js: ${got[i]}\n` +
+        'If the change is intended, change Ledger.kt the same way and run `npm run golden`.');
+    }
+  });
+}

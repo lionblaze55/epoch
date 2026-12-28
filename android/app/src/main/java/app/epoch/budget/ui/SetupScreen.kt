@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** First-run setup: pick the budget folder, enter your name. */
 @Composable
 fun SetupScreen(state: UiState, vm: BudgetViewModel) {
     var author by rememberSaveable { mutableStateOf(state.author) }
@@ -115,6 +116,7 @@ fun SetupScreen(state: UiState, vm: BudgetViewModel) {
     }
 }
 
+/** One numbered step on the setup screen. */
 @Composable
 private fun Step(icon: String, title: String, hint: String, content: @Composable () -> Unit) {
     Card {

@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,8 +30,12 @@ class SyncFolderTest {
     private lateinit var folder: SyncFolder
     private val today = LocalDate.of(2026, 12, 14)
 
+    @After
+    fun releaseClock() = TestClock.release()
+
     @Before
     fun setUp() {
+        TestClock.pin()
         dir = File(System.getProperty("epoch.out") ?: "build/test-out", "android-written").apply {
             deleteRecursively(); mkdirs()
         }

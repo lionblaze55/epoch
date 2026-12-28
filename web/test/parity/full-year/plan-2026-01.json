@@ -1,0 +1,31 @@
+{
+  "month": "2026-01",
+  "income": 4000,
+  "updated_at": "2026-01-01T00:00:00.000Z",
+  "categories": [
+    {
+      "id": "cat_g",
+      "name": "Groceries",
+      "color": "#4CAF50",
+      "allocated": 500,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_r",
+      "name": "Rent",
+      "color": "#5C6BC0",
+      "allocated": 1500,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_f",
+      "name": "Fun, \"misc\"",
+      "color": "#FF7043",
+      "allocated": 100,
+      "rollover": false,
+      "fixed_recurring": false
+    }
+  ]
+}

@@ -63,6 +63,7 @@ object JotInput {
     private const val OPS = "+−×÷"
     private val OPERATOR = Regex("[+−×÷()]")
 
+    /** Applies one keypad key to what's typed so far, following the typing rules (no two operators in a row, one decimal point per number, at most two decimals). */
     fun apply(expr: String, k: String): String {
         var e = expr
         val last = e.lastOrNull()
@@ -87,9 +88,11 @@ object JotInput {
         return e.take(48)
     }
 
+    /** True if the text is a sum rather than a single number (a leading minus doesn't count). */
     fun hasOperator(e: String) = OPERATOR.containsMatchIn(e.removePrefix("−"))
 }
 
+/** The Add tab: the amount display, category tiles, note and date, the keypad and the save button. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun JotScreen(state: UiState, vm: BudgetViewModel) {
@@ -121,6 +124,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
     val value = Ledger.evalExpression(expr)
     val refund = value != null && value < 0
 
+    /** Checks what's entered and saves it as a new entry. */
     fun save() {
         if (saving) return
         val v = Ledger.evalExpression(expr)

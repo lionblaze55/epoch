@@ -1,5 +1,6 @@
 package app.epoch.budget.data
 
+import app.epoch.budget.core.Now
 import app.epoch.budget.core.BackupFile
 import app.epoch.budget.core.RestorePlan
 import app.epoch.budget.core.DeviceLog
@@ -17,6 +18,9 @@ import app.epoch.budget.core.YearView
 import org.json.JSONObject
 import java.time.LocalDate
 
+/** A CSV file ready to save: its suggested name, contents and how many rows of data it has. */
+data class CsvExport(val fileName: String, val text: String, val rows: Int)
+
 /**
  * Reads/writes the shared file format in a [SyncFolder]. Call from a background dispatcher
  * (the ViewModel serialises access with a mutex).
@@ -24,11 +28,14 @@ import java.time.LocalDate
  * Every provider call is an IPC on a real device, so file contents are cached by
  * (document id, last-modified, size) and only files that changed are re-read. The same
  * (name, mtime, size) triple drives change detection, so the cache is never staler than polling.
+ *
+ * This is the only class that knows both the folder and the budget logic: it reads files through
+ * [SyncFolder], hands their contents to [Ledger] and returns the results. It only ever appends to this
+ * device's own logs ([append]); the one exception to "never touch another device's file" is
+ * [absorbDevice], which deletes an old device's logs after copying them. Its browser twin is store.js.
  */
-/** A CSV file ready to save: its suggested name, contents and how many rows of data it has. */
-data class CsvExport(val fileName: String, val text: String, val rows: Int)
-
 class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
+    /** A file's text as last read, with the size and modified time it had then. */
     private class Cached(val lastModified: Long, val size: Long, val text: String) {
         // Parsed forms are cached too: rollover walks back up to 24 months on every reload.
         var jsonl: ParsedJsonl? = null
@@ -38,6 +45,7 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
     private val cache = HashMap<String, Cached>()
     private var known: Map<String, SyncFolder.Entry> = emptyMap()
 
+    /** The file's contents, re-read only if its size or modified time changed since last time. */
     private fun cachedOf(e: SyncFolder.Entry): Cached? {
         val c = cache[e.docId]
         if (c != null && e.lastModified > 0 && c.lastModified == e.lastModified && c.size == e.size) return c
@@ -45,10 +53,11 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         return Cached(e.lastModified, e.size, t).also { cache[e.docId] = it }
     }
 
+    /** Forgets the cached copy of a file this device is about to change. */
     private fun invalidate(name: String) { known[name]?.let { cache.remove(it.docId) } }
 
     /** One listing → month view + change signature. Unchanged files come from the cache. */
-    fun reload(month: String, today: LocalDate = LocalDate.now()): Pair<MonthView, String> {
+    fun reload(month: String, today: LocalDate = Now.date()): Pair<MonthView, String> {
         val entries = folder.list().filter { !it.isDir }
         known = entries.associateBy { it.name }
         val live = entries.mapTo(HashSet()) { it.docId }
@@ -56,8 +65,10 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         return compute(month, entries, today) to folder.signature(entries)
     }
 
-    fun loadMonthView(month: String, today: LocalDate = LocalDate.now()): MonthView = reload(month, today).first
+    /** Everything for one month, fresh from the folder. */
+    fun loadMonthView(month: String, today: LocalDate = Now.date()): MonthView = reload(month, today).first
 
+    /** Works a month out from a folder listing and adds the names of any Syncthing conflict copies. */
     private fun compute(month: String, entries: List<SyncFolder.Entry>, today: LocalDate): MonthView {
         val view = Ledger.computeMonthView(month, loaderOf(entries), today)
         val conflicts = entries.map { it.name }
@@ -66,6 +77,7 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         return view.copy(conflictFiles = conflicts)
     }
 
+    /** Lists the folder's files and remembers them by name. */
     private fun listing(): List<SyncFolder.Entry> {
         val entries = folder.list().filter { !it.isDir }
         known = entries.associateBy { it.name }
@@ -73,14 +85,14 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
     }
 
     /** The year at a glance (see Ledger.computeYearView). Reads through the same file cache. */
-    fun loadYearView(year: Int, today: LocalDate = LocalDate.now()): YearView =
+    fun loadYearView(year: Int, today: LocalDate = Now.date()): YearView =
         Ledger.computeYearView(year, loaderOf(listing()), today)
 
     /**
      * A CSV export. kind: "month" (that month's transactions), "year" (the year's transactions),
      * "summary" (the year by category and month) or "all" (every transaction). Mirrors exportCsv in store.js.
      */
-    fun exportCsv(kind: String, month: String, today: LocalDate = LocalDate.now()): CsvExport {
+    fun exportCsv(kind: String, month: String, today: LocalDate = Now.date()): CsvExport {
         val entries = listing()
         val loader = loaderOf(entries)
         val year = month.substring(0, 4)
@@ -112,6 +124,7 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         return out
     }
 
+    /** A loader for the core (see MonthLoader) backed by the folder and the cache. */
     private fun loaderOf(entries: List<SyncFolder.Entry>): MonthLoader {
         val byName = entries.associateBy { it.name }
         return object : MonthLoader {
@@ -152,14 +165,17 @@ class BudgetRepository(val folder: SyncFolder, private val deviceId: String) {
         }
     }
 
+    /** True if the month has its own plan file. */
     fun planFileExists(month: String): Boolean = folder.list().any { it.name == Ledger.planFileName(month) }
 
+    /** The month's own plan file, or null if there isn't one or it can't be read. */
     fun readPlan(month: String): Plan? {
         val e = folder.list().firstOrNull { it.name == Ledger.planFileName(month) } ?: return null
         val text = folder.readText(e) ?: return null
         return try { Ledger.normalizePlan(JSONObject(text), month) } catch (ex: Exception) { null }
     }
 
+    /** Replaces the month's plan file with this plan. */
     fun writePlan(plan: Plan) {
         val name = Ledger.planFileName(plan.month)
         // Never overwrite a plan file that exists but can't be read yet (Syncthing may be mid-copy).

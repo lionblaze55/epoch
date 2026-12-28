@@ -101,6 +101,7 @@ private fun MarkdownLines(md: String) {
 
 private val INLINE = Regex("""\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\([^)]+\)""")
 
+/** Turns the inline Markdown in a changelog line (**bold**, `code`, [links](url)) into styled text. */
 private fun inline(text: String): AnnotatedString = buildAnnotatedString {
     var i = 0
     for (m in INLINE.findAll(text)) {

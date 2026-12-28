@@ -1,0 +1,2 @@
+{"op":"add","id":"fixed-cat_r-2026-04","ts":"2026-04-01T17:00:00.000Z","date":"2026-04-01","device":"x","author":"Me","cat_id":"cat_r","amount":1500,"note":""}
+{"op":"add","id":"t9","ts":"2026-04-15T19:00:00.000Z","date":"2026-04-15","device":"x","author":"Alex","cat_id":"cat_f","amount":15,"note":"-refund"}

@@ -50,6 +50,8 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -130,6 +132,13 @@ class WalkthroughTest {
         waitFor("view loaded") { vm.state.value.view?.month == "2026-12" }
         return vm to dir
     }
+
+    // Today is pinned (see TestClock) so the walkthrough and its screenshots don't change with the calendar.
+    @Before
+    fun pinClock() = TestClock.pin()
+
+    @After
+    fun releaseClock() = TestClock.release()
 
     @Test
     fun walkthrough() {
@@ -611,11 +620,11 @@ class WalkthroughTest {
         fun text(v: android.view.View, id: Int) = v.findViewById<android.widget.TextView>(id).text.toString()
 
         val view = vm.state.value.view!!
-        val real = EpochWidgets.snapshot(view, false, LocalDate.of(2026, 12, 23))
+        val real = EpochWidgets.snapshot(view, false, LocalDate.of(2026, 12, 23)) // an explicit date: 9 days left, today included
         assertEquals(view.totals.effective - view.totals.spent, real.left)
-        assertEquals(8, real.daysLeft)
+        assertEquals(9, real.daysLeft)
         val v = render(real, "79-widget")
-        assertEquals("Left of ${Ledger.formatMoney(real.budget).removeSuffix(".00")} · 8 days left", text(v, R.id.w_label))
+        assertEquals("Left of ${Ledger.formatMoney(real.budget).removeSuffix(".00")} · 9 days left", text(v, R.id.w_label))
         assertEquals(Ledger.formatMoney(real.left), text(v, R.id.w_amount))
         // Everything fits in a one-row widget.
         val root = v as android.view.ViewGroup
@@ -627,7 +636,7 @@ class WalkthroughTest {
         assertEquals("$42.10", text(over, R.id.w_amount))
         val hidden = render(real.copy(privacy = true), "79b-widget-privacy")
         assertEquals("$•••", text(hidden, R.id.w_amount))
-        assertEquals("Left this month · 8 days left", text(hidden, R.id.w_label))
+        assertEquals("Left this month · 9 days left", text(hidden, R.id.w_label))
         assertEquals("Spent this month · no plan yet", text(render(WidgetSnapshot(true, false, spent = 1234, daysLeft = 3), "79c-widget-no-plan"), R.id.w_label))
         assertEquals("Not set up", text(render(WidgetSnapshot(false), "79d-widget-not-set-up"), R.id.w_amount))
         // With nothing saved on the phone, the widget says so instead of failing.

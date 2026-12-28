@@ -138,7 +138,7 @@
       <summary>Wiki pages</summary>
       <div class="list">
         <a class="page" href="index.html">Home</a>
-        <div class="group">Using Epoch</div>
+        <div class="group">User guide</div>
         <a class="page" href="Getting-Started.html">Getting started</a>
         <a class="page" href="Syncing-with-Syncthing.html">Syncing with Syncthing</a>
         <a class="page" href="Planning-a-Month.html">Planning a month</a>
@@ -155,10 +155,14 @@
         <a class="page" href="How-Sync-Works.html">How sync works</a>
         <a class="page" href="File-Format.html">File format</a>
         <a class="page" href="Budget-Maths.html">Budget maths</a>
-        <div class="group">Developers</div>
+        <div class="group">Developer guide</div>
+        <a class="page" href="Developer-Guide.html">Developer guide</a>
         <a class="page here" href="Architecture.html" aria-current="page">Architecture</a>
+        <a class="page" href="Code-Tour.html">Code tour</a>
+        <a class="page" href="Changing-and-Extending.html">Changing and extending</a>
         <a class="page" href="Building-and-Testing.html">Building and testing</a>
         <a class="page" href="Releasing.html">Releasing</a>
+        <a class="page" href="Maintenance.html">Maintenance</a>
       </div>
     </details>
   </aside>
@@ -176,8 +180,17 @@
     app/          the browser version, built from web/
     screenshots/
     wiki/         this wiki: Markdown source, and the pages built from it
-  tools/          icon generator, site and wiki builders, docs checker
+  tools/          scripts: checks, releasing, icons, site, wiki, screenshots
 </code></pre>
+<p>This page explains why it's built this way. For where each file is, see the <a href="Code-Tour.html">Code tour</a>.</p>
+<h2 id="the-design-in-five-decisions">The design in five decisions<a class="headerlink" href="#the-design-in-five-decisions" title="Link to this section">#</a></h2>
+<ol>
+<li><strong>Files, not a server.</strong> The budget is a folder of small text files. Syncthing (which the user already runs) moves them between devices. Epoch never needs an account, a backend or a connection, and a user's data is readable without the app.</li>
+<li><strong>One log per device, only ever added to.</strong> Syncthing copies whole files and can't merge edits, so two devices must never write the same file. Each device appends to its own log, and edits and deletes of other people's entries are new lines in your own. Every app replays all the logs in the same order and reaches the same result. <a href="How-Sync-Works.html">How sync works</a> has the rules.</li>
+<li><strong>Two native apps instead of one shared codebase.</strong> The Android app is ordinary Kotlin and Compose; the browser page is ordinary JavaScript with no framework and no build tooling. Each is simple to build and will keep building for years. The cost is that the budget logic exists twice.</li>
+<li><strong>A test keeps the two copies identical.</strong> The parity check runs both copies over the same folders and compares the output line by line. See <a href="Building-and-Testing.html#the-parity-check">Building and testing</a>.</li>
+<li><strong>Logic, storage and screens are kept apart.</strong> The logic takes file contents and returns results; it never reads a file or draws anything. That's what makes it testable without a phone or a browser, and what makes the two copies comparable.</li>
+</ol>
 <h2 id="the-shared-logic">The shared logic<a class="headerlink" href="#the-shared-logic" title="Link to this section">#</a></h2>
 <table class="table">
 <thead>
@@ -191,12 +204,12 @@
 <tr>
 <td><code>web/src/core.js</code></td>
 <td><code>core/Ledger.kt</code></td>
-<td>Parsing logs, the <a href="How-Sync-Works.html#the-merge-rules">merge rules</a>, <a href="Budget-Maths.html">budget maths</a> for a month and a year, CSV export, writing files, icon guessing</td>
+<td>Parsing logs, the <a href="How-Sync-Works.html#the-merge-rules">merge rules</a>, <a href="Budget-Maths.html">budget maths</a> for a month and a year, device summaries, undo, restore planning, CSV export, writing files, icon guessing</td>
 </tr>
 </tbody>
 </table>
 <p>Both take the raw file contents and produce a "month view": the plan, every category with its carry, spending and status, the merged transactions, warnings, and which plan the Add screen should use. Neither touches storage directly, which keeps them easy to test.</p>
-<p>When you change one, change the other the same way. The core tests and the shared fixture folder (<code>web/test/fixture</code>, copied into the Android test resources) catch differences.</p>
+<p>When you change one, change the other the same way. The parity check catches differences: both copies are compared with the same expected output in <code>web/test/golden/</code>. <a href="Changing-and-Extending.html#change-the-shared-logic">Changing and extending</a> has the steps.</p>
 <h2 id="web">Web<a class="headerlink" href="#web" title="Link to this section">#</a></h2>
 <table class="table">
 <thead>
@@ -212,7 +225,7 @@
 </tr>
 <tr>
 <td><code>src/store.js</code></td>
-<td>Storage: the File System Access API folder handle (kept in IndexedDB), reading with a cache, appending, plan writes, polling, the device id</td>
+<td>Storage: the File System Access API folder handle (kept in IndexedDB), reading with a cache, appending, plan writes, polling, the device id, exports, backup and restore</td>
 </tr>
 <tr>
 <td><code>src/app.js</code></td>
@@ -244,36 +257,51 @@
 <tbody>
 <tr>
 <td><code>core</code></td>
-<td><code>Ledger.kt</code>, the shared logic</td>
+<td><code>Ledger.kt</code>, the shared logic, and <code>Now.kt</code>, the clock that tests can pin</td>
 </tr>
 <tr>
 <td><code>data</code></td>
-<td><code>SyncFolder</code> (Storage Access Framework: list, read, append, write), <code>BudgetRepository</code> (reads the folder for a month, caching unchanged files and their parsed contents), <code>SettingsStore</code> (DataStore: folder, name, device id, privacy)</td>
+<td><code>SyncFolder</code> (Storage Access Framework: list, read, append, write, delete), <code>BudgetRepository</code> (reads the folder for a month, caching unchanged files and their parsed contents), <code>SettingsStore</code> (DataStore: folder, name, device id, display choices), <code>UpdateChecker</code> (the one network request), <code>Backup</code> (zip files)</td>
 </tr>
 <tr>
 <td><code>ui</code></td>
 <td><code>BudgetViewModel</code> (state, polling, saving), one file per screen, <code>Components.kt</code> (shared pieces), <code>Charts.kt</code> (the donuts), <code>Theme.kt</code>, <code>IconRes.kt</code> (generated)</td>
+</tr>
+<tr>
+<td><code>widget</code></td>
+<td>The home screen widget and the Quick Settings tile</td>
 </tr>
 </tbody>
 </table>
 <p>The manifest keeps <code>INTERNET</code> for one thing only: the update check in <code>data/UpdateChecker.kt</code>, which reads GitHub's public release list. <code>ACCESS_NETWORK_STATE</code> is removed so no library can merge it in. Storage work runs on a background thread behind a mutex. Plan edits are saved 800 ms after you stop typing.</p>
 <h2 id="icons">Icons<a class="headerlink" href="#icons" title="Link to this section">#</a></h2>
 <p>Both apps use the same <a href="https://lucide.dev">Lucide</a> icons (ISC licence). <code>tools/gen-icons.mjs</code> turns one list of names into <code>web/src/icons.js</code>, the Android vector drawables (<code>res/drawable/lc_*.xml</code>) and <code>IconRes.kt</code>:</p>
-<pre><code class="language-sh">npm i lucide-static@0.468.0
-node tools/gen-icons.mjs node_modules/lucide-static
+<pre><code class="language-sh">cd web
+npm install      # once
+npm run icons
 </code></pre>
 <p>Category icon names (like <code>cart</code> or <code>paw</code>) are what's stored in plan files, so don't rename them.</p>
+<h2 id="why-some-things-are-the-way-they-are">Why some things are the way they are<a class="headerlink" href="#why-some-things-are-the-way-they-are" title="Link to this section">#</a></h2>
+<ul>
+<li><strong>Why polling instead of file-change notifications?</strong> Neither Android's Storage Access Framework nor the browser's File System Access API reliably reports changes made by another app. Comparing names, sizes and modified times every few seconds is cheap, because unchanged files are never re-read.</li>
+<li><strong>Why are plans whole files but spending is a log?</strong> Spending is added constantly from several devices, so it must never conflict. A plan is edited occasionally, usually by one person, and it's much simpler to reason about as one file. The price is that two simultaneous plan edits can conflict; Epoch shows Syncthing's conflict copy in a banner instead of losing it silently.</li>
+<li><strong>Why can a deleted entry never come back?</strong> If "delete" and "edit" for the same entry arrive from two devices in different orders, every device still has to reach the same result. Making delete always win is the simplest rule that guarantees it. Undo of a delete therefore adds a new entry.</li>
+<li><strong>Why does the device id come from the phone?</strong> So a reinstall keeps writing the same logs instead of starting new ones. See <a href="How-Sync-Works.html#device-ids-and-reinstalls">How sync works</a>.</li>
+<li><strong>Why no dependency injection, navigation library or database on Android?</strong> There is one screen container, five tabs, one view model and a folder of files. Each of those libraries would add more code to maintain than it removes.</li>
+</ul>
     </article>
-    <nav class="pager"><a class="prev" href="Budget-Maths.html"><small>Previous</small><span>Budget maths</span></a><a class="next" href="Building-and-Testing.html"><small>Next</small><span>Building and testing</span></a></nav>
+    <nav class="pager"><a class="prev" href="Developer-Guide.html"><small>Previous</small><span>Developer guide</span></a><a class="next" href="Code-Tour.html"><small>Next</small><span>Code tour</span></a></nav>
     <p class="edit">Something wrong or missing? <a href="https://github.com/lionblaze55/epoch/edit/main/docs/wiki/Architecture.md">Edit this page on GitHub</a> or <a href="https://github.com/lionblaze55/epoch/issues">open an issue</a>.</p>
   </main>
 
   <aside class="toc">
     <div class="label">On this page</div>
+    <a href="#the-design-in-five-decisions">The design in five decisions</a>
     <a href="#the-shared-logic">The shared logic</a>
     <a href="#web">Web</a>
     <a href="#android">Android</a>
     <a href="#icons">Icons</a>
+    <a href="#why-some-things-are-the-way-they-are">Why some things are the way they are</a>
   </aside>
 </div>
 

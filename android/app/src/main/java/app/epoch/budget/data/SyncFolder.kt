@@ -27,6 +27,7 @@ class SyncFolder(context: Context, val treeUri: Uri) {
     private val rootDocUri: Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
     private val childrenUri: Uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
 
+    /** One file or folder inside the budget folder. `docId` is how Android refers to it. */
     data class Entry(val name: String, val docId: String, val lastModified: Long, val size: Long, val isDir: Boolean)
 
     /** Human-readable location, e.g. "primary:Syncthing/Budget" → "Internal storage/Syncthing/Budget". */
@@ -37,9 +38,11 @@ class SyncFolder(context: Context, val treeUri: Uri) {
             return if (parts.size > 1 && parts[1].isNotEmpty()) "$vol/${parts[1]}" else vol
         }
 
+    /** True if Android still remembers that the user granted access to this folder. */
     fun hasPersistedPermission(): Boolean =
         resolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission && it.isWritePermission }
 
+    /** True if the folder still exists and can be written to (it can vanish if it was moved or the SD card removed). */
     fun isAccessible(): Boolean = try {
         val df = DocumentFile.fromTreeUri(appContext, treeUri)
         df != null && df.exists() && df.isDirectory && df.canWrite()
@@ -47,6 +50,7 @@ class SyncFolder(context: Context, val treeUri: Uri) {
         false
     }
 
+    /** Every file directly inside the folder, in one query. */
     fun list(): List<Entry> {
         val out = ArrayList<Entry>()
         val projection = arrayOf(
@@ -87,14 +91,17 @@ class SyncFolder(context: Context, val treeUri: Uri) {
             .sortedBy { it.name }
             .joinToString("|") { "${it.name}:${it.lastModified}:${it.size}" }
 
+    /** The address Android uses for a file in the folder. */
     fun uriOf(entry: Entry): Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, entry.docId)
 
+    /** A file's whole contents as text, or null if it can't be read. */
     fun readText(entry: Entry): String? = try {
         resolver.openInputStream(uriOf(entry))?.use { it.readBytes().toString(Charsets.UTF_8) }
     } catch (e: Exception) {
         null
     }
 
+    /** The file with this name, created empty if it doesn't exist yet. */
     private fun findOrCreate(name: String): Uri {
         list().firstOrNull { it.name == name && !it.isDir }?.let { return uriOf(it) }
         val created = DocumentsContract.createDocument(resolver, rootDocUri, "application/octet-stream", name)
@@ -109,12 +116,14 @@ class SyncFolder(context: Context, val treeUri: Uri) {
         return created
     }
 
+    /** The file name Android reports for an address. */
     private fun displayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null as Bundle?, null)?.use { c ->
             val i = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             if (i >= 0 && c.moveToFirst()) c.getString(i) else null
         }
 
+    /** The file's last byte, or -1 if it's empty. Used to tell whether the last line was finished. */
     private fun lastByte(uri: Uri): Int {
         resolver.openFileDescriptor(uri, "r")?.use { pfd ->
             val size = pfd.statSize
@@ -161,6 +170,7 @@ class SyncFolder(context: Context, val treeUri: Uri) {
         }
     }
 
+    /** Appends to a file by opening it for read and write and seeking to the end, for storage providers that don't support append mode. */
     private fun appendRw(uri: Uri, line: String) {
         val pfd = resolver.openFileDescriptor(uri, "rw") ?: throw IOException("Cannot open for append")
         pfd.use {
@@ -197,6 +207,7 @@ class SyncFolder(context: Context, val treeUri: Uri) {
         writeWt(findOrCreate(name), bytes)
     }
 
+    /** Replaces a file's contents, truncating what was there. */
     private fun writeWt(uri: Uri, bytes: ByteArray) {
         val pfd = resolver.openFileDescriptor(uri, "wt") ?: throw IOException("Cannot write")
         ParcelFileDescriptor.AutoCloseOutputStream(pfd).use { out ->

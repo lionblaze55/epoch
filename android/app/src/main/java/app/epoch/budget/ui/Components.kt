@@ -65,6 +65,12 @@ import app.epoch.budget.core.Ledger
 import app.epoch.budget.core.PaceStatus
 import java.util.Locale
 
+/*
+ * Small building blocks shared by every screen: money and text formatting, avatars, pills, cards,
+ * buttons, bars, icons and empty states. If two screens need the same piece of UI, it belongs here.
+ * Colours and type come from Theme.kt; icon names from IconRes.kt (generated).
+ */
+
 private val colorCache = java.util.concurrent.ConcurrentHashMap<String, Color>()
 
 /** Parsed once per distinct hex string; called from many list rows on every recomposition. */
@@ -74,6 +80,7 @@ fun hexColor(hex: String): Color = colorCache.getOrPut(hex) {
 
 private val Y_PLURAL = Regex("[^aeiou]y$")
 
+/** Cents → "$1,234.56". */
 fun fmt(cents: Long): String = Ledger.formatMoney(cents)
 
 /** Compact money for tiles and donut centres: $1,234 / $12.3k (same as the web app). */
@@ -83,16 +90,19 @@ fun fmtShort(cents: Long): String {
     return if (v >= 10_000) sign + "$" + String.format(Locale.US, "%.1fk", v / 1000) else sign + "$" + String.format(Locale.US, "%,d", Math.round(v))
 }
 
+/** Cents → "1234.56", for putting an amount into a text box. */
 fun centsToField(c: Long): String = String.format(Locale.US, "%.2f", c / 100.0)
 
 /** Parses a money field (accepts inline math like 450+120). */
 fun parseMoney(text: String): Long? = Ledger.evalExpression(text.replace("$", ""))?.let { Ledger.toCents(it) }
 
+/** A percentage for display: whole numbers without decimals, others with one. */
 fun pctText(p: Double): String {
     val r = Math.round(p * 10) / 10.0
     return if (r == Math.floor(r)) r.toLong().toString() else String.format(Locale.US, "%.1f", r)
 }
 
+/** "1 entry", "2 entries", "3 files": a count with its noun. Adds "s", or turns a consonant + "y" into "ies". */
 fun plural(n: Int, word: String): String =
     "$n " + if (n == 1) word else if (Y_PLURAL.containsMatchIn(word)) word.dropLast(1) + "ies" else word + "s"
 
@@ -105,11 +115,15 @@ fun avatarColor(name: String): Color {
     return hexColor(AVATAR_COLORS[(x % AVATAR_COLORS.size.toUInt()).toInt()])
 }
 
+/** The small vibrations for key taps, a successful save and a rejected input. */
 object Haptics {
+    /** A light tick for a key press. */
     fun tap(view: View) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
+    /** A firmer tick for a successful save. */
     fun confirm(view: View) {
         view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
     }
+    /** The "that didn't work" buzz. */
     fun reject(view: View) {
         view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
     }
@@ -140,6 +154,7 @@ fun CatChip(icon: String, color: Color, modifier: Modifier = Modifier, size: Dp 
     ) { EIcon(icon, tint = color, size = size * 0.5f) }
 }
 
+/** The round badge with a person's initial, in their colour. */
 @Composable
 fun Avatar(name: String, size: Dp = 28.dp) {
     val n = name.trim().ifEmpty { "?" }
@@ -148,6 +163,7 @@ fun Avatar(name: String, size: Dp = 28.dp) {
     }
 }
 
+/** A small rounded label with an optional icon. */
 @Composable
 fun Pill(text: String, icon: String?, fg: Color, bg: Color, modifier: Modifier = Modifier) {
     Row(
@@ -159,6 +175,7 @@ fun Pill(text: String, icon: String?, fg: Color, bg: Color, modifier: Modifier =
     }
 }
 
+/** The "On track" / "Ahead of pace" / "Over" label for a category. */
 @Composable
 fun StatusPill(c: CategoryView) = when {
     c.status == PaceStatus.OVER -> Pill("Over", "alert", EpochColors.Red, EpochColors.Red.copy(alpha = 0.13f))
@@ -284,6 +301,7 @@ fun NumberField(
     )
 }
 
+/** The colours every text box in the app uses. */
 @Composable
 fun fieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedContainerColor = EpochColors.Surface2,
@@ -294,6 +312,7 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
     disabledBorderColor = EpochColors.Border,
 )
 
+/** The rounded panel most content sits in. */
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Dp = 16.dp, brush: Brush? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -307,6 +326,7 @@ fun Card(modifier: Modifier = Modifier, padding: Dp = 16.dp, brush: Brush? = nul
     )
 }
 
+/** A card's title row: icon, title, and optional content on the right. */
 @Composable
 fun CardHeader(icon: String, title: String, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,6 +338,7 @@ fun CardHeader(icon: String, title: String, trailing: @Composable RowScope.() ->
     }
 }
 
+/** One small labelled number inside a top card. */
 @Composable
 fun StatBox(label: String, icon: String, modifier: Modifier = Modifier, sub: String? = null, content: @Composable () -> Unit) {
     Column(
@@ -356,6 +377,7 @@ fun PaceBar(fraction: Double, elapsed: Double?, fill: Brush, modifier: Modifier 
     }
 }
 
+/** The fill for a category's bar: its own colour normally, amber when ahead of pace, red when over. */
 fun statusBrush(status: PaceStatus, base: Color): Brush = SolidColor(
     when (status) {
         PaceStatus.OVER -> EpochColors.Red
@@ -364,6 +386,7 @@ fun statusBrush(status: PaceStatus, base: Color): Brush = SolidColor(
     },
 )
 
+/** A small capitalised heading between groups of content. */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -373,6 +396,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
     }
 }
 
+/** The centred icon, title and text shown when there's nothing to display. */
 @Composable
 fun EmptyState(icon: String, title: String, text: String, modifier: Modifier = Modifier, actions: @Composable ColumnScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

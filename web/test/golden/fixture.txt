@@ -1,0 +1,292 @@
+month=2026-11 elapsed=1.000000 malformed=0 partial=false jot=2026-11 inh=false src=2026-11 fc=closed/120000/550000/430000
+totals=650000,550000,100000,550000,120000 uncat=0
+cat cat_housing a=210000 c=0 e=210000 s=0 st=ok fx=false ic=home pj=0
+cat cat_utilities a=32000 c=0 e=32000 s=0 st=ok fx=false ic=bolt pj=0
+cat cat_groceries a=90000 c=0 e=90000 s=98000 st=over fx=false ic=cart pj=98000
+cat cat_transport a=28000 c=0 e=28000 s=0 st=ok fx=false ic=fuel pj=0
+cat cat_dining a=30000 c=0 e=30000 s=22000 st=ok fx=false ic=utensils pj=22000
+cat cat_household a=15000 c=0 e=15000 s=0 st=ok fx=false ic=sofa pj=0
+cat cat_kids a=25000 c=0 e=25000 s=0 st=ok fx=false ic=baby pj=0
+cat cat_fun a=20000 c=0 e=20000 s=0 st=ok fx=false ic=sparkles pj=0
+cat cat_savings a=100000 c=0 e=100000 s=0 st=ok fx=false ic=piggy pj=0
+tx 6fbc7144-7527-4e3f-ab9a-1ff4b17b4519 2026-11-10 cat_dining 22000 Wife lb= false utensils "Nov dining"
+tx 7e8fb0d1-be60-4ba3-8cc9-60599684fafb 2026-11-04 cat_groceries 98000 Me lb= false cart "Nov groceries total"
+people Me|Wife bills=0 cmp=false/120000/0/31 prev=0,0,0,0,0,0,0,0,0
+person Me 98000 1 cat_groceries:Groceries:cart:98000:1
+person Wife 22000 1 cat_dining:Dining Out:utensils:22000:1
+month=2026-12 elapsed=0.516129 malformed=0 partial=true jot=2026-12 inh=false src=2026-12 fc=current/372446/650000/277554
+totals=650000,550000,100000,650000,277327 uncat=0
+cat cat_housing a=210000 c=0 e=210000 s=210000 st=ok fx=true ic=home pj=210000
+cat cat_utilities a=32000 c=0 e=32000 s=0 st=ok fx=false ic=bolt pj=32000
+cat cat_groceries a=90000 c=-8000 e=82000 s=27553 st=ok fx=false ic=cart pj=53384
+cat cat_transport a=28000 c=0 e=28000 s=5210 st=ok fx=false ic=fuel pj=10094
+cat cat_dining a=30000 c=8000 e=38000 s=18115 st=ok fx=false ic=utensils pj=35098
+cat cat_household a=15000 c=0 e=15000 s=8450 st=ok fx=false ic=sofa pj=16372
+cat cat_kids a=25000 c=0 e=25000 s=4499 st=ok fx=false ic=baby pj=8717
+cat cat_fun a=20000 c=0 e=20000 s=3500 st=ok fx=false ic=sparkles pj=6781
+cat cat_savings a=100000 c=100000 e=200000 s=0 st=ok fx=false ic=piggy pj=0
+tx 19a9b73c-11f2-4f4c-bfd6-77805ffd5444 2026-12-14 cat_household 8450 Wife lb= true sofa "Aldi - cleaning supplies"
+tx 714d1716-0b98-4398-b8d3-a54a02d393fa 2026-12-13 cat_fun 3500 Wife lb= false sparkles "Movie"
+tx 7f050d0d-035b-47ea-9dbc-d19ff4ea4167 2026-12-13 cat_groceries 9133 Me lb= false cart "Trader Joe's"
+tx 00553b5d-d6ed-4b9f-9371-9f0d540e2b8e 2026-12-12 cat_dining 11875 Me lb= false utensils "Anniversary dinner"
+tx b4b5bb99-5b01-4a5d-9ffb-44c2c6708c5c 2026-12-11 cat_kids 4499 Wife lb= false baby "Winter boots"
+tx 1253b206-9b09-40be-8bf0-f75567a4c5d2 2026-12-09 cat_transport 5210 Me lb= false fuel "Gas"
+tx e220def8-892b-4680-b78d-177b6e1aaa00 2026-12-06 cat_dining 6240 Me lb= false utensils "Pho night"
+tx 1f136492-7dc4-464b-af1e-a2066e59bfc5 2026-12-03 cat_groceries 18420 Wife lb= false cart "Costco"
+tx fixed-cat_housing-2026-12 2026-12-01 cat_housing 210000 Wife lb= false home "Fixed: Mortgage"
+people Me|Wife bills=210000 cmp=true/67327/120000/16 prev=0,0,98000,0,22000,0,0,0,0
+person Wife 34869 4 cat_groceries:Groceries:cart:18420:1,cat_household:Household:sofa:8450:1,cat_kids:Kids:baby:4499:1,cat_fun:Fun Money:sparkles:3500:1
+person Me 32458 4 cat_dining:Dining Out:utensils:18115:2,cat_groceries:Groceries:cart:9133:1,cat_transport:Gas & Transit:fuel:5210:1
+year 2026 cur=true n=1 avg=120000 tr=0/1 tot=397327,1200000,1300000,902673 bills=210000
+ym 2026-01 Jan past false false 0 0 0
+ym 2026-02 Feb past false false 0 0 0
+ym 2026-03 Mar past false false 0 0 0
+ym 2026-04 Apr past false false 0 0 0
+ym 2026-05 May past false false 0 0 0
+ym 2026-06 Jun past false false 0 0 0
+ym 2026-07 Jul past false false 0 0 0
+ym 2026-08 Aug past false false 0 0 0
+ym 2026-09 Sep past false false 0 0 0
+ym 2026-10 Oct past false false 0 0 0
+ym 2026-11 Nov past true true 120000 550000 650000
+ym 2026-12 Dec current true true 277327 650000 650000
+yc cat_housing Mortgage #6C7CF0 home true n,n,n,n,n,n,n,n,n,n,0,210000 210000 420000 0 null null null
+yc cat_groceries Groceries #34C38F cart false n,n,n,n,n,n,n,n,n,n,98000,27553 125553 172000 98000 null null null
+yc cat_dining Dining Out #EF5DA8 utensils false n,n,n,n,n,n,n,n,n,n,22000,18115 40115 68000 22000 null null null
+yc cat_household Household #C08B5C sofa false n,n,n,n,n,n,n,n,n,n,0,8450 8450 30000 0 null null null
+yc cat_transport Gas & Transit #F5A524 fuel false n,n,n,n,n,n,n,n,n,n,0,5210 5210 56000 0 null null null
+yc cat_kids Kids #F2C94C baby false n,n,n,n,n,n,n,n,n,n,0,4499 4499 50000 0 null null null
+yc cat_fun Fun Money #9B7BF4 sparkles false n,n,n,n,n,n,n,n,n,n,0,3500 3500 40000 0 null null null
+yc cat_savings Savings #2EC4B6 piggy false n,n,n,n,n,n,n,n,n,n,0,0 0 300000 0 null null null
+yc cat_utilities Utilities #22B8CF bolt true n,n,n,n,n,n,n,n,n,n,0,0 0 64000 0 null null null
+yp Me 130458 5
+yp Wife 56869 5
+﻿Category,Jan 2026,Feb 2026,Mar 2026,Apr 2026,May 2026,Jun 2026,Jul 2026,Aug 2026,Sep 2026,Oct 2026,Nov 2026,Dec 2026,Total,Monthly average,Budget
+Mortgage,,,,,,,,,,,0.00,2100.00,2100.00,0.00,4200.00
+Groceries,,,,,,,,,,,980.00,275.53,1255.53,980.00,1720.00
+Dining Out,,,,,,,,,,,220.00,181.15,401.15,220.00,680.00
+Household,,,,,,,,,,,0.00,84.50,84.50,0.00,300.00
+Gas & Transit,,,,,,,,,,,0.00,52.10,52.10,0.00,560.00
+Kids,,,,,,,,,,,0.00,44.99,44.99,0.00,500.00
+Fun Money,,,,,,,,,,,0.00,35.00,35.00,0.00,400.00
+Savings,,,,,,,,,,,0.00,0.00,0.00,0.00,3000.00
+Utilities,,,,,,,,,,,0.00,0.00,0.00,0.00,640.00
+Total spent,,,,,,,,,,,1200.00,2773.27,3973.27,1200.00,
+Budget,,,,,,,,,,,5500.00,6500.00,12000.00,,
+Income,,,,,,,,,,,6500.00,6500.00,13000.00,,
+﻿Date,Category,Amount,Note,Person,Logged by,ID
+2026-11-04,Groceries,980.00,Nov groceries total,Me,,7e8fb0d1-be60-4ba3-8cc9-60599684fafb
+2026-11-10,Dining Out,220.00,Nov dining,Wife,,6fbc7144-7527-4e3f-ab9a-1ff4b17b4519
+2026-12-01,Mortgage,2100.00,Fixed: Mortgage,Wife,,fixed-cat_housing-2026-12
+2026-12-03,Groceries,184.20,Costco,Wife,,1f136492-7dc4-464b-af1e-a2066e59bfc5
+2026-12-06,Dining Out,62.40,Pho night,Me,,e220def8-892b-4680-b78d-177b6e1aaa00
+2026-12-09,Gas & Transit,52.10,Gas,Me,,1253b206-9b09-40be-8bf0-f75567a4c5d2
+2026-12-11,Kids,44.99,Winter boots,Wife,,b4b5bb99-5b01-4a5d-9ffb-44c2c6708c5c
+2026-12-12,Dining Out,118.75,Anniversary dinner,Me,,00553b5d-d6ed-4b9f-9371-9f0d540e2b8e
+2026-12-13,Fun Money,35.00,Movie,Wife,,714d1716-0b98-4398-b8d3-a54a02d393fa
+2026-12-13,Groceries,91.33,Trader Joe's,Me,,7f050d0d-035b-47ea-9dbc-d19ff4ea4167
+2026-12-14,Household,84.50,Aldi - cleaning supplies,Wife,,19a9b73c-11f2-4f4c-bfd6-77805ffd5444
+dev android-a8f3 this=true files=tx-android-a8f3-2026-11.jsonl|tx-android-a8f3-2026-12.jsonl months=2026-11|2026-12 e=6 a=6 bad=1 last=2026-12-14T15:00:00.000Z/1797260400000 by=Wife
+dev linux-3fa1 this=false files=tx-linux-3fa1-2026-11.jsonl|tx-linux-3fa1-2026-12.jsonl months=2026-11|2026-12 e=7 a=6 bad=0 last=2026-12-14T15:26:00.000Z/1797261960000 by=Me
+restore e=6 plans=plan-2026-12.json tx-android-a8f3-2026-11.jsonl:1:["{\"op\":\"add\",\"id\":\"7e8fb0d1-be60-4ba3-8cc9-60599684fafb\",\"ts\":\"2026-11-04T15:00:00.000Z\",\"date\":\"2026-11-04\",\"device\":\"linux-3fa1\",\"author\":\"Me\",\"cat_id\":\"cat_groceries\",\"amount\":980,\"note\":\"Nov groceries total\"}"] tx-android-a8f3-2026-12.jsonl:5:["{\"op\":\"add\",\"id\":\"714d1716-0b98-4398-b8d3-a54a02d393fa\",\"ts\":\"2026-12-13T15:00:00.000Z\",\"date\":\"2026-12-13\",\"device\":\"android-a8f3\",\"author\":\"Wife\",\"cat_id\":\"cat_fun\",\"amount\":35,\"note\":\"Movie\"}"]
+backupfiles 7
+move tx-android-a8f3-2026-11.jsonl 1 ["{\"op\":\"add\",\"id\":\"6fbc7144-7527-4e3f-ab9a-1ff4b17b4519\",\"ts\":\"2026-11-10T15:00:00.000Z\",\"date\":\"2026-11-10\",\"device\":\"android-a8f3\",\"author\":\"Wife\",\"cat_id\":\"cat_dining\",\"amount\":220,\"note\":\"Nov dining\"}"]
+move tx-android-a8f3-2026-12.jsonl 5 ["{\"op\":\"add\",\"id\":\"714d1716-0b98-4398-b8d3-a54a02d393fa\",\"ts\":\"2026-12-13T15:00:00.000Z\",\"date\":\"2026-12-13\",\"device\":\"android-a8f3\",\"author\":\"Wife\",\"cat_id\":\"cat_fun\",\"amount\":35,\"note\":\"Movie\"}"]
+move tx-linux-3fa1-2026-11.jsonl 1 ["{\"op\":\"add\",\"id\":\"7e8fb0d1-be60-4ba3-8cc9-60599684fafb\",\"ts\":\"2026-11-04T15:00:00.000Z\",\"date\":\"2026-11-04\",\"device\":\"linux-3fa1\",\"author\":\"Me\",\"cat_id\":\"cat_groceries\",\"amount\":980,\"note\":\"Nov groceries total\"}"]
+move tx-linux-3fa1-2026-12.jsonl 6 ["{\"op\":\"edit\",\"id\":\"0328cf39-19f6-497d-9d37-863488650b25\",\"target_id\":\"19a9b73c-11f2-4f4c-bfd6-77805ffd5444\",\"ts\":\"2026-12-14T15:26:00.000Z\",\"device\":\"linux-3fa1\",\"cat_id\":\"cat_household\",\"amount\":84.5,\"note\":\"Aldi - cleaning supplies\"}"]
+{"op":"add","id":"ID","ts":"2026-12-01T00:00:00.000Z","date":"2026-12-01","device":"linux-x","author":"Me \"q\"","cat_id":"cat_g","amount":84.5,"note":"a\nb\u0001é"}
+{"op":"edit","id":"X","target_id":"T","ts":"2026-12-01T00:00:00.000Z","device":"dev","amount":900,"note":"n"}
+{
+  "month": "2026-12",
+  "income": 6500,
+  "updated_at": "2026-11-01T10:00:00.000Z",
+  "categories": [
+    {
+      "id": "cat_housing",
+      "name": "Mortgage",
+      "color": "#6C7CF0",
+      "icon": "home",
+      "allocated": 2100,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_utilities",
+      "name": "Utilities",
+      "color": "#22B8CF",
+      "allocated": 320,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_groceries",
+      "name": "Groceries",
+      "color": "#34C38F",
+      "icon": "cart",
+      "allocated": 900,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_transport",
+      "name": "Gas & Transit",
+      "color": "#F5A524",
+      "allocated": 280,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_dining",
+      "name": "Dining Out",
+      "color": "#EF5DA8",
+      "allocated": 300,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_household",
+      "name": "Household",
+      "color": "#C08B5C",
+      "allocated": 150,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_kids",
+      "name": "Kids",
+      "color": "#F2C94C",
+      "allocated": 250,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_fun",
+      "name": "Fun Money",
+      "color": "#9B7BF4",
+      "icon": "sparkles",
+      "allocated": 200,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_savings",
+      "name": "Savings",
+      "color": "#2EC4B6",
+      "allocated": 1000,
+      "rollover": true,
+      "fixed_recurring": false
+    }
+  ]
+}
+{
+  "month": "2027-02",
+  "income": 6500,
+  "updated_at": "X",
+  "categories": [
+    {
+      "id": "cat_housing",
+      "name": "Housing",
+      "color": "#6C7CF0",
+      "icon": "home",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_utilities",
+      "name": "Utilities",
+      "color": "#22B8CF",
+      "icon": "bolt",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_groceries",
+      "name": "Groceries",
+      "color": "#34C38F",
+      "icon": "cart",
+      "allocated": 0,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_transport",
+      "name": "Transport",
+      "color": "#F5A524",
+      "icon": "car",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_dining",
+      "name": "Dining Out",
+      "color": "#EF5DA8",
+      "icon": "utensils",
+      "allocated": 0,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_household",
+      "name": "Household",
+      "color": "#C08B5C",
+      "icon": "sofa",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_fun",
+      "name": "Fun Money",
+      "color": "#9B7BF4",
+      "icon": "sparkles",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_savings",
+      "name": "Savings",
+      "color": "#2EC4B6",
+      "icon": "piggy",
+      "allocated": 0,
+      "rollover": true,
+      "fixed_recurring": false
+    }
+  ]
+}
+expr '45.20 + 12.80' = 58
+expr '3×4.99' = 14.97
+expr '(20+5)÷2' = 12.5
+expr '10+' = 10
+expr '−5+2' = -3
+expr '1..2' = null
+expr '5/0' = null
+expr '' = null
+expr '.5' = 0.5
+expr '12.' = 12
+expr '2*(3+4' = 14
+expr '0.1+0.2' = 0.3
+icon Groceries cart
+icon Mortgage home
+icon Household sofa
+icon Credit card card
+icon Education school
+icon Holiday gifts gift
+icon Car insurance car
+icon Personal care scissors
+icon Pets paw
+icon Kids baby
+icon Student loan school
+icon Textbooks school
+icon Classic car car
+icon Car loan card
+icon Random tag
+icon HOA fees home
+icon Cell phone phone
+ts 2026-12-14T14:22:00Z 1797258120000
+ts 2026-12-14T14:22:00.5+02:00 1797250920500
+ts nope 0
+ts 2026-12-14T24:00:00Z 1797292800000

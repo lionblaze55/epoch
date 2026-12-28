@@ -57,6 +57,7 @@ import app.epoch.budget.core.Plan
 
 private const val UNALLOCATED_ID = "__unallocated__"
 
+/** A plan as donut slices, with the total allocated and the amount left unassigned. */
 fun planSlices(plan: Plan): Triple<List<Slice>, Long, Long> {
     val alloc = plan.categories.sumOf { it.allocatedCents }
     val slices = plan.categories.map { Slice(it.id, it.name, it.allocatedCents, hexColor(it.color)) }.toMutableList()
@@ -65,6 +66,7 @@ fun planSlices(plan: Plan): Triple<List<Slice>, Long, Long> {
     return Triple(slices, alloc, maxOf(plan.incomeCents, alloc))
 }
 
+/** The Plan tab: income, the donut, and an editor for each category. Edits go to the view model's draft and save themselves. */
 @Composable
 fun PlanScreen(state: UiState, vm: BudgetViewModel) {
     val view = state.view ?: return
@@ -170,6 +172,7 @@ fun PlanScreen(state: UiState, vm: BudgetViewModel) {
     }
 }
 
+/** The Plan tab's donut with its legend. Tapping a slice selects that category. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PieCard(d: Plan, privacy: Boolean, selected: String?, vm: BudgetViewModel, onSelect: (String?) -> Unit) {
@@ -232,6 +235,7 @@ private fun PieCard(d: Plan, privacy: Boolean, selected: String?, vm: BudgetView
     }
 }
 
+/** One category's editor: icon and colour, name, amount, percentage slider, rollover and fixed switches, move and remove. */
 @Composable
 private fun CategoryEditor(
     cat: Category, index: Int, count: Int, incomeCents: Long, snap: CategoryView?, privacy: Boolean, highlighted: Boolean,
@@ -314,6 +318,7 @@ private fun CategoryEditor(
     }
 }
 
+/** A small on/off pill (Rollover, Fixed bill). */
 @Composable
 private fun TogglePill(label: String, icon: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val fg = if (on) EpochColors.Accent else EpochColors.Faint
@@ -331,6 +336,7 @@ private fun TogglePill(label: String, icon: String, on: Boolean, onChange: (Bool
     }
 }
 
+/** The category name box. It keeps its own text while you type so a save doesn't move the cursor. */
 @Composable
 private fun NameField(cat: Category, vm: BudgetViewModel, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
@@ -349,6 +355,7 @@ private fun NameField(cat: Category, vm: BudgetViewModel, modifier: Modifier) {
     )
 }
 
+/** The line showing income that isn't assigned to any category yet (or how far the plan is over income). */
 @Composable
 private fun UnallocatedRow(d: Plan, privacy: Boolean) {
     val alloc = d.categories.sumOf { it.allocatedCents }

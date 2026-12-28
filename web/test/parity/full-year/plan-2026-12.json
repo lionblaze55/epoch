@@ -1,0 +1,23 @@
+{
+  "month": "2026-12",
+  "income": 4200,
+  "updated_at": "2026-05-01T00:00:00.000Z",
+  "categories": [
+    {
+      "id": "cat_g",
+      "name": "Food",
+      "color": "#4CAF50",
+      "allocated": 550,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_r",
+      "name": "Rent",
+      "color": "#5C6BC0",
+      "allocated": 1500,
+      "rollover": false,
+      "fixed_recurring": true
+    }
+  ]
+}

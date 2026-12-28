@@ -1,5 +1,6 @@
 package app.epoch.budget.ui
 
+import app.epoch.budget.core.Now
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -40,10 +41,44 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
+/*
+ * The app's state and everything the screens can ask for.
+ *
+ * How it fits together:
+ *   - Screens (the ...Screen.kt files in ui/) are given a UiState to draw and a BudgetViewModel to call. They hold no
+ *     data of their own beyond what's being typed.
+ *   - The view model never touches files itself. It calls BudgetRepository (data/), always on a
+ *     background thread and one operation at a time (ioMutex), then puts the result into UiState.
+ *   - After anything is written, reloadNow() reads the month again, so the screen always shows what is
+ *     really in the folder. While the app is open it also polls the folder for changes from Syncthing.
+ *   - Short messages ("Deleted", with Undo) go out through `messages`; AppRoot.kt shows them.
+ *
+ * Contents, in order:
+ *   small types           Tab, SaveState, CatSort, YearSort, PendingExport, RestorePreview, UiMessage
+ *   UiState               everything the screens show
+ *   class BudgetViewModel
+ *     updates             the check for new versions
+ *     boot & setup        first run, choosing the folder, your name, privacy, tabs
+ *     devices             Settings → Devices
+ *     loading & polling   reload, month switching, noticing changes
+ *     transactions & people   who you're logging for, add, edit, delete, fixed bills
+ *     undo
+ *     year view
+ *     backup & restore
+ *     CSV export
+ *     plan editing        the draft, autosave
+ *
+ * The browser's equivalent is the `state` object and the functions around it in web/src/app.js.
+ */
+
+/** The five bottom tabs. */
 enum class Tab { JOT, INSIGHTS, PLAN, ACTIVITY, SETTINGS }
+/** Where the Plan screen's autosave is: nothing to save, edited, being saved, or failed. */
 enum class SaveState { SAVED, DIRTY, SAVING, ERROR }
+/** How a month with no plan gets one: from the starter categories, or empty. */
 enum class PlanCreateMode { STARTER, BLANK }
 
+/** A folder picked during setup, with how many budget files it already holds, before the user confirms it. */
 data class PendingFolder(val uri: String, val label: String, val planFiles: Int, val txFiles: Int)
 
 /** Ways to order the category cards on Insights. Sorting is stable, so ties keep plan order. */
@@ -81,6 +116,7 @@ fun restoreSummary(plan: RestorePlan, missing: Boolean = true): String {
 /** A backup the user picked, and what restoring it would add. */
 class RestorePreview(val fileName: String, val plan: RestorePlan)
 
+/** Everything the screens show, in one immutable object. Composables read it; only [BudgetViewModel] replaces it. `view` is the month as last read from the folder; `draft` is the Plan screen's copy being edited. */
 data class UiState(
     val loading: Boolean = true,
     val needsSetup: Boolean = false,
@@ -144,6 +180,7 @@ data class UiState(
 /** undo: when set, the message offers Undo for the thing it reports. */
 data class UiMessage(val text: String, val isError: Boolean = false, val undo: UndoAction? = null)
 
+/** Holds the app's state and does everything the screens ask for: setup, loading and polling the folder, adding / editing / deleting, undo, plan editing with autosave, year view, export, backup, devices and the update check. All folder work goes through [BudgetRepository] on a background thread, one operation at a time (ioMutex). Tests pass autoBoot = false and call attachForTest. */
 class BudgetViewModel @JvmOverloads constructor(
     app: Application,
     autoBoot: Boolean = true,
@@ -161,7 +198,7 @@ class BudgetViewModel @JvmOverloads constructor(
     private var pollJob: Job? = null
     private var saveJob: Job? = null
     private var lastSignature = ""
-    private var lastDay = LocalDate.now()
+    private var lastDay = Now.date()
     private var draftVersion = 0
     private var savedVersion = 0
     private var foreground = false
@@ -181,6 +218,7 @@ class BudgetViewModel @JvmOverloads constructor(
     // The app's only network request: on launch (and every 12 hours while it stays open) it asks
     // GitHub's public releases list whether there's a newer version. Nothing about the budget is sent.
 
+    /** Starts (or restarts) the background check for new versions: now, then every 12 hours while the app stays open. */
     private fun startUpdateLoop() {
         updateLoop?.cancel()
         if (!_state.value.updateCheckOn) return
@@ -225,6 +263,7 @@ class BudgetViewModel @JvmOverloads constructor(
         if (!on) msg("Update popups are off. You can turn them back on in Settings.")
     }
 
+    /** Turns the automatic update check on or off. */
     fun setUpdateCheck(on: Boolean) {
         _state.update { it.copy(updateCheckOn = on) }
         viewModelScope.launch { settingsStore.setUpdateCheck(on) }
@@ -243,6 +282,7 @@ class BudgetViewModel @JvmOverloads constructor(
         viewModelScope.launch { reloadNow() }
     }
 
+    /** Shows a short message at the bottom of the screen; with `undo`, it gets an Undo button. */
     private fun msg(text: String, isError: Boolean = false, undo: UndoAction? = null) { _messages.tryEmit(UiMessage(text, isError, undo)) }
 
     // ───────────────────────── boot & setup ─────────────────────────
@@ -299,6 +339,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Finishes first-run setup: saves your name and the chosen folder, then loads the budget. */
     fun completeSetup(author: String) {
         val name = author.trim().take(24)
         val pending = _state.value.pendingFolder
@@ -337,6 +378,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Changes your name. Entries already logged keep the name they were logged under. */
     fun setAuthor(name: String) {
         val n = name.trim().take(24)
         if (n.isEmpty()) { msg("Please enter a name", true); return }
@@ -348,6 +390,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Hides or shows every amount, on screen and on the widget. */
     fun togglePrivacy() {
         val on = !_state.value.privacy
         _state.update { it.copy(privacy = on) }
@@ -356,6 +399,7 @@ class BudgetViewModel @JvmOverloads constructor(
         msg(if (on) "Privacy on: amounts hidden. Tap the eye to show them." else "Amounts visible")
     }
 
+    /** Switches tab, saving any unsaved plan edits first. */
     fun selectTab(tab: Tab) {
         if (_state.value.tab == Tab.PLAN && tab != Tab.PLAN) viewModelScope.launch { flushSave() }
         _state.update { it.copy(tab = tab) }
@@ -401,6 +445,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Shows another month, saving any unsaved plan edits first. */
     fun setMonth(month: String) {
         viewModelScope.launch {
             flushSave()
@@ -410,6 +455,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Throws away the Plan screen's working copy so it's rebuilt from the folder. */
     private fun resetDraft() {
         saveJob?.cancel()
         draftVersion = 0
@@ -420,6 +466,7 @@ class BudgetViewModel @JvmOverloads constructor(
     // ───────────────────────── loading & polling ─────────────────────────
     fun reload() { viewModelScope.launch { reloadNow() } }
 
+    /** Reads the current month from the folder and updates the state. Leaves unsaved plan edits alone, so a sync arriving while you type doesn't wipe them. */
     private suspend fun reloadNow() {
         val r = repo ?: return
         val month = _state.value.month
@@ -436,7 +483,7 @@ class BudgetViewModel @JvmOverloads constructor(
                     draft = if (dirty) st.draft else view.plan,
                     loadError = null,
                     loading = false,
-                    lastSyncMillis = System.currentTimeMillis(),
+                    lastSyncMillis = Now.millis(),
                 )
             }
             if (view.isCurrentMonth) EpochWidgets.push(getApplication(), view, _state.value.privacy)
@@ -458,12 +505,14 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** The app came to the front: reload now and start polling the folder. */
     fun onForeground() {
         foreground = true
         reload()
         startPolling()
     }
 
+    /** The app left the screen: stop polling and save any unsaved plan edits. */
     fun onBackground() {
         foreground = false
         pollJob?.cancel()
@@ -478,7 +527,7 @@ class BudgetViewModel @JvmOverloads constructor(
             while (isActive) {
                 delay(POLL_MS)
                 val r = repo ?: continue
-                val today = LocalDate.now()
+                val today = Now.date()
                 if (today != lastDay) {
                     lastDay = today
                     reloadNow()
@@ -496,7 +545,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
-    // ───────────────────────── transactions ─────────────────────────
+    // ───────────────────────── transactions & people ─────────────────────────
     private suspend fun <T> write(block: (BudgetRepository) -> T): T {
         val r = repo ?: throw IllegalStateException("Sync folder not available")
         return withContext(NonCancellable + Dispatchers.IO) { ioMutex.withLock { block(r) } }
@@ -508,28 +557,180 @@ class BudgetViewModel @JvmOverloads constructor(
         msg(if (name.isEmpty() || name == _state.value.author) "Logging as yourself" else "Logging for $name until you switch back")
     }
 
+    /** Sets how Insights orders the category cards, and remembers it. */
     fun setCatSort(sort: CatSort) {
         _state.update { it.copy(catSort = sort) }
         viewModelScope.launch { settingsStore.setCatSort(sort.name) }
     }
 
+    /** Shows Insights for one person ("" for everyone). */
     fun setInsightPerson(name: String) = _state.update { it.copy(insightPerson = name) }
+
+    /** Filters Activity to one person ("" for everyone). */
+    fun setActivityPerson(name: String) = _state.update { it.copy(activityPerson = name) }
+
+    /** Adds a name you can log spending for. Returns the cleaned name, or null if it was empty. */
+    fun addPerson(name: String): String? {
+        val n = name.trim().take(24)
+        if (n.isEmpty()) return null
+        val known = _state.value.people.firstOrNull { it.equals(n, ignoreCase = true) }
+        if (known != null) return known
+        val list = _state.value.extraPeople + n
+        _state.update { it.copy(extraPeople = list) }
+        viewModelScope.launch { settingsStore.setExtraPeople(list) }
+        return n
+    }
+
+    /** Removes a person added by hand. Anyone who has logged spending still appears. */
+    fun removePerson(name: String) {
+        val list = _state.value.extraPeople - name
+        _state.update { it.copy(extraPeople = list) }
+        viewModelScope.launch { settingsStore.setExtraPeople(list) }
+    }
+
+    /**
+     * Returns null on success, or an error message. [person] is whose spending it is; it defaults to
+     * this device's user, who is recorded as logged_by when logging for someone else.
+     */
+    suspend fun addTransaction(date: String, catId: String, amountCents: Long, note: String, person: String? = null): String? {
+        val s = settings ?: return "Not set up"
+        if (!Ledger.isValidDate(date)) return "Pick a valid date"
+        if (amountCents == 0L) return "Enter an amount"
+        return try {
+            val ev = Ledger.makeAddEvent(
+                date, s.deviceId, person?.takeIf { it.isNotBlank() } ?: _state.value.author, catId, amountCents, note.trim().take(200),
+                loggedBy = _state.value.author,
+            )
+            write { r -> r.append(Ledger.monthOfDate(date), ev) }
+            lastAdded = UndoAction.Added(listOf(ev.id to Ledger.monthOfDate(date)))
+            // Confirm as soon as the line is on disk; refresh totals in the background.
+            viewModelScope.launch { reloadNow() }
+            null
+        } catch (e: Exception) {
+            e.message ?: "Couldn't save"
+        }
+    }
+
+    /** Changes an entry. Within the same month that's one "edit" line; moving it to another month is a delete there plus a new entry in the new month, because each month has its own files. */
+    fun editTransaction(tx: TxView, date: String, catId: String, amountCents: Long, note: String, person: String = tx.author) {
+        val s = settings ?: return
+        viewModelScope.launch {
+            try {
+                val oldMonth = Ledger.monthOfDate(tx.date)
+                val newMonth = Ledger.monthOfDate(date)
+                val cleanNote = note.take(200)
+                val who = person.ifBlank { tx.author }.ifEmpty { _state.value.author }
+                val moved = Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote)
+                write { r ->
+                    if (oldMonth == newMonth) {
+                        r.append(oldMonth, Ledger.makeEditEvent(
+                            tx.id, s.deviceId, date = date, catId = catId, amountCents = amountCents, note = cleanNote,
+                            author = who.takeIf { it != tx.author },
+                        ))
+                    } else {
+                        // Cross-month move = tombstone + re-add (each month's logs stay self-contained).
+                        r.append(oldMonth, Ledger.makeDeleteEvent(tx.id, s.deviceId))
+                        r.append(newMonth, moved)
+                    }
+                }
+                if (oldMonth == newMonth) msg("Edit saved", undo = UndoAction.Edited(tx))
+                else msg("Moved to ${Ledger.monthLabel(newMonth)}", undo = UndoAction.Moved(moved.id, newMonth, tx))
+                reloadNow()
+            } catch (e: Exception) {
+                msg(e.message ?: "Couldn't save edit", true)
+            }
+        }
+    }
+
+    // ───────────────────────── undo ─────────────────────────
+    /** The entry the Add screen saved last, so its confirmation can offer Undo. */
+    private var lastAdded: UndoAction.Added? = null
+
+    /** Takes back the entry the Add screen just saved. */
+    fun undoLastAdd() { lastAdded?.let { lastAdded = null; undo(it) } }
+
+    /** Takes back an add, edit, move or delete by writing the events that reverse it (see Ledger.undoEvents). */
+    fun undo(action: UndoAction) {
+        val s = settings ?: return
+        viewModelScope.launch {
+            try {
+                write { r ->
+                    val before = when (action) { is UndoAction.Deleted -> action.before; is UndoAction.Moved -> action.before; else -> null }
+                    val ids = if (before != null && before.id.startsWith("fixed-")) r.loadMonthView(Ledger.monthOfDate(before.date)).allIds else emptySet()
+                    Ledger.undoEvents(action, s.deviceId, ids).forEach { (month, ev) -> r.append(month, ev) }
+                }
+                msg("Undone")
+                reloadNow()
+            } catch (e: Exception) {
+                msg(e.message ?: "Couldn't undo", true)
+            }
+        }
+    }
+
+    /** Deletes an entry (on every device) and offers Undo. */
+    fun deleteTransaction(tx: TxView) {
+        val s = settings ?: return
+        viewModelScope.launch {
+            try {
+                write { r -> r.append(Ledger.monthOfDate(tx.date), Ledger.makeDeleteEvent(tx.id, s.deviceId)) }
+                msg("Deleted", undo = UndoAction.Deleted(tx))
+                reloadNow()
+            } catch (e: Exception) {
+                msg(e.message ?: "Couldn't delete", true)
+            }
+        }
+    }
+
+    /** Logs the given fixed bills for the month, skipping any already logged. */
+    fun stampFixed(catIds: List<String>) {
+        val s = settings ?: return
+        viewModelScope.launch {
+            flushSave()
+            val month = _state.value.month
+            try {
+                val stamped = ArrayList<Pair<String, String>>()
+                val count = write { r ->
+                    val v = r.loadMonthView(month)
+                    val ids = v.allIds.toMutableSet()
+                    var n = 0
+                    for (catId in catIds) {
+                        val c = v.categories.firstOrNull { it.id == catId } ?: continue
+                        if (c.fixedStamped || c.allocated <= 0) continue
+                        val id = Ledger.nextFixedStampId(catId, month, ids)
+                        ids += id
+                        stamped += id to month
+                        val date = if (v.isCurrentMonth) v.today else "$month-01"
+                        r.append(month, Ledger.makeAddEvent(date, s.deviceId, _state.value.author, catId, c.allocated, "Fixed: ${c.name}", id = id))
+                        n++
+                    }
+                    n
+                }
+                msg(if (count == 0) "Nothing to stamp" else "Stamped $count fixed bill${if (count == 1) "" else "s"}", undo = UndoAction.Added(stamped).takeIf { count > 0 })
+                reloadNow()
+            } catch (e: Exception) {
+                msg(e.message ?: "Couldn't stamp", true)
+            }
+        }
+    }
 
     // ───────────────────────── year view ─────────────────────────
     private var yearJob: Job? = null
     private var yearKey = ""
 
+    /** Switches Insights between Month and Year, and remembers the choice. */
     fun setInsightYear(on: Boolean) {
         _state.update { it.copy(insightYear = on) }
         viewModelScope.launch { settingsStore.setInsightYear(on) }
         if (on) refreshYear()
     }
 
+    /** Shows another year on the Year view. */
     fun setYear(year: Int) {
         _state.update { it.copy(year = year) }
         refreshYear()
     }
 
+    /** Sets how the Year view orders its categories. */
     fun setYearSort(sort: YearSort) = _state.update { it.copy(yearSort = sort) }
 
     /** Tapping a month on the Year view opens it. */
@@ -542,7 +743,7 @@ class BudgetViewModel @JvmOverloads constructor(
     fun refreshYear() {
         val r = repo ?: return
         val year = _state.value.shownYear
-        val key = "$year|$lastSignature|${LocalDate.now()}"
+        val key = "$year|$lastSignature|${Now.date()}"
         if (key == yearKey && _state.value.yearView?.year == year) return
         yearJob?.cancel()
         _state.update { it.copy(yearLoading = true) }
@@ -603,8 +804,10 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Dismisses the restore confirmation without restoring. */
     fun cancelRestore() = _state.update { it.copy(pendingRestore = null) }
 
+    /** Restores what the confirmed backup has and the folder is missing. */
     fun applyRestore() {
         val r = repo ?: return
         val p = _state.value.pendingRestore ?: return
@@ -663,147 +866,6 @@ class BudgetViewModel @JvmOverloads constructor(
             }
         }
     }
-    fun setActivityPerson(name: String) = _state.update { it.copy(activityPerson = name) }
-
-    /** Adds a name you can log spending for. Returns the cleaned name, or null if it was empty. */
-    fun addPerson(name: String): String? {
-        val n = name.trim().take(24)
-        if (n.isEmpty()) return null
-        val known = _state.value.people.firstOrNull { it.equals(n, ignoreCase = true) }
-        if (known != null) return known
-        val list = _state.value.extraPeople + n
-        _state.update { it.copy(extraPeople = list) }
-        viewModelScope.launch { settingsStore.setExtraPeople(list) }
-        return n
-    }
-
-    fun removePerson(name: String) {
-        val list = _state.value.extraPeople - name
-        _state.update { it.copy(extraPeople = list) }
-        viewModelScope.launch { settingsStore.setExtraPeople(list) }
-    }
-
-    /**
-     * Returns null on success, or an error message. [person] is whose spending it is; it defaults to
-     * this device's user, who is recorded as logged_by when logging for someone else.
-     */
-    suspend fun addTransaction(date: String, catId: String, amountCents: Long, note: String, person: String? = null): String? {
-        val s = settings ?: return "Not set up"
-        if (!Ledger.isValidDate(date)) return "Pick a valid date"
-        if (amountCents == 0L) return "Enter an amount"
-        return try {
-            val ev = Ledger.makeAddEvent(
-                date, s.deviceId, person?.takeIf { it.isNotBlank() } ?: _state.value.author, catId, amountCents, note.trim().take(200),
-                loggedBy = _state.value.author,
-            )
-            write { r -> r.append(Ledger.monthOfDate(date), ev) }
-            lastAdded = UndoAction.Added(listOf(ev.id to Ledger.monthOfDate(date)))
-            // Confirm as soon as the line is on disk; refresh totals in the background.
-            viewModelScope.launch { reloadNow() }
-            null
-        } catch (e: Exception) {
-            e.message ?: "Couldn't save"
-        }
-    }
-
-    fun editTransaction(tx: TxView, date: String, catId: String, amountCents: Long, note: String, person: String = tx.author) {
-        val s = settings ?: return
-        viewModelScope.launch {
-            try {
-                val oldMonth = Ledger.monthOfDate(tx.date)
-                val newMonth = Ledger.monthOfDate(date)
-                val cleanNote = note.take(200)
-                val who = person.ifBlank { tx.author }.ifEmpty { _state.value.author }
-                val moved = Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote)
-                write { r ->
-                    if (oldMonth == newMonth) {
-                        r.append(oldMonth, Ledger.makeEditEvent(
-                            tx.id, s.deviceId, date = date, catId = catId, amountCents = amountCents, note = cleanNote,
-                            author = who.takeIf { it != tx.author },
-                        ))
-                    } else {
-                        // Cross-month move = tombstone + re-add (each month's logs stay self-contained).
-                        r.append(oldMonth, Ledger.makeDeleteEvent(tx.id, s.deviceId))
-                        r.append(newMonth, moved)
-                    }
-                }
-                if (oldMonth == newMonth) msg("Edit saved", undo = UndoAction.Edited(tx))
-                else msg("Moved to ${Ledger.monthLabel(newMonth)}", undo = UndoAction.Moved(moved.id, newMonth, tx))
-                reloadNow()
-            } catch (e: Exception) {
-                msg(e.message ?: "Couldn't save edit", true)
-            }
-        }
-    }
-
-    // ───────────────────────── undo ─────────────────────────
-    /** The entry the Add screen saved last, so its confirmation can offer Undo. */
-    private var lastAdded: UndoAction.Added? = null
-
-    fun undoLastAdd() { lastAdded?.let { lastAdded = null; undo(it) } }
-
-    /** Takes back an add, edit, move or delete by writing the events that reverse it (see Ledger.undoEvents). */
-    fun undo(action: UndoAction) {
-        val s = settings ?: return
-        viewModelScope.launch {
-            try {
-                write { r ->
-                    val before = when (action) { is UndoAction.Deleted -> action.before; is UndoAction.Moved -> action.before; else -> null }
-                    val ids = if (before != null && before.id.startsWith("fixed-")) r.loadMonthView(Ledger.monthOfDate(before.date)).allIds else emptySet()
-                    Ledger.undoEvents(action, s.deviceId, ids).forEach { (month, ev) -> r.append(month, ev) }
-                }
-                msg("Undone")
-                reloadNow()
-            } catch (e: Exception) {
-                msg(e.message ?: "Couldn't undo", true)
-            }
-        }
-    }
-
-    fun deleteTransaction(tx: TxView) {
-        val s = settings ?: return
-        viewModelScope.launch {
-            try {
-                write { r -> r.append(Ledger.monthOfDate(tx.date), Ledger.makeDeleteEvent(tx.id, s.deviceId)) }
-                msg("Deleted", undo = UndoAction.Deleted(tx))
-                reloadNow()
-            } catch (e: Exception) {
-                msg(e.message ?: "Couldn't delete", true)
-            }
-        }
-    }
-
-    fun stampFixed(catIds: List<String>) {
-        val s = settings ?: return
-        viewModelScope.launch {
-            flushSave()
-            val month = _state.value.month
-            try {
-                val stamped = ArrayList<Pair<String, String>>()
-                val count = write { r ->
-                    val v = r.loadMonthView(month)
-                    val ids = v.allIds.toMutableSet()
-                    var n = 0
-                    for (catId in catIds) {
-                        val c = v.categories.firstOrNull { it.id == catId } ?: continue
-                        if (c.fixedStamped || c.allocated <= 0) continue
-                        val id = Ledger.nextFixedStampId(catId, month, ids)
-                        ids += id
-                        stamped += id to month
-                        val date = if (v.isCurrentMonth) v.today else "$month-01"
-                        r.append(month, Ledger.makeAddEvent(date, s.deviceId, _state.value.author, catId, c.allocated, "Fixed: ${c.name}", id = id))
-                        n++
-                    }
-                    n
-                }
-                msg(if (count == 0) "Nothing to stamp" else "Stamped $count fixed bill${if (count == 1) "" else "s"}", undo = UndoAction.Added(stamped).takeIf { count > 0 })
-                reloadNow()
-            } catch (e: Exception) {
-                msg(e.message ?: "Couldn't stamp", true)
-            }
-        }
-    }
-
     // ───────────────────────── plan editing ─────────────────────────
     fun createPlan(mode: PlanCreateMode) {
         viewModelScope.launch {
@@ -828,6 +890,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Applies a change to the Plan screen's working copy and schedules a save 0.8 s after the last edit. */
     fun updateDraft(transform: (Plan) -> Plan) {
         val d = _state.value.draft ?: return
         draftVersion++
@@ -839,9 +902,11 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Changes one category in the working copy. */
     fun updateCategory(id: String, transform: (Category) -> Category) =
         updateDraft { p -> p.copy(categories = p.categories.map { if (it.id == id) transform(it) else it }) }
 
+    /** Adds a new category, in a colour not used yet. */
     fun addCategory() {
         updateDraft { p ->
             val used = p.categories.map { it.color }
@@ -851,6 +916,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Moves a category up or down in the plan. */
     fun moveCategory(index: Int, delta: Int) {
         updateDraft { p ->
             val j = index + delta
@@ -859,8 +925,10 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Removes a category from the plan. Its past spending shows as "not in the plan". */
     fun removeCategory(id: String) = updateDraft { p -> p.copy(categories = p.categories.filterNot { it.id == id }) }
 
+    /** Saves the Plan screen's working copy now, if it has unsaved changes. */
     suspend fun flushSave() {
         saveMutex.withLock {
             val d = _state.value.draft

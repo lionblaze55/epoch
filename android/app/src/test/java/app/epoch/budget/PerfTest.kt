@@ -9,6 +9,7 @@ import app.epoch.budget.core.Category
 import app.epoch.budget.core.Ledger
 import app.epoch.budget.data.BudgetRepository
 import app.epoch.budget.data.SyncFolder
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,8 +28,12 @@ class PerfTest {
     private lateinit var repo: BudgetRepository
     private val today = LocalDate.of(2026, 12, 14)
 
+    @After
+    fun releaseClock() = TestClock.release()
+
     @Before
     fun setUp() {
+        TestClock.pin()
         val dir = File(System.getProperty("epoch.out") ?: "build/test-out", "perf-folder").apply { deleteRecursively(); mkdirs() }
         // A realistic year: 12 monthly plans with rollover categories, two devices logging ~40 purchases a month each.
         val cats = listOf(

@@ -62,6 +62,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+/** The Activity tab: the month's total, search, person and category filters, and the list of entries by day. */
 @Composable
 fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
     val view = state.view ?: return
@@ -225,6 +226,7 @@ private fun DeleteTxDialog(t: TxView, privacy: Boolean, onConfirm: () -> Unit, o
     )
 }
 
+/** A filter chip. */
 @Composable
 fun Chip(label: String, selected: Boolean, leading: (@Composable () -> Unit)?, onClick: () -> Unit) {
     Row(
@@ -267,6 +269,7 @@ private fun EditSheet(
     var error by remember { mutableStateOf<String?>(null) }
     BackHandler(onBack = onDismiss)
 
+    /** A category choice in the edit sheet. */
     data class Opt(val id: String, val name: String, val icon: String, val color: String)
     val options = ArrayList<Opt>()
     if (view.plan != null) view.categories.forEach { options += Opt(it.id, it.name, it.icon, it.color) }

@@ -69,6 +69,8 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("epoch.out", rootProject.layout.buildDirectory.dir("test-out").get().asFile.absolutePath)
+                // ParityTest reads the shared fixtures and golden files straight from web/test.
+                it.systemProperty("epoch.web", rootProject.projectDir.resolve("../web").absolutePath)
                 it.systemProperty("roborazzi.test.record", "true")
                 it.maxHeapSize = "2g"
             }

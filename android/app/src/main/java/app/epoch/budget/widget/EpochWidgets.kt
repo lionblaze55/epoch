@@ -1,5 +1,6 @@
 package app.epoch.budget.widget
 
+import app.epoch.budget.core.Now
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -31,22 +32,27 @@ data class WidgetSnapshot(
     val privacy: Boolean = false,
 )
 
+/** Everything the home screen widget, the Quick Settings tile and the app shortcut share. */
 object EpochWidgets {
     /** Opens the app on the Add screen (widget +, Quick Settings tile, launcher shortcut). */
     const val ACTION_ADD = "app.epoch.budget.action.ADD"
     /** Opens the app on Insights (tapping the widget itself). */
     const val ACTION_INSIGHTS = "app.epoch.budget.action.INSIGHTS"
 
-    fun snapshot(view: MonthView, privacy: Boolean, today: LocalDate = LocalDate.now()): WidgetSnapshot {
+    /** What the widget should show for this month's numbers. */
+    fun snapshot(view: MonthView, privacy: Boolean, today: LocalDate = Now.date()): WidgetSnapshot {
         val t = view.totals
         return WidgetSnapshot(
             setUp = true, hasPlan = view.plan != null, left = t.effective - t.spent, budget = t.effective, spent = t.spent,
-            daysLeft = today.lengthOfMonth() - today.dayOfMonth, privacy = privacy,
+            // Today counts as a day left, the same as the line under the month name in the app (see monthSub).
+            daysLeft = today.lengthOfMonth() - today.dayOfMonth + 1, privacy = privacy,
         )
     }
 
+    /** An amount as text, or "$•••" in privacy mode. */
     private fun money(cents: Long, privacy: Boolean) = if (privacy) "$•••" else Ledger.formatMoney(cents)
 
+    /** The tap action that opens the app on a particular screen. */
     fun openIntent(context: Context, action: String): PendingIntent =
         PendingIntent.getActivity(
             context, if (action == ACTION_ADD) 1 else 2,
@@ -54,6 +60,7 @@ object EpochWidgets {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+    /** Builds the widget's contents. Widgets are drawn by the launcher, not the app, so this fills in a RemoteViews (see res/layout/widget_epoch.xml) instead of using Compose. */
     fun views(context: Context, s: WidgetSnapshot): RemoteViews {
         val v = RemoteViews(context.packageName, R.layout.widget_epoch)
         val days = if (s.daysLeft == 1) "1 day left" else "${s.daysLeft} days left"
@@ -85,9 +92,11 @@ object EpochWidgets {
         return v
     }
 
+    /** The ids of every Epoch widget on the home screen; empty if there are none. */
     private fun widgetIds(context: Context): IntArray =
         runCatching { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, EpochWidget::class.java)) }.getOrNull() ?: IntArray(0)
 
+    /** Updates every Epoch widget on the home screen. */
     fun show(context: Context, s: WidgetSnapshot) {
         val ids = widgetIds(context)
         if (ids.isNotEmpty()) AppWidgetManager.getInstance(context).updateAppWidget(ids, views(context, s))
@@ -113,6 +122,7 @@ object EpochWidgets {
     }
 }
 
+/** Receives Android's "update the widget" broadcasts (when one is added, and about every half hour) and redraws it from the folder. */
 class EpochWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "epoch_settings")
 
+/** The settings kept on this phone only: which folder, your name, this device's id, and display choices. Nothing here is synced. */
 data class AppSettings(
     val treeUri: String?,
     val deviceId: String,
@@ -31,6 +32,7 @@ data class AppSettings(
 
 /** Local-only app config (never inside the sync folder). */
 class SettingsStore(private val context: Context) {
+    /** The names the settings are stored under. Never rename one: installed apps would lose that setting. */
     private object Keys {
         val TREE_URI = stringPreferencesKey("tree_uri")
         val DEVICE_ID = stringPreferencesKey("device_id")
@@ -78,13 +80,21 @@ class SettingsStore(private val context: Context) {
         return stableDeviceHex(aid)
     }
 
+    /** Remembers the chosen budget folder. */
     suspend fun setFolder(uri: String) { context.dataStore.edit { it[Keys.TREE_URI] = uri } }
+    /** Saves your name, which is written on everything you add. */
     suspend fun setAuthor(name: String) { context.dataStore.edit { it[Keys.AUTHOR] = name } }
+    /** Saves whether amounts are hidden. */
     suspend fun setPrivacy(on: Boolean) { context.dataStore.edit { it[Keys.PRIVACY] = on } }
+    /** Saves whether Epoch checks GitHub for new versions on its own. */
     suspend fun setUpdateCheck(on: Boolean) { context.dataStore.edit { it[Keys.UPDATE_CHECK] = on } }
+    /** Saves whether a new version is announced with a popup. */
     suspend fun setUpdatePopup(on: Boolean) { context.dataStore.edit { it[Keys.UPDATE_POPUP] = on } }
+    /** Saves whether Insights opens on the Year view. */
     suspend fun setInsightYear(on: Boolean) { context.dataStore.edit { it[Keys.INSIGHT_YEAR] = on } }
+    /** Saves how Insights orders the category cards. */
     suspend fun setCatSort(name: String) { context.dataStore.edit { it[Keys.CAT_SORT] = name } }
+    /** Saves the people added by hand (those who haven't logged anything yet). */
     suspend fun setExtraPeople(names: List<String>) { context.dataStore.edit { it[Keys.PEOPLE] = names.joinToString("\n") } }
 }
 

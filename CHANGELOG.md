@@ -4,6 +4,15 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+### Fixed
+- The widget's "days left" now counts today, the same as the app.
+
+### For developers
+- A developer guide in the wiki: setup, a tour of every file, step-by-step recipes for changing and extending the app, testing, releasing and maintenance.
+- Every source file has a header describing it and its sections, and every function and class has a comment.
+- The check that keeps the Android and browser logic identical is now part of both test suites (`web/test/golden/`), and tests no longer depend on the date they run.
+- New scripts: `tools/check.sh` (every check), `tools/bump_version.py` and `tools/update_screenshots.py`.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

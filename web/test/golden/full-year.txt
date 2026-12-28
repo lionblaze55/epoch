@@ -1,0 +1,255 @@
+month=2025-12 elapsed=1.000000 malformed=0 partial=false jot=2026-12 inh=false src=null fc=none/12345/0/0
+totals=0,0,0,0,12345 uncat=12345
+tx t29 2025-12-30 cat_g 12345 Me lb= false cart ""
+people Me bills=0 cmp=false/12345/0/31 prev=
+person Me 12345 1 :Food:cart:12345:1
+month=2026-01 elapsed=1.000000 malformed=0 partial=false jot=2026-01 inh=false src=2026-01 fc=closed/183333/210000/26667
+totals=400000,210000,190000,210000,183333 uncat=0
+cat cat_g a=50000 c=0 e=50000 s=33333 st=ok fx=false ic=cart pj=33333
+cat cat_r a=150000 c=0 e=150000 s=150000 st=ok fx=true ic=home pj=150000
+cat cat_f a=10000 c=0 e=10000 s=0 st=ok fx=false ic=sparkles pj=0
+tx t2 2026-01-02 cat_g 33333 Me lb= false cart "shop, \"big\""
+tx fixed-cat_r-2026-01 2026-01-01 cat_r 150000 Me lb= false home ""
+people Me bills=150000 cmp=true/33333/12345/31 prev=12345,0,0
+person Me 33333 1 cat_g:Groceries:cart:33333:1
+month=2026-06 elapsed=1.000000 malformed=0 partial=false jot=2026-06 inh=true src=2026-05 fc=closed/199998/260005/60007
+totals=420000,205000,215000,260005,199998 uncat=0
+cat cat_g a=55000 c=55005 e=110005 s=49998 st=ok fx=false ic=cart pj=49998
+cat cat_r a=150000 c=0 e=150000 s=150000 st=ok fx=true ic=home pj=150000
+tx t13 2026-06-07 cat_g 49998 Alex lb= false cart "shop, \"big\""
+tx fixed-cat_r-2026-06 2026-06-01 cat_r 150000 Me lb= false home ""
+people Alex|Me bills=150000 cmp=true/49998/46665/31 prev=46665,0
+person Alex 49998 1 cat_g:Food:cart:49998:1
+month=2026-12 elapsed=0.516129 malformed=0 partial=false jot=2026-12 inh=false src=2026-12 fc=current/295117/240022/-55095
+totals=420000,205000,215000,240022,229496 uncat=9500
+cat cat_g a=55000 c=35022 e=90022 s=69996 st=ahead fx=false ic=cart pj=135617
+cat cat_r a=150000 c=0 e=150000 s=150000 st=ok fx=true ic=home pj=150000
+tx t28 2026-12-15 cat_f 9500 Alex lb= false tag "-refund"
+tx t27 2026-12-04 cat_g 69996 Alex lb= false cart "shop, \"big\""
+tx fixed-cat_r-2026-12 2026-12-01 cat_r 150000 Me lb= false home ""
+people Alex|Me bills=150000 cmp=true/79496/66663/16 prev=66663,0
+person Alex 79496 2 cat_g:Food:cart:69996:1,:Uncategorized:tag:9500:1
+year 2025 cur=false n=1 avg=12345 tr=0/1 tot=12345,0,0,-12345 bills=0
+ym 2025-01 Jan past false false 0 0 0
+ym 2025-02 Feb past false false 0 0 0
+ym 2025-03 Mar past false false 0 0 0
+ym 2025-04 Apr past false false 0 0 0
+ym 2025-05 May past false false 0 0 0
+ym 2025-06 Jun past false false 0 0 0
+ym 2025-07 Jul past false false 0 0 0
+ym 2025-08 Aug past false false 0 0 0
+ym 2025-09 Sep past false false 0 0 0
+ym 2025-10 Oct past false false 0 0 0
+ym 2025-11 Nov past false false 0 0 0
+ym 2025-12 Dec past true false 12345 0 0
+yc __uncategorized__ Uncategorized #6B7280 tag false n,n,n,n,n,n,n,n,n,n,n,12345 12345 0 12345 null null null
+yp Me 12345 1
+﻿Category,Jan 2025,Feb 2025,Mar 2025,Apr 2025,May 2025,Jun 2025,Jul 2025,Aug 2025,Sep 2025,Oct 2025,Nov 2025,Dec 2025,Total,Monthly average,Budget
+Uncategorized,,,,,,,,,,,,123.45,123.45,123.45,0.00
+Total spent,,,,,,,,,,,,123.45,123.45,123.45,
+Budget,,,,,,,,,,,,0.00,0.00,,
+Income,,,,,,,,,,,,0.00,0.00,,
+year 2026 cur=true n=11 avg=200725 tr=3/8 tot=2437473,2986762,4960000,2522527 bills=1800000
+ym 2026-01 Jan past true true 183333 210000 400000
+ym 2026-02 Feb past true true 186666 226667 400000
+ym 2026-03 Mar past true true 189999 240001 400000
+ym 2026-04 Apr past true true 194832 250002 400000
+ym 2026-05 May past true true 196665 251670 420000
+ym 2026-06 Jun past true true 199998 260005 420000
+ym 2026-07 Jul past true true 204330 265007 420000
+ym 2026-08 Aug past true true 212164 266676 420000
+ym 2026-09 Sep past true true 209997 265012 420000
+ym 2026-10 Oct past true true 213330 260015 420000
+ym 2026-11 Nov past true true 216663 251685 420000
+ym 2026-12 Dec current true true 229496 240022 420000
+yc cat_r Rent #5C6BC0 home true 150000,150000,150000,150000,150000,150000,150000,150000,150000,150000,150000,150000 1800000 1800000 150000 150000 150000 0
+yc cat_g Food #4CAF50 cart false 33333,36666,39999,43332,46665,49998,53331,56664,59997,63330,66663,69996 619974 1146762 49998 63330 44999 41
+yc __uncategorized__ Uncategorized #6B7280 tag false 0,0,0,0,0,0,999,5500,0,0,0,9500 15999 0 591 0 812 -100
+yc cat_f Fun, "misc" #FF7043 sparkles false 0,0,0,1500,0,0,0,0,0,0,0,0 1500 40000 136 0 188 -100
+yp Me 399984 8
+yp Alex 236490 7
+yp Sam 999 1
+﻿Category,Jan 2026,Feb 2026,Mar 2026,Apr 2026,May 2026,Jun 2026,Jul 2026,Aug 2026,Sep 2026,Oct 2026,Nov 2026,Dec 2026,Total,Monthly average,Budget
+Rent,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,1500.00,18000.00,1500.00,18000.00
+Food,333.33,366.66,399.99,433.32,466.65,499.98,533.31,566.64,599.97,633.30,666.63,699.96,6199.74,499.98,11467.62
+Uncategorized,0.00,0.00,0.00,0.00,0.00,0.00,9.99,55.00,0.00,0.00,0.00,95.00,159.99,5.91,0.00
+"Fun, ""misc""",0.00,0.00,0.00,15.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,15.00,1.36,400.00
+Total spent,1833.33,1866.66,1899.99,1948.32,1966.65,1999.98,2043.30,2121.64,2099.97,2133.30,2166.63,2294.96,24374.73,2007.25,
+Budget,2100.00,2266.67,2400.01,2500.02,2516.70,2600.05,2650.07,2666.76,2650.12,2600.15,2516.85,2400.22,29867.62,,
+Income,4000.00,4000.00,4000.00,4000.00,4200.00,4200.00,4200.00,4200.00,4200.00,4200.00,4200.00,4200.00,49600.00,,
+﻿Date,Category,Amount,Note,Person,Logged by,ID
+2025-12-30,Food,123.45,,Me,,t29
+2026-01-01,Rent,1500.00,,Me,,fixed-cat_r-2026-01
+2026-01-02,Groceries,333.33,"shop, ""big""",Me,,t2
+2026-06-01,Rent,1500.00,,Me,,fixed-cat_r-2026-06
+2026-06-07,Food,499.98,"shop, ""big""",Alex,,t13
+2026-12-01,Rent,1500.00,,Me,,fixed-cat_r-2026-12
+2026-12-04,Food,699.96,"shop, ""big""",Alex,,t27
+2026-12-15,Uncategorized,95.00,'-refund,Alex,,t28
+dev android-a8f3 this=true files= months= e=0 a=0 bad=0 last=null/0 by=
+dev android-b this=false files=tx-android-b-2026-01.jsonl|tx-android-b-2026-02.jsonl|tx-android-b-2026-03.jsonl|tx-android-b-2026-04.jsonl|tx-android-b-2026-05.jsonl|tx-android-b-2026-06.jsonl|tx-android-b-2026-07.jsonl|tx-android-b-2026-08.jsonl|tx-android-b-2026-09.jsonl|tx-android-b-2026-10.jsonl|tx-android-b-2026-11.jsonl|tx-android-b-2026-12.jsonl months=2026-01|2026-02|2026-03|2026-04|2026-05|2026-06|2026-07|2026-08|2026-09|2026-10|2026-11|2026-12 e=14 a=14 bad=0 last=2026-12-15T18:00:00.000Z/1797357600000 by=Alex|Me|Sam
+dev linux-a this=false files=tx-linux-a-2025-12.jsonl|tx-linux-a-2026-01.jsonl|tx-linux-a-2026-02.jsonl|tx-linux-a-2026-03.jsonl|tx-linux-a-2026-04.jsonl|tx-linux-a-2026-05.jsonl|tx-linux-a-2026-06.jsonl|tx-linux-a-2026-07.jsonl|tx-linux-a-2026-08.jsonl|tx-linux-a-2026-09.jsonl|tx-linux-a-2026-10.jsonl|tx-linux-a-2026-11.jsonl|tx-linux-a-2026-12.jsonl months=2025-12|2026-01|2026-02|2026-03|2026-04|2026-05|2026-06|2026-07|2026-08|2026-09|2026-10|2026-11|2026-12 e=15 a=15 bad=0 last=2026-12-04T17:00:00.000Z/1796403600000 by=Alex|Me
+restore e=19 plans=plan-2026-05.json|plan-2026-12.json tx-android-a8f3-2026-01.jsonl:1:["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-01\",\"ts\":\"2026-01-01T11:00:00.000Z\",\"date\":\"2026-01-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"] tx-android-a8f3-2026-02.jsonl:2:["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-02\",\"ts\":\"2026-02-01T13:00:00.000Z\",\"date\":\"2026-02-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"] tx-android-a8f3-2026-03.jsonl:1:["{\"op\":\"add\",\"id\":\"t6\",\"ts\":\"2026-03-04T16:00:00.000Z\",\"date\":\"2026-03-04\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_g\",\"amount\":399.99,\"note\":\"shop, \\\"big\\\"\"}"] tx-android-a8f3-2026-04.jsonl:2:["{\"op\":\"add\",\"id\":\"t9\",\"ts\":\"2026-04-15T19:00:00.000Z\",\"date\":\"2026-04-15\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_f\",\"amount\":15,\"note\":\"-refund\"}"] tx-android-a8f3-2026-05.jsonl:2:["{\"op\":\"add\",\"id\":\"t11\",\"ts\":\"2026-05-06T11:00:00.000Z\",\"date\":\"2026-05-06\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":466.65,\"note\":\"shop, \\\"big\\\"\"}"] tx-android-a8f3-2026-06.jsonl:1:["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-06\",\"ts\":\"2026-06-01T12:00:00.000Z\",\"date\":\"2026-06-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"] tx-android-a8f3-2026-07.jsonl:1:["{\"op\":\"add\",\"id\":\"t15\",\"ts\":\"2026-07-08T15:00:00.000Z\",\"date\":\"2026-07-08\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":533.31,\"note\":\"shop, \\\"big\\\"\"}"] tx-android-a8f3-2026-08.jsonl:3:["{\"op\":\"add\",\"id\":\"t19\",\"ts\":\"2026-08-15T19:00:00.000Z\",\"date\":\"2026-08-15\",\"device\":\"x\",\"author\":\"Alex\",\"logged_by\":\"Me\",\"cat_id\":\"cat_f\",\"amount\":55,\"note\":\"-refund\"}"] tx-android-a8f3-2026-09.jsonl:1:["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-09\",\"ts\":\"2026-09-01T10:00:00.000Z\",\"date\":\"2026-09-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"] tx-android-a8f3-2026-10.jsonl:1:["{\"op\":\"add\",\"id\":\"t23\",\"ts\":\"2026-10-02T13:00:00.000Z\",\"date\":\"2026-10-02\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":633.3,\"note\":\"shop, \\\"big\\\"\"}"] tx-android-a8f3-2026-11.jsonl:2:["{\"op\":\"add\",\"id\":\"t25\",\"ts\":\"2026-11-03T15:00:00.000Z\",\"date\":\"2026-11-03\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":666.63,\"note\":\"shop, \\\"big\\\"\"}"] tx-android-a8f3-2026-12.jsonl:2:["{\"op\":\"add\",\"id\":\"t28\",\"ts\":\"2026-12-15T18:00:00.000Z\",\"date\":\"2026-12-15\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_f\",\"amount\":95,\"note\":\"-refund\"}"]
+backupfiles 28
+move tx-android-b-2026-01.jsonl 1 ["{\"op\":\"add\",\"id\":\"t2\",\"ts\":\"2026-01-02T12:00:00.000Z\",\"date\":\"2026-01-02\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":333.33,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-android-b-2026-02.jsonl 1 ["{\"op\":\"add\",\"id\":\"t4\",\"ts\":\"2026-02-03T14:00:00.000Z\",\"date\":\"2026-02-03\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":366.66,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-android-b-2026-03.jsonl 1 ["{\"op\":\"add\",\"id\":\"t6\",\"ts\":\"2026-03-04T16:00:00.000Z\",\"date\":\"2026-03-04\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_g\",\"amount\":399.99,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-android-b-2026-04.jsonl 1 ["{\"op\":\"add\",\"id\":\"t8\",\"ts\":\"2026-04-05T18:00:00.000Z\",\"date\":\"2026-04-05\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":433.32,\"note\":\"=SUM(A1)\"}"]
+move tx-android-b-2026-05.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-05\",\"ts\":\"2026-05-01T10:00:00.000Z\",\"date\":\"2026-05-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-android-b-2026-06.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-06\",\"ts\":\"2026-06-01T12:00:00.000Z\",\"date\":\"2026-06-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-android-b-2026-07.jsonl 2 ["{\"op\":\"add\",\"id\":\"t16\",\"ts\":\"2026-07-20T16:00:00.000Z\",\"date\":\"2026-07-20\",\"device\":\"x\",\"author\":\"Sam\",\"cat_id\":\"cat_old\",\"amount\":9.99,\"note\":\"\"}"]
+move tx-android-b-2026-08.jsonl 1 ["{\"op\":\"add\",\"id\":\"t18\",\"ts\":\"2026-08-09T18:00:00.000Z\",\"date\":\"2026-08-09\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":566.64,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-android-b-2026-09.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-09\",\"ts\":\"2026-09-01T10:00:00.000Z\",\"date\":\"2026-09-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-android-b-2026-10.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-10\",\"ts\":\"2026-10-01T12:00:00.000Z\",\"date\":\"2026-10-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-android-b-2026-11.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-11\",\"ts\":\"2026-11-01T14:00:00.000Z\",\"date\":\"2026-11-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-android-b-2026-12.jsonl 2 ["{\"op\":\"add\",\"id\":\"t28\",\"ts\":\"2026-12-15T18:00:00.000Z\",\"date\":\"2026-12-15\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_f\",\"amount\":95,\"note\":\"-refund\"}"]
+move tx-linux-a-2025-12.jsonl 1 ["{\"op\":\"add\",\"id\":\"t29\",\"ts\":\"2025-12-30T19:00:00.000Z\",\"date\":\"2025-12-30\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":123.45,\"note\":\"\"}"]
+move tx-linux-a-2026-01.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-01\",\"ts\":\"2026-01-01T11:00:00.000Z\",\"date\":\"2026-01-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-linux-a-2026-02.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-02\",\"ts\":\"2026-02-01T13:00:00.000Z\",\"date\":\"2026-02-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-linux-a-2026-03.jsonl 1 ["{\"op\":\"add\",\"id\":\"fixed-cat_r-2026-03\",\"ts\":\"2026-03-01T15:00:00.000Z\",\"date\":\"2026-03-01\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_r\",\"amount\":1500,\"note\":\"\"}"]
+move tx-linux-a-2026-04.jsonl 2 ["{\"op\":\"add\",\"id\":\"t9\",\"ts\":\"2026-04-15T19:00:00.000Z\",\"date\":\"2026-04-15\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_f\",\"amount\":15,\"note\":\"-refund\"}"]
+move tx-linux-a-2026-05.jsonl 1 ["{\"op\":\"add\",\"id\":\"t11\",\"ts\":\"2026-05-06T11:00:00.000Z\",\"date\":\"2026-05-06\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":466.65,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-linux-a-2026-06.jsonl 1 ["{\"op\":\"add\",\"id\":\"t13\",\"ts\":\"2026-06-07T13:00:00.000Z\",\"date\":\"2026-06-07\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_g\",\"amount\":499.98,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-linux-a-2026-07.jsonl 1 ["{\"op\":\"add\",\"id\":\"t15\",\"ts\":\"2026-07-08T15:00:00.000Z\",\"date\":\"2026-07-08\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":533.31,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-linux-a-2026-08.jsonl 2 ["{\"op\":\"add\",\"id\":\"t19\",\"ts\":\"2026-08-15T19:00:00.000Z\",\"date\":\"2026-08-15\",\"device\":\"x\",\"author\":\"Alex\",\"logged_by\":\"Me\",\"cat_id\":\"cat_f\",\"amount\":55,\"note\":\"-refund\"}"]
+move tx-linux-a-2026-09.jsonl 1 ["{\"op\":\"add\",\"id\":\"t21\",\"ts\":\"2026-09-01T11:00:00.000Z\",\"date\":\"2026-09-01\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_g\",\"amount\":599.97,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-linux-a-2026-10.jsonl 1 ["{\"op\":\"add\",\"id\":\"t23\",\"ts\":\"2026-10-02T13:00:00.000Z\",\"date\":\"2026-10-02\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":633.3,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-linux-a-2026-11.jsonl 1 ["{\"op\":\"add\",\"id\":\"t25\",\"ts\":\"2026-11-03T15:00:00.000Z\",\"date\":\"2026-11-03\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":666.63,\"note\":\"shop, \\\"big\\\"\"}"]
+move tx-linux-a-2026-12.jsonl 1 ["{\"op\":\"add\",\"id\":\"t27\",\"ts\":\"2026-12-04T17:00:00.000Z\",\"date\":\"2026-12-04\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_g\",\"amount\":699.96,\"note\":\"shop, \\\"big\\\"\"}"]
+{"op":"add","id":"ID","ts":"2026-12-01T00:00:00.000Z","date":"2026-12-01","device":"linux-x","author":"Me \"q\"","cat_id":"cat_g","amount":84.5,"note":"a\nb\u0001é"}
+{"op":"edit","id":"X","target_id":"T","ts":"2026-12-01T00:00:00.000Z","device":"dev","amount":900,"note":"n"}
+{
+  "month": "2026-12",
+  "income": 4200,
+  "updated_at": "2026-05-01T00:00:00.000Z",
+  "categories": [
+    {
+      "id": "cat_g",
+      "name": "Food",
+      "color": "#4CAF50",
+      "allocated": 550,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_r",
+      "name": "Rent",
+      "color": "#5C6BC0",
+      "allocated": 1500,
+      "rollover": false,
+      "fixed_recurring": true
+    }
+  ]
+}
+{
+  "month": "2027-02",
+  "income": 6500,
+  "updated_at": "X",
+  "categories": [
+    {
+      "id": "cat_housing",
+      "name": "Housing",
+      "color": "#6C7CF0",
+      "icon": "home",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_utilities",
+      "name": "Utilities",
+      "color": "#22B8CF",
+      "icon": "bolt",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": true
+    },
+    {
+      "id": "cat_groceries",
+      "name": "Groceries",
+      "color": "#34C38F",
+      "icon": "cart",
+      "allocated": 0,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_transport",
+      "name": "Transport",
+      "color": "#F5A524",
+      "icon": "car",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_dining",
+      "name": "Dining Out",
+      "color": "#EF5DA8",
+      "icon": "utensils",
+      "allocated": 0,
+      "rollover": true,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_household",
+      "name": "Household",
+      "color": "#C08B5C",
+      "icon": "sofa",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_fun",
+      "name": "Fun Money",
+      "color": "#9B7BF4",
+      "icon": "sparkles",
+      "allocated": 0,
+      "rollover": false,
+      "fixed_recurring": false
+    },
+    {
+      "id": "cat_savings",
+      "name": "Savings",
+      "color": "#2EC4B6",
+      "icon": "piggy",
+      "allocated": 0,
+      "rollover": true,
+      "fixed_recurring": false
+    }
+  ]
+}
+expr '45.20 + 12.80' = 58
+expr '3×4.99' = 14.97
+expr '(20+5)÷2' = 12.5
+expr '10+' = 10
+expr '−5+2' = -3
+expr '1..2' = null
+expr '5/0' = null
+expr '' = null
+expr '.5' = 0.5
+expr '12.' = 12
+expr '2*(3+4' = 14
+expr '0.1+0.2' = 0.3
+icon Groceries cart
+icon Mortgage home
+icon Household sofa
+icon Credit card card
+icon Education school
+icon Holiday gifts gift
+icon Car insurance car
+icon Personal care scissors
+icon Pets paw
+icon Kids baby
+icon Student loan school
+icon Textbooks school
+icon Classic car car
+icon Car loan card
+icon Random tag
+icon HOA fees home
+icon Cell phone phone
+ts 2026-12-14T14:22:00Z 1797258120000
+ts 2026-12-14T14:22:00.5+02:00 1797250920500
+ts nope 0
+ts 2026-12-14T24:00:00Z 1797292800000

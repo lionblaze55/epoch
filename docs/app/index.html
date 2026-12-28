@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- connect-src 'none': the page cannot make any network request. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'sha256-bMDV4FSx2vR4aU8TkaZAKl6aj/WkBPxXbdQowPjLx/o=' 'sha256-3es0lswJB23WxmOX8whGUMLSBrGyeRIRMUl4kXL8NE4=' 'sha256-KDaCzpAF2YhMJpjbZKo816I65dm8zvcwpnBbAGKCAcE=' 'sha256-U+y9+t9cehouKCnRle9LqlMu6mDFk5xahRo3sxt765M='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+        content="default-src 'none'; script-src 'sha256-2wgOgN6i5yGlj/qh9Nv/WX/tRXjR28hQIVuUZpy3+Cs=' 'sha256-3es0lswJB23WxmOX8whGUMLSBrGyeRIRMUl4kXL8NE4=' 'sha256-sZ++fGMUMPrwVcrBSNFG+tC3NzNpJsiS8CcBA1v/v4s=' 'sha256-Cp6d+po2smxv5JUt688g/86hqQ8s1eR3pyfRqi4E6w0='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Epoch</title>
@@ -724,12 +724,38 @@ svg.spark { width: 130px; height: 30px; display: block; }
   </div>
 
   <script>/*
- * Epoch budget core: shared, dependency-free logic.
- * UMD module: loaded with require() in the Node (tests) and as a plain
- * <script> in the renderer (exposed as window.BudgetCore) in the browser app.
+ * Epoch's shared budget logic, browser copy. Its twin is
+ * android/app/src/main/java/app/epoch/budget/core/Ledger.kt.
  *
- * The Android app ports this file line-for-line in core/Ledger.kt.
- * Any change to the file format or merge rules must be made in both places.
+ * THE TWO FILES MUST GIVE IDENTICAL RESULTS. Phones and browsers read and write the same files, so if
+ * the two copies disagree, two people looking at the same budget see different numbers. Every function
+ * here has a twin with the same name in Ledger.kt, in the same order. When you change one, change the
+ * other the same way, then run the parity check (test/parity.js explains it), which compares both
+ * against test/golden/.
+ *
+ * This file has no dependencies and never touches storage or the page. It only turns file contents into
+ * results, which is what makes it easy to test. It is loaded two ways: as a plain <script> in the page
+ * (it becomes window.BudgetCore, called C in store.js and app.js) and with require() in Node for the
+ * tests. All money is whole cents; nothing here does arithmetic on fractions of a cent.
+ *
+ * Contents, in order (search for the "// ─────" banners):
+ *   constants         limits, icon names and the rules for guessing an icon from a name
+ *   file names        plan-YYYY-MM.json, tx-<device>-YYYY-MM.jsonl, Syncthing conflict copies
+ *   dates             months, days, timestamps
+ *   money             cents <-> text
+ *   keypad            the calculator behind Quick add (45.20+12.80, 3×4.99)
+ *   plans             reading, tidying and writing plan files
+ *   events            reading log lines, the merge rules, building add / edit / delete events
+ *   month view        computeMonthView: everything the screens show for one month
+ *   devices           who has written to the folder, and moving an old device's lines
+ *   undo              the events that take back the last change
+ *   backup & restore  what a restore would add, and reading/writing zip files
+ *   year view         computeYearView: the year at a glance, averages and trends
+ *   CSV export        the two spreadsheet exports
+ *   the return {...} at the bottom lists everything other files may use
+ *
+ * Further reading: docs/wiki/How-Sync-Works.md (merge rules), Budget-Maths.md (the sums),
+ * File-Format.md (the files), Changing-and-Extending.md (how to add to this safely).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -798,6 +824,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     ['work', ['business', 'work', 'office']],
     ['receipt', ['bill', 'misc']]
   ];
+  /** Picks an icon for a category from words in its name ("Car insurance" → shield). Used when a plan doesn't say which icon; falls back to "tag". */
   function guessIcon(name) {
     const lower = String(name || '').toLowerCase();
     const words = lower.split(/[^a-z0-9]+/).filter(Boolean);
@@ -812,6 +839,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
     return 'tag';
   }
+  /** The category's own icon if it names a known one, otherwise a guess from its name. */
   function resolveIcon(cat) { return cat.icon && ICON_KEYS.indexOf(cat.icon) !== -1 ? cat.icon : guessIcon(cat.name); }
   const UNCATEGORIZED_ID = '__uncategorized__';
   const UNCATEGORIZED_COLOR = '#6B7280';
@@ -821,6 +849,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   // ───────────────────────── file names ─────────────────────────
   function isConflictFile(name) { return name.indexOf('.sync-conflict-') !== -1; }
 
+  /** "tx-<device>-<YYYY-MM>.jsonl" → its device and month, or null if the name isn't a log (conflict copies aren't). */
   function parseTxFileName(name) {
     if (isConflictFile(name)) return null;
     const m = TX_FILE_RE.exec(name);
@@ -828,6 +857,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return { device: m[1], month: m[2] };
   }
 
+  /** "plan-<YYYY-MM>.json" → its month, or null if the name isn't a plan file (conflict copies aren't). */
   function parsePlanFileName(name) {
     if (isConflictFile(name)) return null;
     const m = PLAN_FILE_RE.exec(name);
@@ -835,9 +865,12 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return { month: m[1] };
   }
 
+  /** The plan file's name for a month. */
   function planFileName(month) { return 'plan-' + month + '.json'; }
+  /** A device's log file name for a month. */
   function txFileName(deviceId, month) { return 'tx-' + deviceId + '-' + month + '.jsonl'; }
 
+  /** Makes a string safe to use in a file name as a device id: lowercase letters, digits and dashes, at most 40 characters. */
   function sanitizeDeviceId(raw) {
     const s = String(raw || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
     return s.length ? s.slice(0, 40) : 'device';
@@ -845,30 +878,40 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   // ───────────────────────── dates & months ─────────────────────────
   function pad(n, w) { let s = String(n); while (s.length < w) s = '0' + s; return s; }
+  /** True for a "YYYY-MM" string with a real month. */
   function isValidMonth(m) { return typeof m === 'string' && MONTH_RE.test(m); }
+  /** How many days the month has (28 to 31). */
   function daysInMonth(month) {
     const y = Number(month.slice(0, 4)); const mo = Number(month.slice(5, 7));
     return new Date(Date.UTC(y, mo, 0)).getUTCDate();
   }
+  /** True for a "YYYY-MM-DD" string that is a real calendar date. */
   function isValidDate(d) {
     if (typeof d !== 'string') return false;
     const m = DATE_RE.exec(d);
     if (!m) return false;
     return Number(m[3]) <= daysInMonth(m[1] + '-' + m[2]);
   }
+  /** The month `delta` months after (or, if negative, before) the given one. */
   function shiftMonth(month, delta) {
     const idx = Number(month.slice(0, 4)) * 12 + (Number(month.slice(5, 7)) - 1) + delta;
     const y = Math.floor(idx / 12);
     return pad(y, 4) + '-' + pad(idx - y * 12 + 1, 2);
   }
+  /** The month before. */
   function prevMonth(month) { return shiftMonth(month, -1); }
+  /** The month after. */
   function nextMonth(month) { return shiftMonth(month, 1); }
+  /** "2026-12-05" → "2026-12". */
   function monthOfDate(date) { return date.slice(0, 7); }
+  /** Today (or the given moment) as "YYYY-MM-DD" in the device's own time zone. */
   function localDateISO(now) {
     const d = now || new Date();
     return pad(d.getFullYear(), 4) + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2);
   }
+  /** The current month as "YYYY-MM" in the device's own time zone. */
   function localMonth(now) { return localDateISO(now).slice(0, 7); }
+  /** The current moment as an ISO timestamp in UTC, as written into every event. */
   function nowTs(now) { return (now || new Date()).toISOString(); }
   const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
   /**
@@ -877,6 +920,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
    */
   // Sorting compares the same timestamp strings many times; parse each one once.
   const tsCache = new Map();
+  /** An event timestamp as milliseconds since 1970, or 0 if it isn't a strict ISO timestamp. Cached, because sorting calls it a lot. */
   function tsMillis(ts) {
     if (typeof ts !== 'string') return 0;
     let v = tsCache.get(ts);
@@ -888,6 +932,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return v;
   }
 
+  /** The uncached parser behind tsMillis. */
   function tsMillisRaw(ts) {
     if (typeof ts !== 'string') return 0;
     const m = TS_RE.exec(ts);
@@ -902,6 +947,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   }
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
+  /** "2026-12" → "December 2026". */
   function monthLabel(month) { return MONTH_NAMES[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4); }
 
   /** Fraction of the month elapsed for pacing: past = 1, future = 0, current = day/days. */
@@ -915,6 +961,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   // ───────────────────────── money ─────────────────────────
   function toCents(n) { const v = Number(n); return Number.isFinite(v) ? Math.round(v * 100) : 0; }
+  /** Cents → a plain number of dollars (only for writing JSON; all sums are done in cents). */
   function centsToNumber(c) { return c / 100; }
   /** Plain decimal string for files: 8450 → "84.5", 90000 → "900", 8455 → "84.55". */
   function centsToJson(c) {
@@ -926,6 +973,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     else s = whole + '.' + pad(frac, 2);
     return (neg ? '-' : '') + s;
   }
+  /** Cents → "$1,234.56" (or "-$5.00"), the way amounts are shown everywhere. */
   function formatMoney(cents) {
     const neg = cents < 0; const a = Math.abs(cents);
     const whole = Math.floor(a / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -1023,6 +1071,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     };
   }
 
+  /** A string as a JSON string literal, quotes included. */
   function jsonString(s) { return JSON.stringify(String(s)); }
 
   /** Deterministic plan serialisation (fixed key order, 2-space indent, trailing newline). */
@@ -1053,9 +1102,11 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return lines.join('\n') + '\n';
   }
 
+  /** A category name → a short id-safe word ("Dining Out" → "dining_out"). */
   function slug(name) {
     return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'category';
   }
+  /** n random hex digits (for new category and device ids). */
   function randomHex(n) {
     let s = '';
     for (let k = 0; k < n; k++) s += Math.floor(Math.random() * 16).toString(16);
@@ -1068,6 +1119,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return id;
   }
 
+  /** The categories a brand-new plan starts with. */
   function starterCategories() {
     const defs = [
       ['cat_housing', 'Housing', '#6C7CF0', 'home', false, true],
@@ -1084,6 +1136,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     });
   }
 
+  /** An empty plan for a month, stamped with the current time. */
   function newPlan(month, categories, incomeCents, now) {
     return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [] };
   }
@@ -1122,6 +1175,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return out;
   }
 
+  /** The one order every device applies events in: by timestamp, then file name, then line number. This is what makes merging give the same result everywhere. */
   function compareEntries(a, b) {
     const ta = tsMillis(a.ev.ts); const tb = tsMillis(b.ev.ts);
     if (ta !== tb) return ta < tb ? -1 : 1;
@@ -1129,15 +1183,19 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return a.line - b.line;
   }
 
+  /** True if an "add" line has everything a transaction needs. Invalid lines are ignored, never fatal. */
   function validAdd(ev) {
     return typeof ev.id === 'string' && ev.id.length > 0 && isValidDate(ev.date) &&
       typeof ev.cat_id === 'string' && ev.cat_id.length > 0 &&
       typeof ev.amount === 'number' && Number.isFinite(ev.amount);
   }
+  /** True if an "edit" or "delete" line says which entry it's about. */
   function validTarget(ev) { return typeof ev.target_id === 'string' && ev.target_id.length > 0; }
 
   /**
-   * Merges events from all device files into live transactions.
+   * Replays every device's events in one agreed order (see compareEntries) and returns the transactions
+   * that are left. The rules: the first "add" for an id wins, edits apply in order, and a delete always
+   * wins, whatever order it arrives in.
    * Returns { transactions, allIds:Set (every add id ever seen, deleted or not), invalid }.
    */
   function mergeEvents(entries) {
@@ -1204,6 +1262,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return { transactions: transactions, allIds: new Set(adds.keys()), invalid: invalid };
   }
 
+  /** Builds an "add" event (a new expense or refund). `logged_by` is kept only when someone else entered it. */
   function makeAddEvent(o) {
     const ev = {
       op: 'add', id: o.id || uuidv4(), ts: o.ts || nowTs(), date: o.date, device: o.device,
@@ -1213,6 +1272,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
     return ev;
   }
+  /** Builds an "edit" event. Only the fields that are given are changed; the rest of the entry is left alone. */
   function makeEditEvent(o) {
     const ev = { op: 'edit', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
     if (o.date !== undefined) ev.date = o.date;
@@ -1222,6 +1282,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     if (o.author !== undefined) ev.author = o.author;
     return ev;
   }
+  /** Builds a "delete" event for an entry. */
   function makeDeleteEvent(o) {
     return { op: 'delete', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
   }
@@ -1245,6 +1306,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return '{' + parts.join(',') + '}';
   }
 
+  /** The id a one-tap fixed bill gets: "fixed-<category>-<month>". */
   function fixedStampBase(catId, month) { return 'fixed-' + catId + '-' + month; }
   /** Deterministic id so two devices stamping offline collapse into one transaction. */
   function nextFixedStampId(catId, month, allIds) {
@@ -1254,14 +1316,6 @@ svg.spark { width: 130px; height: 30px; display: block; }
   }
 
   // ───────────────────────── month view ─────────────────────────
-  /**
-   * loader: {
-   *   plan(month)   -> { plan: rawJson|null, error: string|null }
-   *   events(month) -> { entries, malformed, partialTail, files:[names] }
-   *   planMonths()  -> array of months that have a plan file
-   * }
-   * All money in the result is integer cents.
-   */
   /** A copy of a plan, used as-is for a later month that has no plan of its own. */
   function inheritPlan(src, month) {
     return {
@@ -1270,6 +1324,15 @@ svg.spark { width: 130px; height: 30px; display: block; }
     };
   }
 
+  /**
+   * loader: {
+   *   plan(month)   -> { plan: rawJson|null, error: string|null }
+   *   events(month) -> { entries, malformed, partialTail, files:[names] }
+   *   planMonths()  -> array of months that have a plan file
+   * }
+   * All money in the result is integer cents.
+   */
+  /** Everything the screens need for one month, worked out from the raw files: the plan (or the one it inherits), each category with its carry-over, spending and status, the merged transactions, per-person totals, the forecast and any warnings. The loader supplies file contents; nothing here touches storage. */
   function computeMonthView(month, loader, now) {
     const dataMemo = new Map();
     const envMemo = new Map();
@@ -1649,6 +1712,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   // A minimal zip, so a backup is one ordinary file any computer can open. Written uncompressed
   // (budget files are tiny); read with or without compression, since Android writes compressed ones.
   let crcTable = null;
+  /** The CRC-32 checksum zip files need for each entry. */
   function crc32(bytes) {
     if (!crcTable) {
       crcTable = new Uint32Array(256);
@@ -1854,19 +1918,23 @@ svg.spark { width: 130px; height: 30px; display: block; }
   // CRLF line endings, amounts as plain numbers so they add up. Text that a spreadsheet would treat
   // as a formula (starting with = + - @) gets a leading apostrophe.
   const CSV_BOM = '\uFEFF';
+  /** A text cell for a CSV file: quoted when needed, and with a leading apostrophe if a spreadsheet would treat it as a formula. */
   function csvText(v) {
     let s = v === null || v === undefined ? '' : String(v);
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
+  /** Cents → a plain decimal like "84.50" for a CSV cell, so spreadsheets can add it up. Empty for null. */
   function csvAmount(cents) {
     if (cents === null || cents === undefined) return '';
     const neg = cents < 0; const a = Math.abs(cents);
     return (neg ? '-' : '') + Math.floor(a / 100) + '.' + pad(a % 100, 2);
   }
+  /** Rows → CSV text: UTF-8 byte-order mark first, commas between cells, CRLF line endings. */
   function csvJoin(rows) { return CSV_BOM + rows.map(function (r) { return r.join(','); }).join('\r\n') + '\r\n'; }
 
+  /** The transactions export: one row per transaction. */
   function transactionsCsv(txs) {
     const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID']];
     txs.forEach(function (t) {
@@ -1875,6 +1943,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return csvJoin(rows);
   }
 
+  /** The year summary export: one row per category, one column per month, then totals. */
   function yearCsv(y) {
     const head = ['Category'].concat(MONTH_SHORT.map(function (s) { return s + ' ' + y.year; }), ['Total', 'Monthly average', 'Budget']);
     const rows = [head];
@@ -1947,6 +2016,19 @@ svg.spark { width: 130px; height: 30px; display: block; }
  *  - Every write goes through a Web Lock, so two tabs can never interleave appends to this
  *    device's log. createWritable() writes to a swap file and swaps it in on close(), so
  *    Syncthing never sees a half-written file.
+ *
+ * This file is the only one that touches the folder. app.js calls the functions in the object at the
+ * bottom (window.EpochStore, called `api` there); core.js does the thinking and never sees a file handle.
+ * Its Android twin is data/SyncFolder.kt + data/BudgetRepository.kt + data/SettingsStore.kt.
+ *
+ * Contents, in order:
+ *   IndexedDB key/value store   remembers the folder handle between visits
+ *   state                       settings in localStorage, the device id, the file cache, scan and loaders
+ *   year, export                loadYear, exportCsv
+ *   writes                      appendEvent (this device's log only), devices, absorbDevice, writePlan
+ *   polling                     notices when Syncthing changes the folder
+ *   public API                  everything app.js may call: setup, loading, saving, add/edit/delete, undo,
+ *                               backup and restore, fixed bills, people
  */
 (function (root) {
   'use strict';
@@ -1972,6 +2054,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   const idbGet = (k) => idb('readonly', (s) => s.get(k)).catch(() => null);
   const idbSet = (k, v) => idb('readwrite', (s) => s.put(v, k)).catch(() => null);
 
+  /** Reads (one argument) or writes (two) a localStorage value, quietly doing nothing where storage is blocked. */
   function ls(k, v) {
     try {
       if (v === undefined) return localStorage.getItem(k);
@@ -1980,6 +2063,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return null;
   }
 
+  /** "windows", "macos", "linux"... for the start of a new device id. */
   function platformSlug() {
     const p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '').toLowerCase();
     if (p.indexOf('win') !== -1) return 'windows';
@@ -1989,6 +2073,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return 'web';
   }
 
+  /** This browser's device id, made up once and kept in localStorage. It names the log files this browser writes. */
   function deviceId() {
     let id = ls(LS.device);
     if (!id) {
@@ -2009,6 +2094,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   const supported = () => typeof root.showDirectoryPicker === 'function';
 
+  /** The settings the page needs: your name, the device id, the folder's name and the app version. */
   function config() {
     return {
       author: ls(LS.author) || '',
@@ -2019,11 +2105,13 @@ svg.spark { width: 130px; height: 30px; display: block; }
     };
   }
 
+  /** Runs fn while holding the "epoch-write" Web Lock, so two tabs of the page never write at the same time. */
   async function withLock(fn) {
     if (navigator.locks && navigator.locks.request) return navigator.locks.request('epoch-write', fn);
     return fn();
   }
 
+  /** The connected folder handle, or an error if no folder is connected yet. */
   function requireDir() {
     if (!dir) throw new Error('No budget folder connected');
     return dir;
@@ -2053,6 +2141,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return names;
   }
 
+  /** A cheap fingerprint of the folder (names, sizes, modified times) without reading any file. Polling compares it with the last scan to notice changes. */
   async function signature() {
     const d = requireDir();
     const parts = [];
@@ -2065,8 +2154,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return parts.sort().join('|');
   }
 
+  /** The cached text of a file, or null if it isn't there. */
   function textOf(name) { const c = cache.get(name); return c ? c.text : null; }
 
+  /** A month's plan from the cache: { plan, error }. Both null means there is no plan file. */
   function readPlanSync(month) {
     const text = textOf(C.planFileName(month));
     if (text === null || !text.trim()) return { plan: null, error: null };
@@ -2075,6 +2166,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
   }
 
+  /** Scans the folder and returns a loader the core can use (see computeMonthView in core.js), backed by the cache. */
   async function makeLoader() {
     const names = await scan();
     const loader = {
@@ -2097,6 +2189,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return { names: names, loader: loader };
   }
 
+  /** Everything for one month, fresh from the folder. This is what the screens are drawn from. */
   async function loadView(month) {
     const { names, loader } = await makeLoader();
     const view = C.computeMonthView(month, loader, new Date());
@@ -2104,6 +2197,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return view;
   }
 
+  /** The year view, fresh from the folder. */
   async function loadYear(year) {
     const { loader } = await makeLoader();
     return C.computeYearView(year, loader, new Date());
@@ -2162,6 +2256,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     await w.close();
   }
 
+  /** Adds one event to THIS browser's log for a month. The only way spending is ever written. */
   async function appendEvent(month, ev) {
     const name = C.txFileName(deviceId(), month);
     await withLock(() => appendLinesUnlocked(name, C.serializeEvent(ev)));
@@ -2199,6 +2294,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     });
   }
 
+  /** Replaces a month's plan file. The browser writes to a temporary file and swaps it in, so Syncthing never sees half a plan. */
   async function writePlan(plan) {
     await withLock(async () => {
       const fh = await requireDir().getFileHandle(C.planFileName(plan.month), { create: true });
@@ -2208,12 +2304,15 @@ svg.spark { width: 130px; height: 30px; display: block; }
     });
   }
 
+  /** Throws unless d is a real YYYY-MM-DD date. */
   function assertDate(d) { if (!C.isValidDate(d)) throw new Error('Invalid date'); }
+  /** Throws unless c is a whole, non-zero, sane number of cents. */
   function assertCents(c) { if (!Number.isInteger(c) || c === 0 || Math.abs(c) > 1e11) throw new Error('Invalid amount'); }
 
   // ───────────── polling (hot reload when Syncthing changes files) ─────────────
   function notify() { listeners.forEach((cb) => { try { cb(); } catch (e) { /* ignore */ } }); }
 
+  /** Checks the folder's signature every few seconds while the page is visible, and notifies when Syncthing has changed something. */
   function startPolling() {
     stopPolling();
     pollTimer = setInterval(async () => {
@@ -2224,9 +2323,11 @@ svg.spark { width: 130px; height: 30px; display: block; }
       } catch (e) { notify(); }
     }, POLL_MS);
   }
+  /** Stops the polling timer. */
   function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && dir) notify(); });
 
+  /** How many plan and log files a folder holds, shown when choosing a folder. */
   async function countFiles(d) {
     let planFiles = 0, txFiles = 0;
     for await (const [name, h] of d.entries()) {
@@ -2456,7 +2557,42 @@ svg.spark { width: 130px; height: 30px; display: block; }
 })(typeof self !== 'undefined' ? self : this);
 </script>
 <script>'use strict';
-/* Epoch browser UI: vanilla JS, no framework. All file I/O goes through window.EpochStore (store.js). */
+/*
+ * Epoch's browser page: every screen, in plain JavaScript with no framework.
+ *
+ * How it fits together:
+ *   - core.js (C) does all the budget thinking; store.js (api) does all the reading and writing.
+ *     This file only draws things and reacts to clicks.
+ *   - `state` (just below) holds everything the page currently knows. state.snap is the month as last
+ *     read from the folder (see computeMonthView in core.js); state.draft is the Plan screen's copy being
+ *     edited.
+ *   - Screens are rebuilt from state rather than patched: change state, then call the render function.
+ *     The exception is the Plan screen, which keeps its rows (state.rowEls) so typing isn't interrupted.
+ *   - Elements are made with h('tag', {attrs}, children...). Icons come from ic(name). There are no
+ *     templates and no build step; index.html holds the fixed shell (sidebar, dialogs, Quick add).
+ *   - After anything is saved, reload() reads the month again and redraws, so the screen always shows
+ *     what is really in the folder.
+ *
+ * Contents, in order (search for the "// ─────" banners):
+ *   state, small helpers     formatting, plural(), money()
+ *   DOM helpers              h(), s(), ic(), chip(), avatar(), paceBar(), toast() and Undo
+ *   donut                    the SVG donut chart
+ *   loading & navigation     reload(), applySnapshot(), setMonth(), setView()
+ *   chrome                   the frame around the views, and the warning banners
+ *   INSIGHTS                 the Month view and its cards
+ *   INSIGHTS: YEAR           the Year view and its cards
+ *   CSV export               downloadCsv()
+ *   ACTIVITY                 the transaction list, search and filters
+ *   PLAN                     the plan editor: rows, sliders, autosave, fixed bills
+ *   dialogs                  edit, delete confirmation, icon and colour picker, confirmBox()
+ *   SETTINGS                 the settings rows
+ *   backup & restore, devices
+ *   QUICK ADD                the keypad panel and keyboard shortcuts
+ *   gate                     setup / reconnect / unsupported-browser screens, and init()
+ *
+ * The Android app has the same screens in ui/*.kt. Wording and behaviour should match; see
+ * docs/wiki/Code-Tour.md for which file is which, and Changing-and-Extending.md for recipes.
+ */
 (function () {
   const C = window.BudgetCore;
   const api = window.EpochStore;
@@ -2497,6 +2633,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   // ───────────────────────── DOM helpers ─────────────────────────
   const $ = (sel) => document.querySelector(sel);
+  /** Builds an HTML element: h('div', { class: 'card', onclick: fn }, child, 'text', [more]). Attributes starting with "on" are event handlers; `style` takes an object; null children are skipped. Nearly all of the page is built with this. */
   function h(tag, attrs) {
     const el = document.createElement(tag);
     if (attrs) {
@@ -2515,12 +2652,14 @@ svg.spark { width: 130px; height: 30px; display: block; }
     for (let i = 2; i < arguments.length; i++) append(el, arguments[i]);
     return el;
   }
+  /** Adds a child to an element; accepts a node, a string, or a (nested) array of them, and ignores null. */
   function append(el, kid) {
     if (kid === null || kid === undefined || kid === false) return;
     if (Array.isArray(kid)) { kid.forEach((k) => append(el, k)); return; }
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
   const SVGNS = 'http://www.w3.org/2000/svg';
+  /** Builds an SVG element, the same way h() builds HTML ones. */
   function s(tag, attrs, text) {
     const el = document.createElementNS(SVGNS, tag);
     if (attrs) for (const k of Object.keys(attrs)) {
@@ -2537,6 +2676,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   const fmtShort = (c) => { const v = Math.abs(c) / 100; const sgn = c < 0 ? '-' : ''; return v >= 10000 ? sgn + '$' + (v / 1000).toFixed(1) + 'k' : sgn + '$' + Math.round(v).toLocaleString('en-US'); };
   const money = (c, cls) => h('span', { class: 'money num' + (cls ? ' ' + cls : '') }, fmt(c));
   const centsToField = (c) => (c / 100).toFixed(2);
+  /** Text typed into a money box ("1,250.5") → cents, or null if it isn't an amount. */
   function parseMoneyField(str) {
     const v = C.evalExpression(String(str || '').replace(/\$/g, ''));
     return v === null ? null : C.toCents(v);
@@ -2545,14 +2685,17 @@ svg.spark { width: 130px; height: 30px; display: block; }
   const pctText = (p) => (Math.round(p * 10) / 10).toFixed(1).replace(/\.0$/, '');
   const plural = (n, w) => n + ' ' + (n === 1 ? w : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's');
 
+  /** The rounded square with a category's icon, tinted with its colour. */
   function chip(icon, color, size) {
     const cls = 'chip-ic' + (size === 'sm' ? ' sm' : size === 'lg' ? ' lg' : '');
     return h('span', { class: cls, style: { '--c': color } }, ic(icon, size === 'sm' ? 15 : size === 'lg' ? 22 : 18));
   }
+  /** A stable colour for a person, picked from their name. */
   function avatarColor(name) {
     let x = 0; for (let i = 0; i < name.length; i++) x = (x * 31 + name.charCodeAt(i)) >>> 0;
     return AVATAR_COLORS[x % AVATAR_COLORS.length];
   }
+  /** The round badge with a person's initial. */
   function avatar(name, small) {
     const n = (name || '?').trim();
     return h('span', { class: 'avatar' + (small ? ' sm' : ''), style: { background: avatarColor(n) }, title: n }, n.charAt(0).toUpperCase());
@@ -2574,12 +2717,14 @@ svg.spark { width: 130px; height: 30px; display: block; }
         avatar(n, true), n === state.config.author ? n + ' (you)' : n)), extra || null);
   }
 
+  /** The small "On track" / "Ahead of pace" / "Over" label for a category. */
   function statusPill(c) {
     if (c.status === 'over') return h('span', { class: 'pill over' }, ic('alert', 12), 'Over');
     if (c.status === 'ahead') return h('span', { class: 'pill ahead' }, ic('trending', 12), 'Ahead of pace');
     if (c.fixed_recurring && c.fixedStamped) return h('span', { class: 'pill neutral' }, ic('check', 12), 'Paid');
     return h('span', { class: 'pill ok' }, ic('checkCircle', 12), 'On track');
   }
+  /** A progress bar: `frac` is how full it is; `elapsed` (0 to 1, or null) draws the thin line showing how much of the month has passed. */
   function paceBar(frac, elapsed, status, color, thick) {
     return h('div', { class: 'bar' + (thick ? ' thick' : '') },
       h('div', { class: 'bar-fill ' + (status || ''), style: { width: Math.min(100, Math.max(0, frac * 100)) + '%', background: color || 'var(--accent)' } }),
@@ -2593,6 +2738,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       svg.append(s('path', { d, fill: 'none', stroke: c, 'stroke-width': 7, 'stroke-linecap': 'round' })));
     return svg;
   }
+  /** Fills in the icons and logo for markup written directly in index.html (elements with data-ic or class logo-slot). */
   function hydrateStatic(root) {
     root.querySelectorAll('[data-ic]').forEach((el) => { if (!el.firstChild || el.dataset.icDone !== '1') { el.replaceChildren(ic(el.dataset.ic, 18)); el.dataset.icDone = '1'; } });
     root.querySelectorAll('.logo-slot').forEach((el) => { if (!el.firstChild) el.append(logoMark(Number(el.dataset.size) || 30)); });
@@ -2611,6 +2757,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   }
 
   const UNDO_MS = 7000;
+  /** Takes back the last change (the Undo button on a toast or on the Quick add confirmation). */
   async function runUndo(action) {
     $('#toast').hidden = true;
     jotFlash('');
@@ -2658,6 +2805,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return h('div', { class: 'donut-wrap' }, svgEl);
   }
 
+  /** A plan as donut segments: one per category plus "Unallocated" if income isn't all assigned. */
   function planSegments(plan) {
     const alloc = plan.categories.reduce((a, c) => a + c.allocatedCents, 0);
     const segs = plan.categories.map((c) => ({ id: c.id, label: c.name, value: c.allocatedCents, color: c.color }));
@@ -2670,6 +2818,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   const isDirty = () => state.draftVersion !== state.savedVersion;
   const planKey = (p) => (p ? JSON.stringify({ m: p.month, i: p.incomeCents, c: p.categories }) : null);
 
+  /** Reads the month from the folder again and redraws. Called after every save, when the store reports a change, and when the tab becomes visible. */
   async function reload() {
     if (!state.config) return;
     try {
@@ -2679,6 +2828,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
   }
 
+  /** Takes a freshly loaded month and updates the screen. It leaves the Plan screen's unsaved edits alone, so a sync arriving while you type doesn't wipe them. */
   function applySnapshot(snap) {
     if (snap.month !== state.month) return;
     state.snap = snap;
@@ -2696,6 +2846,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     if (dot) { dot.classList.add('pulse'); setTimeout(() => dot.classList.remove('pulse'), 700); }
   }
 
+  /** Switches to another month (saving any unsaved plan edits first). */
   async function setMonth(m) {
     await flushSave();
     state.month = m;
@@ -2706,6 +2857,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     await reload();
   }
 
+  /** Switches between Insights, Plan, Activity and Settings (saving any unsaved plan edits first). */
   async function setView(v) {
     if (state.view === 'plan' && v !== 'plan') await flushSave();
     state.view = v;
@@ -2716,6 +2868,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     renderView();
   }
 
+  /** Draws the current view. */
   function renderView() {
     if (state.view === 'plan') renderPlan();
     else if (state.view === 'insights') renderInsights();
@@ -2733,6 +2886,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return snap.month < C.localMonth() ? 'Closed month' : 'Upcoming';
   }
 
+  /** Draws everything around the views: the month label, the avatar and who-menu, the sidebar and the privacy eye. */
   function renderChrome() {
     $('#monthLabel').textContent = C.monthLabel(state.month);
     $('#monthSub').textContent = monthSub(state.snap);
@@ -2755,6 +2909,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     sl.title = 'Folder: ' + cfg.folderName + '. Checks for Syncthing changes every few seconds.';
   }
 
+  /** Draws the warning banners at the top: conflict copies, unreadable lines, a corrupt plan, lost folder access. */
   function renderBanners(extraError) {
     const b = $('#banners');
     b.replaceChildren();
@@ -2818,240 +2973,6 @@ svg.spark { width: 130px; height: 30px; display: block; }
       h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories'), h('span', { class: 'spacer' }),
         h('label', { class: 'sort-label' }, ic('sliders', 14), 'Sort', sortSelect)),
       list.length ? h('div', { class: 'grid-3' }, list.map((c) => categoryCard(c, snap))) : h('p', { class: 'muted' }, 'No categories in this month’s plan.')));
-  }
-
-  // ───────────────────────── INSIGHTS: YEAR ─────────────────────────
-  const shownYear = () => state.year || Number(state.month.slice(0, 4));
-
-  function setInsightMode(mode) {
-    state.insightMode = mode;
-    try { localStorage.setItem('epoch.insightMode', mode); } catch (e) { /* private mode */ }
-    renderInsights();
-  }
-
-  /** Month / Year switch at the top of Insights, with the year arrows and export in Year mode. */
-  function insightModeBar() {
-    const y = shownYear();
-    const thisYear = Number(C.localMonth().slice(0, 4));
-    return h('div', { class: 'mode-bar', id: 'insightMode' },
-      h('div', { class: 'seg big' },
-        h('button', { class: state.insightMode === 'month' ? 'active' : '', id: 'modeMonth', onclick: () => setInsightMode('month') }, ic('calendar', 14), 'Month'),
-        h('button', { class: state.insightMode === 'year' ? 'active' : '', id: 'modeYear', onclick: () => setInsightMode('year') }, ic('barChart', 14), 'Year')),
-      state.insightMode === 'year' ? [
-        h('div', { class: 'year-nav' },
-          h('button', { class: 'icon-btn', title: 'Previous year', id: 'yearPrev', onclick: () => { state.year = y - 1; renderInsights(); } }, ic('left', 18)),
-          h('b', { id: 'yearLabel' }, String(y)),
-          h('button', { class: 'icon-btn', title: 'Next year', id: 'yearNext', disabled: y >= thisYear, onclick: () => { state.year = y + 1; renderInsights(); } }, ic('right', 18))),
-        h('span', { class: 'spacer' }),
-        h('button', { class: 'btn small', id: 'exportYear', onclick: () => downloadCsv('summary', y + '-01') }, ic('sheet', 15), 'Export ' + y)
-      ] : null);
-  }
-
-  /** Year mode: works the year out in the background (it reads up to a year of files), then draws it. */
-  function renderYear(root) {
-    const year = shownYear();
-    const d = state.yearData;
-    if (d.view && d.year === year && d.snap === state.snap) { yearBody(root, d.view); return; }
-    if (d.view && d.year === year) yearBody(root, d.view); // slightly stale: show it while refreshing
-    else root.append(h('div', { class: 'card muted', id: 'yearLoading' }, 'Adding up ' + year + '…'));
-    if (d.loading) return;
-    d.loading = true;
-    const snap = state.snap;
-    api.loadYear(year).then((view) => {
-      state.yearData = { year: year, snap: snap, view: view, loading: false, error: null };
-    }, (e) => {
-      state.yearData = { year: year, snap: snap, view: null, loading: false, error: e.message };
-      toast(e.message, true);
-    }).then(() => { if (state.view === 'insights' && state.insightMode === 'year') renderInsights(); });
-  }
-
-  function yearBody(root, y) {
-    const shown = y.months.filter((m) => m.hasData);
-    if (!shown.length) {
-      root.append(emptyState('barChart', 'Nothing in ' + y.year + ' yet',
-        y.isCurrentYear || y.year > Number(C.localMonth().slice(0, 4)) ? 'Plan a month or add some spending and the year fills in here.'
-          : 'There’s no plan or spending in this year’s files.',
-        [h('button', { class: 'btn', onclick: () => setInsightMode('month') }, ic('calendar', 16), 'Back to the month')]));
-      return;
-    }
-    root.append(yearHero(y));
-    root.append(h('div', { class: 'grid-2 split' }, yearChartCard(y), yearTrendsCard(y)));
-    const named = y.people.filter((p) => p.name);
-    if (named.length >= 2) root.append(yearPeopleCard(y, named));
-    root.append(yearCategoriesCard(y));
-  }
-
-  function yearHero(y) {
-    const t = y.totals;
-    const live = y.months.filter((m) => m.hasData && m.state !== 'future');
-    const biggest = live.reduce((b, m) => (!b || m.spent > b.spent ? m : b), null);
-    const frac = t.budget > 0 ? t.spent / t.budget : 0;
-    const left = y.months.filter((m) => m.state === 'future').length + (y.months.some((m) => m.state === 'current') ? 1 : 0);
-    return h('div', { class: 'card hero', id: 'yearHero' },
-      h('div', null,
-        h('div', { class: 'hero-label' }, ic('barChart', 16), 'Spent in ' + y.year + (y.isCurrentYear ? ' so far' : '')),
-        h('div', { class: 'hero-amount money' }, fmt(t.spent)),
-        t.budget > 0 ? h('div', { class: 'hero-of' }, 'of ', h('b', { class: 'money' }, fmt(t.budget)), ' budgeted across ' + plural(y.months.filter((m) => m.hasPlan).length, 'month')) : h('div', { class: 'hero-of' }, 'No plans this year'),
-        t.budget > 0 ? h('div', { class: 'bar thick' }, h('div', { class: 'bar-fill' + (frac > 1 ? ' over' : ''), style: { width: Math.min(100, frac * 100) + '%', background: 'linear-gradient(90deg, #7C8CFF, #A78BFA)' } })) : null,
-        h('div', { class: 'hero-scale' },
-          h('span', null, plural(y.completeMonths, 'finished month') + (left > 0 && y.isCurrentYear ? ' · ' + plural(left, 'month') + ' to go' : '')),
-          t.budget > 0 ? h('span', null, Math.round(frac * 100) + '% of the budget used') : h('span'))),
-      h('div', { class: 'hero-stats' },
-        stat('Average month', 'calendar', y.avgMonthly !== null ? money(y.avgMonthly) : h('span', null, '—'), '',
-          y.avgMonthly !== null ? 'over ' + plural(y.completeMonths, 'finished month') : 'once a month is finished'),
-        stat('Biggest month', 'up', biggest ? money(biggest.spent) : h('span', null, '—'), '', biggest ? C.monthLabel(biggest.month) : ''),
-        stat('Income', 'piggy', money(t.income), '', t.income > 0 ? 'from this year’s plans' : 'no income in the plans'),
-        t.income > 0
-          ? stat(t.income - t.spent >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.income - t.spent)), t.income - t.spent >= 0 ? 'good' : 'bad', 'income minus spending')
-          : stat('Shared bills', 'pin', money(y.sharedBills), '', 'fixed bills logged with one tap')));
-  }
-
-  /** Twelve bars of spending, each with its month's budget as a line. Hover (or tap) for the numbers; click to open the month. */
-  function yearChartCard(y) {
-    const W = 560, H = 250, gap = 10, bw = (W - gap * 11) / 12;
-    const max = Math.max(1, Math.max.apply(null, y.months.map((m) => Math.max(m.spent, m.budget))));
-    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + (H + 20), class: 'yearbars', role: 'img', 'aria-label': 'Spending by month' });
-    const tip = h('div', { class: 'year-tip', id: 'yearTip' }, h('span', { class: 'muted' }, 'Hover or tap a month for its numbers. Click to open it.'));
-    function describe(m) {
-      if (m.state === 'future') return [h('b', null, C.monthLabel(m.month)), ' hasn’t started yet.'];
-      if (!m.hasData) return [h('b', null, C.monthLabel(m.month)), ': nothing logged.'];
-      const parts = [h('b', null, C.monthLabel(m.month)), ': ', money(m.spent), ' spent'];
-      if (m.budget > 0) {
-        const d = m.budget - m.spent;
-        parts.push(' of ', money(m.budget), ' · ', h('span', { class: d >= 0 ? 'good' : 'bad' }, money(Math.abs(d)), d >= 0 ? ' under' : ' over'));
-      }
-      if (m.state === 'current') parts.push(' (so far)');
-      return parts;
-    }
-    y.months.forEach((m, i) => {
-      const x = i * (bw + gap);
-      const g = s('g', { class: 'ym ' + m.state + (m.hasData ? '' : ' empty') + (m.budget > 0 && m.spent > m.budget ? ' over' : ''), 'data-month': m.month, tabindex: m.state === 'future' ? null : 0 });
-      g.append(s('rect', { x: x - gap / 2, y: 0, width: bw + gap, height: H + 20, class: 'hit' }));
-      const bh = m.spent > 0 ? Math.max(3, Math.round(m.spent / max * H)) : 2;
-      g.append(s('rect', { x: x, y: H - bh, width: bw, height: bh, rx: Math.min(5, bw / 3), class: 'yb' }));
-      if (m.budget > 0) {
-        const by = H - Math.round(m.budget / max * H);
-        g.append(s('line', { x1: x - 3, x2: x + bw + 3, y1: by, y2: by, class: 'budget' }));
-      }
-      g.append(s('text', { x: x + bw / 2, y: H + 16, 'text-anchor': 'middle' }, m.short));
-      const show = () => { svg.querySelectorAll('g.ym').forEach((n) => n.classList.toggle('sel', n === g)); tip.replaceChildren.apply(tip, describe(m)); };
-      g.addEventListener('mouseenter', show);
-      g.addEventListener('focus', show);
-      g.addEventListener('click', () => {
-        if (m.state === 'future') { show(); return; }
-        if (g.classList.contains('sel') || window.matchMedia('(hover: hover)').matches) { state.insightMode = 'month'; setMonth(m.month); try { localStorage.setItem('epoch.insightMode', 'month'); } catch (e) { /* ignore */ } }
-        else show();
-      });
-      svg.append(g);
-    });
-    return h('div', { class: 'card', id: 'yearChart' },
-      h('div', { class: 'card-head' }, h('h3', null, ic('barChart', 16), 'Month by month'), h('span', { class: 'spacer' }),
-        h('span', { class: 'legend' }, h('i', { class: 'lg-bar' }), 'spent', h('i', { class: 'lg-line' }), 'budget')),
-      svg, tip);
-  }
-
-  /** Categories moving the most: the last few finished months against the ones before. */
-  function yearTrendsCard(y) {
-    const head = h('div', { class: 'card-head' }, h('h3', null, ic('trending', 16), 'Trends'));
-    if (!y.trendRecentMonths) {
-      return h('div', { class: 'card', id: 'yearTrends' }, head,
-        h('p', { class: 'muted' }, 'Trends show up once ' + y.year + ' has two finished months. They compare your latest months with the ones before, so you can see which categories are creeping up.'));
-    }
-    const moving = y.categories.filter((c) => !c.fixed && c.trendPct !== null && Math.abs(c.trendPct) >= 10 && Math.abs(c.recentAvg - c.earlierAvg) >= 500)
-      .sort((a, b) => Math.abs(b.trendPct) - Math.abs(a.trendPct)).slice(0, 5);
-    const span = y.trendRecentMonths === 1 ? 'last month' : 'the last ' + y.trendRecentMonths + ' months';
-    head.append(h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, span + ' vs the ' + plural(y.trendEarlierMonths, 'month') + ' before'));
-    return h('div', { class: 'card', id: 'yearTrends' }, head,
-      moving.length ? moving.map((c) => {
-        const up = c.trendPct > 0;
-        return h('div', { class: 'attn' }, chip(c.icon, c.color, 'sm'),
-          h('div', { class: 'grow' }, h('div', { class: 't' }, c.name),
-            h('div', { class: 's' }, 'About ', money(c.recentAvg), ' a month now, ', up ? 'up from ' : 'down from ', money(c.earlierAvg))),
-          trendBadge(c.trendPct));
-      }) : h('div', { class: 'all-good' }, ic('checkCircle', 34), h('b', null, 'Steady'), h('span', { class: 'small' }, 'No everyday category moved more than 10% compared with earlier in the year.')));
-  }
-
-  function trendBadge(pct) {
-    if (pct === null || pct === undefined) return h('span', { class: 'trend flat', title: 'Not enough finished months to compare' }, '—');
-    if (pct === 0) return h('span', { class: 'trend flat' }, ic('minus', 12), '0%');
-    const up = pct > 0;
-    return h('span', { class: 'trend ' + (up ? 'up' : 'down'), title: (up ? 'Up ' : 'Down ') + Math.abs(pct) + '% on earlier months' },
-      ic(up ? 'trending' : 'trendingDown', 12), Math.abs(pct) + '%');
-  }
-
-  /** A tiny chart of one category's twelve months. */
-  function sparkline(c, y) {
-    const W = 120, H = 30, gap = 2, bw = (W - gap * 11) / 12;
-    const max = Math.max(1, Math.max.apply(null, c.monthly.map((v) => v || 0)));
-    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'spark', 'aria-hidden': 'true' });
-    c.monthly.forEach((v, i) => {
-      const bh = v > 0 ? Math.max(2, Math.round(v / max * H)) : 1;
-      svg.append(s('rect', { x: i * (bw + gap), y: H - bh, width: bw, height: bh, rx: 1.5,
-        fill: v === null ? 'var(--surface-2)' : (v > 0 ? c.color : 'var(--surface-3)'), opacity: y.months[i].state === 'current' ? 0.55 : 1 }));
-    });
-    return svg;
-  }
-
-  const YEAR_SORTS = {
-    total: { label: 'Most spent', cmp: (a, b) => b.total - a.total },
-    rise: { label: 'Biggest rise', cmp: (a, b) => (b.trendPct === null ? -1e9 : b.trendPct) - (a.trendPct === null ? -1e9 : a.trendPct) },
-    drop: { label: 'Biggest drop', cmp: (a, b) => (a.trendPct === null ? 1e9 : a.trendPct) - (b.trendPct === null ? 1e9 : b.trendPct) },
-    budget: { label: 'Most over budget', cmp: (a, b) => (b.total - b.budget) - (a.total - a.budget) },
-    name: { label: 'Name', cmp: (a, b) => a.name.localeCompare(b.name) }
-  };
-
-  function yearCategoriesCard(y) {
-    const list = y.categories.slice().sort((YEAR_SORTS[state.yearSort] || YEAR_SORTS.total).cmp);
-    const sel = h('select', { class: 'input select small', id: 'yearSort', onchange: (e) => { state.yearSort = e.target.value; renderInsights(); } },
-      Object.keys(YEAR_SORTS).map((k) => h('option', Object.assign({ value: k }, k === state.yearSort ? { selected: 'selected' } : {}), YEAR_SORTS[k].label)));
-    return h('div', { class: 'card', id: 'yearCategories' },
-      h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories over the year'), h('span', { class: 'spacer' }),
-        h('label', { class: 'sort-label' }, ic('sliders', 14), 'Sort', sel)),
-      h('div', { class: 'yc-head muted small' }, h('span', null, 'Category'), h('span', null, 'Jan–Dec'), h('span', null, 'Total'), h('span', null, 'A month'), h('span', null, 'Trend')),
-      list.map((c) => {
-        const over = c.budget > 0 && c.total > c.budget;
-        return h('div', { class: 'yc-row' },
-          h('div', { class: 'yc-name' }, chip(c.icon, c.color, 'sm'), h('div', null, h('b', null, c.name),
-            h('div', { class: 'muted small' }, c.fixed ? 'Fixed bill' : (c.budget > 0 ? [money(Math.abs(c.budget - c.total)), over ? ' over budget' : ' under budget'] : 'not in the plan')))),
-          sparkline(c, y),
-          h('div', { class: 'yc-num' }, money(c.total)),
-          h('div', { class: 'yc-num muted' }, c.avg !== null ? money(c.avg) : '—'),
-          h('div', { class: 'yc-trend' }, c.fixed ? h('span', { class: 'trend flat' }, 'fixed') : trendBadge(c.trendPct)));
-      }));
-  }
-
-  function yearPeopleCard(y, named) {
-    const total = named.reduce((a, p) => a + Math.max(0, p.spent), 0);
-    return h('div', { class: 'card', id: 'yearPeople' },
-      h('div', { class: 'card-head' }, h('h3', null, ic('users', 16), 'Who spent what in ' + y.year)),
-      named.map((p) => {
-        const share = total > 0 ? Math.max(0, p.spent) / total : 0;
-        return h('div', { class: 'pc-row' }, avatar(p.name),
-          h('div', { class: 'pr-main' },
-            h('div', { class: 'pr-top' }, h('b', null, p.name), h('span', { class: 'muted' }, plural(p.count, 'purchase'))),
-            h('div', { class: 'pr-bar' }, h('i', { style: { width: (share * 100) + '%', background: avatarColor(p.name) } }))),
-          h('div', { class: 'pr-amt' }, money(p.spent), h('small', null, Math.round(share * 100) + '%')));
-      }),
-      y.sharedBills ? h('div', { class: 'pc-row shared' }, h('span', { class: 'chip-ic', style: { '--c': '#8B93A7' } }, ic('pin', 18)),
-        h('div', { class: 'pr-main' }, h('div', { class: 'pr-top' }, h('b', null, 'Shared bills'), h('span', { class: 'muted' }, 'fixed bills logged with one tap'))),
-        h('div', { class: 'pr-amt' }, money(y.sharedBills))) : null);
-  }
-
-  // ───────────────────────── CSV export ─────────────────────────
-  /** kind: 'month', 'year', 'summary' or 'all' (see EpochStore.exportCsv). Saves through the browser's downloads. */
-  async function downloadCsv(kind, month) {
-    try {
-      const r = await api.exportCsv(kind, month || state.month);
-      const url = URL.createObjectURL(new Blob([r.text], { type: 'text/csv;charset=utf-8' }));
-      const a = h('a', { href: url, download: r.fileName, hidden: true });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      toast('Saved ' + r.fileName + (kind === 'summary' ? '' : ' (' + plural(r.rows, 'transaction') + ')'), false, 'sheet');
-    } catch (e) {
-      toast(e.message, true);
-    }
   }
 
   const usedFrac = (c) => (c.effective > 0 ? c.spent / c.effective : (c.spent > 0 ? 9 : 0));
@@ -3180,6 +3101,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       txs.slice(0, 8).map((t) => txRow(t))));
   }
 
+  /** The Insights top card for a month: spent against budget, the forecast and the comparison with last month. */
   function heroCard(snap) {
     const t = snap.totals;
     const budget = snap.plan ? t.effective : 0;
@@ -3246,6 +3168,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       'if spending continues like this');
   }
 
+  /** One small labelled number inside a top card. */
   function stat(label, icon, valueNode, cls, sub) {
     return h('div', { class: 'stat' },
       h('div', { class: 'label' }, ic(icon, 13), label),
@@ -3253,6 +3176,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       sub ? h('div', { class: 'sub' }, sub) : null);
   }
 
+  /** The two donuts: how the month was planned, and where the money actually went. */
   function chartsCard(snap) {
     const t = snap.totals;
     const budget = snap.plan ? t.effective : 0;
@@ -3283,6 +3207,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       body);
   }
 
+  /** "Needs attention": categories over or ahead of pace, and fixed bills not logged yet. */
   function attentionCard(snap) {
     const flagged = snap.categories.filter((c) => c.status !== 'ok').sort((a, b) => (b.status === 'over') - (a.status === 'over') || b.pct - a.pct);
     const fixedDue = snap.categories.filter((c) => c.fixed_recurring && !c.fixedStamped && c.allocated > 0);
@@ -3343,6 +3268,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return wrap;
   }
 
+  /** One category's card on Insights, with its bar, numbers and notes. */
   function categoryCard(c, snap) {
     const frac = c.effective > 0 ? c.spent / c.effective : (c.spent > 0 ? 1 : 0);
     const notes = categoryNotes(c, snap);
@@ -3357,6 +3283,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       notes.length ? h('div', { class: 'cat-card-notes' }, notes) : null);
   }
 
+  /** One transaction row; with edit and delete buttons when withActions is true. */
   function txRow(t, withActions) {
     const title = t.note || t.catName;
     return h('div', { class: 'tx', title: 'Logged on ' + t.device },
@@ -3372,9 +3299,250 @@ svg.spark { width: 130px; height: 30px; display: block; }
         h('button', { class: 'icon-btn', title: 'Delete', onclick: () => deleteTx(t) }, ic('trash', 16))) : h('span'));
   }
 
+  /** The centred icon, title and text shown when there's nothing to display. */
   function emptyState(icon, title, text, actions) {
     return h('div', { class: 'card empty' }, h('div', { class: 'empty-ic' }, ic(icon, 30)), h('h2', null, title), h('p', null, text),
       actions && actions.length ? h('div', { class: 'actions' }, actions) : null);
+  }
+
+  // ───────────────────────── INSIGHTS: YEAR ─────────────────────────
+  const shownYear = () => state.year || Number(state.month.slice(0, 4));
+
+  /** Switches Insights between Month and Year, and remembers the choice. */
+  function setInsightMode(mode) {
+    state.insightMode = mode;
+    try { localStorage.setItem('epoch.insightMode', mode); } catch (e) { /* private mode */ }
+    renderInsights();
+  }
+
+  /** Month / Year switch at the top of Insights, with the year arrows and export in Year mode. */
+  function insightModeBar() {
+    const y = shownYear();
+    const thisYear = Number(C.localMonth().slice(0, 4));
+    return h('div', { class: 'mode-bar', id: 'insightMode' },
+      h('div', { class: 'seg big' },
+        h('button', { class: state.insightMode === 'month' ? 'active' : '', id: 'modeMonth', onclick: () => setInsightMode('month') }, ic('calendar', 14), 'Month'),
+        h('button', { class: state.insightMode === 'year' ? 'active' : '', id: 'modeYear', onclick: () => setInsightMode('year') }, ic('barChart', 14), 'Year')),
+      state.insightMode === 'year' ? [
+        h('div', { class: 'year-nav' },
+          h('button', { class: 'icon-btn', title: 'Previous year', id: 'yearPrev', onclick: () => { state.year = y - 1; renderInsights(); } }, ic('left', 18)),
+          h('b', { id: 'yearLabel' }, String(y)),
+          h('button', { class: 'icon-btn', title: 'Next year', id: 'yearNext', disabled: y >= thisYear, onclick: () => { state.year = y + 1; renderInsights(); } }, ic('right', 18))),
+        h('span', { class: 'spacer' }),
+        h('button', { class: 'btn small', id: 'exportYear', onclick: () => downloadCsv('summary', y + '-01') }, ic('sheet', 15), 'Export ' + y)
+      ] : null);
+  }
+
+  /** Year mode: works the year out in the background (it reads up to a year of files), then draws it. */
+  function renderYear(root) {
+    const year = shownYear();
+    const d = state.yearData;
+    if (d.view && d.year === year && d.snap === state.snap) { yearBody(root, d.view); return; }
+    if (d.view && d.year === year) yearBody(root, d.view); // slightly stale: show it while refreshing
+    else root.append(h('div', { class: 'card muted', id: 'yearLoading' }, 'Adding up ' + year + '…'));
+    if (d.loading) return;
+    d.loading = true;
+    const snap = state.snap;
+    api.loadYear(year).then((view) => {
+      state.yearData = { year: year, snap: snap, view: view, loading: false, error: null };
+    }, (e) => {
+      state.yearData = { year: year, snap: snap, view: null, loading: false, error: e.message };
+      toast(e.message, true);
+    }).then(() => { if (state.view === 'insights' && state.insightMode === 'year') renderInsights(); });
+  }
+
+  /** Draws the Year view's cards for a computed year. */
+  function yearBody(root, y) {
+    const shown = y.months.filter((m) => m.hasData);
+    if (!shown.length) {
+      root.append(emptyState('barChart', 'Nothing in ' + y.year + ' yet',
+        y.isCurrentYear || y.year > Number(C.localMonth().slice(0, 4)) ? 'Plan a month or add some spending and the year fills in here.'
+          : 'There’s no plan or spending in this year’s files.',
+        [h('button', { class: 'btn', onclick: () => setInsightMode('month') }, ic('calendar', 16), 'Back to the month')]));
+      return;
+    }
+    root.append(yearHero(y));
+    root.append(h('div', { class: 'grid-2 split' }, yearChartCard(y), yearTrendsCard(y)));
+    const named = y.people.filter((p) => p.name);
+    if (named.length >= 2) root.append(yearPeopleCard(y, named));
+    root.append(yearCategoriesCard(y));
+  }
+
+  /** The Year view's top card: spent against budget, average and biggest month, income and what's left. */
+  function yearHero(y) {
+    const t = y.totals;
+    const live = y.months.filter((m) => m.hasData && m.state !== 'future');
+    const biggest = live.reduce((b, m) => (!b || m.spent > b.spent ? m : b), null);
+    const frac = t.budget > 0 ? t.spent / t.budget : 0;
+    const left = y.months.filter((m) => m.state === 'future').length + (y.months.some((m) => m.state === 'current') ? 1 : 0);
+    return h('div', { class: 'card hero', id: 'yearHero' },
+      h('div', null,
+        h('div', { class: 'hero-label' }, ic('barChart', 16), 'Spent in ' + y.year + (y.isCurrentYear ? ' so far' : '')),
+        h('div', { class: 'hero-amount money' }, fmt(t.spent)),
+        t.budget > 0 ? h('div', { class: 'hero-of' }, 'of ', h('b', { class: 'money' }, fmt(t.budget)), ' budgeted across ' + plural(y.months.filter((m) => m.hasPlan).length, 'month')) : h('div', { class: 'hero-of' }, 'No plans this year'),
+        t.budget > 0 ? h('div', { class: 'bar thick' }, h('div', { class: 'bar-fill' + (frac > 1 ? ' over' : ''), style: { width: Math.min(100, frac * 100) + '%', background: 'linear-gradient(90deg, #7C8CFF, #A78BFA)' } })) : null,
+        h('div', { class: 'hero-scale' },
+          h('span', null, plural(y.completeMonths, 'finished month') + (left > 0 && y.isCurrentYear ? ' · ' + plural(left, 'month') + ' to go' : '')),
+          t.budget > 0 ? h('span', null, Math.round(frac * 100) + '% of the budget used') : h('span'))),
+      h('div', { class: 'hero-stats' },
+        stat('Average month', 'calendar', y.avgMonthly !== null ? money(y.avgMonthly) : h('span', null, '—'), '',
+          y.avgMonthly !== null ? 'over ' + plural(y.completeMonths, 'finished month') : 'once a month is finished'),
+        stat('Biggest month', 'up', biggest ? money(biggest.spent) : h('span', null, '—'), '', biggest ? C.monthLabel(biggest.month) : ''),
+        stat('Income', 'piggy', money(t.income), '', t.income > 0 ? 'from this year’s plans' : 'no income in the plans'),
+        t.income > 0
+          ? stat(t.income - t.spent >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.income - t.spent)), t.income - t.spent >= 0 ? 'good' : 'bad', 'income minus spending')
+          : stat('Shared bills', 'pin', money(y.sharedBills), '', 'fixed bills logged with one tap')));
+  }
+
+  /** Twelve bars of spending, each with its month's budget as a line. Hover (or tap) for the numbers; click to open the month. */
+  function yearChartCard(y) {
+    const W = 560, H = 250, gap = 10, bw = (W - gap * 11) / 12;
+    const max = Math.max(1, Math.max.apply(null, y.months.map((m) => Math.max(m.spent, m.budget))));
+    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + (H + 20), class: 'yearbars', role: 'img', 'aria-label': 'Spending by month' });
+    const tip = h('div', { class: 'year-tip', id: 'yearTip' }, h('span', { class: 'muted' }, 'Hover or tap a month for its numbers. Click to open it.'));
+    function describe(m) {
+      if (m.state === 'future') return [h('b', null, C.monthLabel(m.month)), ' hasn’t started yet.'];
+      if (!m.hasData) return [h('b', null, C.monthLabel(m.month)), ': nothing logged.'];
+      const parts = [h('b', null, C.monthLabel(m.month)), ': ', money(m.spent), ' spent'];
+      if (m.budget > 0) {
+        const d = m.budget - m.spent;
+        parts.push(' of ', money(m.budget), ' · ', h('span', { class: d >= 0 ? 'good' : 'bad' }, money(Math.abs(d)), d >= 0 ? ' under' : ' over'));
+      }
+      if (m.state === 'current') parts.push(' (so far)');
+      return parts;
+    }
+    y.months.forEach((m, i) => {
+      const x = i * (bw + gap);
+      const g = s('g', { class: 'ym ' + m.state + (m.hasData ? '' : ' empty') + (m.budget > 0 && m.spent > m.budget ? ' over' : ''), 'data-month': m.month, tabindex: m.state === 'future' ? null : 0 });
+      g.append(s('rect', { x: x - gap / 2, y: 0, width: bw + gap, height: H + 20, class: 'hit' }));
+      const bh = m.spent > 0 ? Math.max(3, Math.round(m.spent / max * H)) : 2;
+      g.append(s('rect', { x: x, y: H - bh, width: bw, height: bh, rx: Math.min(5, bw / 3), class: 'yb' }));
+      if (m.budget > 0) {
+        const by = H - Math.round(m.budget / max * H);
+        g.append(s('line', { x1: x - 3, x2: x + bw + 3, y1: by, y2: by, class: 'budget' }));
+      }
+      g.append(s('text', { x: x + bw / 2, y: H + 16, 'text-anchor': 'middle' }, m.short));
+      const show = () => { svg.querySelectorAll('g.ym').forEach((n) => n.classList.toggle('sel', n === g)); tip.replaceChildren.apply(tip, describe(m)); };
+      g.addEventListener('mouseenter', show);
+      g.addEventListener('focus', show);
+      g.addEventListener('click', () => {
+        if (m.state === 'future') { show(); return; }
+        if (g.classList.contains('sel') || window.matchMedia('(hover: hover)').matches) { state.insightMode = 'month'; setMonth(m.month); try { localStorage.setItem('epoch.insightMode', 'month'); } catch (e) { /* ignore */ } }
+        else show();
+      });
+      svg.append(g);
+    });
+    return h('div', { class: 'card', id: 'yearChart' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('barChart', 16), 'Month by month'), h('span', { class: 'spacer' }),
+        h('span', { class: 'legend' }, h('i', { class: 'lg-bar' }), 'spent', h('i', { class: 'lg-line' }), 'budget')),
+      svg, tip);
+  }
+
+  /** Categories moving the most: the last few finished months against the ones before. */
+  function yearTrendsCard(y) {
+    const head = h('div', { class: 'card-head' }, h('h3', null, ic('trending', 16), 'Trends'));
+    if (!y.trendRecentMonths) {
+      return h('div', { class: 'card', id: 'yearTrends' }, head,
+        h('p', { class: 'muted' }, 'Trends show up once ' + y.year + ' has two finished months. They compare your latest months with the ones before, so you can see which categories are creeping up.'));
+    }
+    const moving = y.categories.filter((c) => !c.fixed && c.trendPct !== null && Math.abs(c.trendPct) >= 10 && Math.abs(c.recentAvg - c.earlierAvg) >= 500)
+      .sort((a, b) => Math.abs(b.trendPct) - Math.abs(a.trendPct)).slice(0, 5);
+    const span = y.trendRecentMonths === 1 ? 'last month' : 'the last ' + y.trendRecentMonths + ' months';
+    head.append(h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, span + ' vs the ' + plural(y.trendEarlierMonths, 'month') + ' before'));
+    return h('div', { class: 'card', id: 'yearTrends' }, head,
+      moving.length ? moving.map((c) => {
+        const up = c.trendPct > 0;
+        return h('div', { class: 'attn' }, chip(c.icon, c.color, 'sm'),
+          h('div', { class: 'grow' }, h('div', { class: 't' }, c.name),
+            h('div', { class: 's' }, 'About ', money(c.recentAvg), ' a month now, ', up ? 'up from ' : 'down from ', money(c.earlierAvg))),
+          trendBadge(c.trendPct));
+      }) : h('div', { class: 'all-good' }, ic('checkCircle', 34), h('b', null, 'Steady'), h('span', { class: 'small' }, 'No everyday category moved more than 10% compared with earlier in the year.')));
+  }
+
+  /** The small up / down / flat percentage label. */
+  function trendBadge(pct) {
+    if (pct === null || pct === undefined) return h('span', { class: 'trend flat', title: 'Not enough finished months to compare' }, '—');
+    if (pct === 0) return h('span', { class: 'trend flat' }, ic('minus', 12), '0%');
+    const up = pct > 0;
+    return h('span', { class: 'trend ' + (up ? 'up' : 'down'), title: (up ? 'Up ' : 'Down ') + Math.abs(pct) + '% on earlier months' },
+      ic(up ? 'trending' : 'trendingDown', 12), Math.abs(pct) + '%');
+  }
+
+  /** A tiny chart of one category's twelve months. */
+  function sparkline(c, y) {
+    const W = 120, H = 30, gap = 2, bw = (W - gap * 11) / 12;
+    const max = Math.max(1, Math.max.apply(null, c.monthly.map((v) => v || 0)));
+    const svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'spark', 'aria-hidden': 'true' });
+    c.monthly.forEach((v, i) => {
+      const bh = v > 0 ? Math.max(2, Math.round(v / max * H)) : 1;
+      svg.append(s('rect', { x: i * (bw + gap), y: H - bh, width: bw, height: bh, rx: 1.5,
+        fill: v === null ? 'var(--surface-2)' : (v > 0 ? c.color : 'var(--surface-3)'), opacity: y.months[i].state === 'current' ? 0.55 : 1 }));
+    });
+    return svg;
+  }
+
+  const YEAR_SORTS = {
+    total: { label: 'Most spent', cmp: (a, b) => b.total - a.total },
+    rise: { label: 'Biggest rise', cmp: (a, b) => (b.trendPct === null ? -1e9 : b.trendPct) - (a.trendPct === null ? -1e9 : a.trendPct) },
+    drop: { label: 'Biggest drop', cmp: (a, b) => (a.trendPct === null ? 1e9 : a.trendPct) - (b.trendPct === null ? 1e9 : b.trendPct) },
+    budget: { label: 'Most over budget', cmp: (a, b) => (b.total - b.budget) - (a.total - a.budget) },
+    name: { label: 'Name', cmp: (a, b) => a.name.localeCompare(b.name) }
+  };
+
+  /** The Year view's list of categories, each with a twelve-month sparkline, total, average and trend. */
+  function yearCategoriesCard(y) {
+    const list = y.categories.slice().sort((YEAR_SORTS[state.yearSort] || YEAR_SORTS.total).cmp);
+    const sel = h('select', { class: 'input select small', id: 'yearSort', onchange: (e) => { state.yearSort = e.target.value; renderInsights(); } },
+      Object.keys(YEAR_SORTS).map((k) => h('option', Object.assign({ value: k }, k === state.yearSort ? { selected: 'selected' } : {}), YEAR_SORTS[k].label)));
+    return h('div', { class: 'card', id: 'yearCategories' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('target', 16), 'Categories over the year'), h('span', { class: 'spacer' }),
+        h('label', { class: 'sort-label' }, ic('sliders', 14), 'Sort', sel)),
+      h('div', { class: 'yc-head muted small' }, h('span', null, 'Category'), h('span', null, 'Jan–Dec'), h('span', null, 'Total'), h('span', null, 'A month'), h('span', null, 'Trend')),
+      list.map((c) => {
+        const over = c.budget > 0 && c.total > c.budget;
+        return h('div', { class: 'yc-row' },
+          h('div', { class: 'yc-name' }, chip(c.icon, c.color, 'sm'), h('div', null, h('b', null, c.name),
+            h('div', { class: 'muted small' }, c.fixed ? 'Fixed bill' : (c.budget > 0 ? [money(Math.abs(c.budget - c.total)), over ? ' over budget' : ' under budget'] : 'not in the plan')))),
+          sparkline(c, y),
+          h('div', { class: 'yc-num' }, money(c.total)),
+          h('div', { class: 'yc-num muted' }, c.avg !== null ? money(c.avg) : '—'),
+          h('div', { class: 'yc-trend' }, c.fixed ? h('span', { class: 'trend flat' }, 'fixed') : trendBadge(c.trendPct)));
+      }));
+  }
+
+  /** The Year view's "Who spent what" card. */
+  function yearPeopleCard(y, named) {
+    const total = named.reduce((a, p) => a + Math.max(0, p.spent), 0);
+    return h('div', { class: 'card', id: 'yearPeople' },
+      h('div', { class: 'card-head' }, h('h3', null, ic('users', 16), 'Who spent what in ' + y.year)),
+      named.map((p) => {
+        const share = total > 0 ? Math.max(0, p.spent) / total : 0;
+        return h('div', { class: 'pc-row' }, avatar(p.name),
+          h('div', { class: 'pr-main' },
+            h('div', { class: 'pr-top' }, h('b', null, p.name), h('span', { class: 'muted' }, plural(p.count, 'purchase'))),
+            h('div', { class: 'pr-bar' }, h('i', { style: { width: (share * 100) + '%', background: avatarColor(p.name) } }))),
+          h('div', { class: 'pr-amt' }, money(p.spent), h('small', null, Math.round(share * 100) + '%')));
+      }),
+      y.sharedBills ? h('div', { class: 'pc-row shared' }, h('span', { class: 'chip-ic', style: { '--c': '#8B93A7' } }, ic('pin', 18)),
+        h('div', { class: 'pr-main' }, h('div', { class: 'pr-top' }, h('b', null, 'Shared bills'), h('span', { class: 'muted' }, 'fixed bills logged with one tap'))),
+        h('div', { class: 'pr-amt' }, money(y.sharedBills))) : null);
+  }
+
+  // ───────────────────────── CSV export ─────────────────────────
+  /** kind: 'month', 'year', 'summary' or 'all' (see EpochStore.exportCsv). Saves through the browser's downloads. */
+  async function downloadCsv(kind, month) {
+    try {
+      const r = await api.exportCsv(kind, month || state.month);
+      const url = URL.createObjectURL(new Blob([r.text], { type: 'text/csv;charset=utf-8' }));
+      const a = h('a', { href: url, download: r.fileName, hidden: true });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast('Saved ' + r.fileName + (kind === 'summary' ? '' : ' (' + plural(r.rows, 'transaction') + ')'), false, 'sheet');
+    } catch (e) {
+      toast(e.message, true);
+    }
   }
 
   // ───────────────────────── ACTIVITY ─────────────────────────
@@ -3493,6 +3661,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     setSaveState(isDirty() ? 'dirty' : 'saved');
   }
 
+  /** Builds one category row on the Plan screen (name, amount, percentage slider, rollover and fixed switches) and remembers its elements in state.rowEls. */
   function buildRow(c, index) {
     const d = state.draft;
     const snapCat = state.snap && state.snap.categories.find((x) => x.id === c.id);
@@ -3558,8 +3727,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
     return row;
   }
 
+  /** Sets a slider's value and the CSS variable that colours its filled part. */
   function setRange(range, p) { range.value = String(p); range.style.setProperty('--p', p + '%'); }
 
+  /** Updates a Plan row's percentage box and slider from its amount. */
   function syncRowPct(id, force) {
     const r = state.rowEls.get(id);
     if (!r) return;
@@ -3571,6 +3742,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     r.pctNum.disabled = inc <= 0;
   }
 
+  /** Shows the carry-over line under a Plan row ("+$40 rolled over"). */
   function renderCarry(id, snapCat) {
     const r = state.rowEls.get(id);
     if (!r) return;
@@ -3583,6 +3755,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
   }
 
+  /** Shows the "Log this bill" button, or "Logged", on a fixed category's Plan row. */
   function renderStamp(id) {
     const r = state.rowEls.get(id);
     if (!r) return;
@@ -3596,6 +3769,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
   }
 
+  /** Refreshes the carry-over and fixed-bill parts of every Plan row after new data arrives. */
   function updatePlanFromSnap() {
     state.rowEls.forEach((r, id) => {
       renderCarry(id, state.snap.categories.find((x) => x.id === id));
@@ -3603,11 +3777,13 @@ svg.spark { width: 130px; height: 30px; display: block; }
     });
   }
 
+  /** Highlights a category's Plan row and its donut segment together. */
   function highlightCat(id) {
     state.rowEls.forEach((r, rid) => r.row.classList.toggle('hl', rid === id));
     document.querySelectorAll('#planDonut .donut-seg').forEach((el) => el.classList.toggle('hl', el.dataset.id === id));
   }
 
+  /** Redraws everything on the Plan screen that's calculated from the draft: the donut, totals and the "left to assign" line. */
   function updatePlanDerived() {
     const d = state.draft;
     if (!d) return;
@@ -3640,6 +3816,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
   }
 
+  /** Shows the Plan screen's "Saving…" / "Saved" / error indicator. */
   function setSaveState(kind, msg) {
     const el = $('#saveState');
     if (!el) return;
@@ -3649,6 +3826,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     el.title = 'plan-' + state.month + '.json';
   }
 
+  /** Called on every Plan edit: redraws the totals and schedules a save 0.7 s after the last keystroke. */
   function markDirty() {
     state.draftVersion++;
     updatePlanDerived();
@@ -3657,6 +3835,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     state.saveTimer = setTimeout(flushSave, 700);
   }
 
+  /** Saves the Plan draft now, if it has unsaved changes. */
   async function flushSave() {
     clearTimeout(state.saveTimer);
     state.saveTimer = null;
@@ -3692,6 +3871,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         ' Change anything here and ' + name + ' keeps its own version, which later months then follow. Leave it alone and nothing changes.'));
   }
 
+  /** Starts a plan for a month that has none: from the starter categories or empty. */
   async function createPlan(mode) {
     try {
       const snap = await api.createPlan(state.month, mode);
@@ -3702,6 +3882,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     } catch (e) { toast(e.message, true); }
   }
 
+  /** Adds a new category to the Plan draft. */
   function addCategory() {
     const d = state.draft;
     const used = d.categories.map((c) => c.color);
@@ -3714,6 +3895,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     if (r) { const n = r.row.querySelector('.cat-name'); n.focus(); n.select(); r.row.scrollIntoView({ block: 'nearest' }); }
   }
 
+  /** Moves a category up or down in the plan. */
   function moveCategory(i, delta) {
     const arr = state.draft.categories;
     const j = i + delta;
@@ -3723,6 +3905,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     renderPlan();
   }
 
+  /** Removes a category from the plan, after asking if it has spending. */
   async function removeCategory(i) {
     const cat = state.draft.categories[i];
     const used = state.snap.transactions.filter((t) => t.cat_id === cat.id).length;
@@ -3733,6 +3916,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     renderPlan();
   }
 
+  /** Logs one fixed bill for the month with one tap. */
   async function stampFixed(id) {
     await flushSave();
     try {
@@ -3743,6 +3927,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     } catch (e) { toast(e.message, true); }
   }
 
+  /** Logs every fixed bill that hasn't been logged yet. */
   async function stampAll() {
     await flushSave();
     const todo = state.snap.categories.filter((c) => c.fixed_recurring && !c.fixedStamped && c.allocated > 0);
@@ -3810,6 +3995,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     });
   }
 
+  /** Opens the edit dialog for a transaction. */
   function openEdit(t) {
     state.editing = t;
     state.editCat = t.cat_id;
@@ -3843,6 +4029,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     $('#editAmount').select();
   }
 
+  /** Saves the edit dialog. */
   async function submitEdit(e) {
     e.preventDefault();
     const t = state.editing;
@@ -3861,6 +4048,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   }
 
+  /** Asks for confirmation, then deletes a transaction (with Undo offered afterwards). */
   async function deleteTx(t) {
     const when = new Date(t.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
     const summary = h('div', null,
@@ -3952,6 +4140,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
+  /** Settings → Backup → Back up now: downloads the folder as a zip. */
   async function backupNow() {
     try {
       await flushSave();
@@ -3962,6 +4151,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     } catch (e) { toast(e.message, true); }
   }
 
+  /** Settings → Backup → Restore: reads a zip, says what's missing, and restores it after confirmation. */
   async function restoreFrom(file) {
     try {
       const plan = await api.previewRestore(new Uint8Array(await file.arrayBuffer()));
@@ -3979,6 +4169,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   // ───────────────────────── devices ─────────────────────────
   const OLD_DEVICE_DAYS = 30;
   const isOldDevice = (d) => !d.isThis && Date.now() - d.lastMillis >= OLD_DEVICE_DAYS * 86400000;
+  /** "Last used Dec 14, 2026 (9 days ago)" for a device. */
   function lastUsedText(d) {
     if (!d.lastMillis) return 'never used';
     const days = Math.floor((Date.now() - d.lastMillis) / 86400000);
@@ -4015,6 +4206,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         'Clearing this browser’s data or reinstalling the app starts a new device, so old ones can pile up. Moving one copies its entries into this device’s log, then removes its files. Your budget doesn’t change.') : null);
   }
 
+  /** Settings → Devices: moves old devices' entries into this device after confirmation. */
   async function moveDevices(list) {
     const entries = list.reduce((a, d) => a + d.entries, 0);
     const files = list.reduce((a, d) => a + d.files.length, 0);
@@ -4034,6 +4226,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     renderDevices();
   }
 
+  /** Settings → Folder: picks a different budget folder after confirmation. */
   async function changeFolder() {
     try {
       const r = await api.chooseFolder();
@@ -4110,6 +4303,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       h('div', { class: 'who-new' }, ic('userPlus', 15), input)));
   }
 
+  /** Draws the Quick add display: what's typed and its running total. */
   function renderJotDisplay() {
     const e = state.jot.expr;
     const v = C.evalExpression(e);
@@ -4128,6 +4322,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     $('#jotSaveLabel').textContent = (v !== null && v < 0 ? 'Add refund' : 'Add expense') + (state.actingAs ? ' for ' + state.actingAs : '');
   }
 
+  /** Draws the Quick add category tiles and the folded-away fixed bills. */
   function renderJotCats() {
     const box = $('#jotCats');
     if (!box || !state.snap) return;
@@ -4169,6 +4364,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     });
   }
 
+  /** Handles one keypad key for Quick add, applying the typing rules (no two operators in a row, one decimal point per number, and so on). */
   function jotKey(k) {
     let e = state.jot.expr;
     const last = e.slice(-1);
@@ -4197,6 +4393,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     renderJotDisplay();
   }
 
+  /** Shows the short message under Quick add ("Added $9.99 to Groceries"), with Undo when given. */
   function jotFlash(msg, isErr, undo) {
     const f = $('#jotFlash');
     f.replaceChildren();
@@ -4207,6 +4404,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     jotFlash.t = setTimeout(() => { f.replaceChildren(); }, undo ? UNDO_MS : 2600);
   }
 
+  /** Saves what's in Quick add as a new transaction. */
   async function saveJot() {
     if (state.jot.saving) return;
     const v = C.evalExpression(state.jot.expr);
@@ -4234,6 +4432,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
   }
 
+  /** Keyboard shortcuts: with no text box focused, digits and + − * / go to Quick add, Enter saves, Esc clears. */
   function onKeyDown(e) {
     if ($('#app').hidden || document.querySelector('dialog[open]')) return;
     const tag = (e.target.tagName || '').toLowerCase();
@@ -4252,6 +4451,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   // ───────────────────────── gates ─────────────────────────
   function showOnly(id) { ['setup', 'reconnect', 'unsupported', 'app'].forEach((n) => { $('#' + n).hidden = n !== id; }); }
 
+  /** Shows the first-run screen (choose a folder, enter your name). */
   function showSetup() {
     showOnly('setup');
     const cfg = state.config;
@@ -4284,6 +4484,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     $('#setupAuthor').focus();
   }
 
+  /** Shows the "Reconnect" screen after a browser restart, when the folder is remembered but permission has to be given again. */
   function showReconnect() {
     showOnly('reconnect');
     $('#reconnectName').textContent = api.savedFolderName();
@@ -4295,6 +4496,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   }
 
   let appBound = false;
+  /** Shows the app itself and starts watching the folder. */
   function showApp() {
     showOnly('app');
     if (!appBound) {
@@ -4337,6 +4539,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     reload();
   }
 
+  /** Starts the page: finds out whether the browser is supported and whether a folder is remembered, then shows the right screen. */
   async function init() {
     hydrateStatic(document);
     const status = await api.init();

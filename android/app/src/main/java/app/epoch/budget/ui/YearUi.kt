@@ -85,6 +85,7 @@ fun InsightModeBar(state: UiState, vm: BudgetViewModel) {
     }
 }
 
+/** One half of the Month / Year switch. */
 @Composable
 private fun ModeButton(label: String, icon: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
@@ -98,6 +99,7 @@ private fun ModeButton(label: String, icon: String, selected: Boolean, modifier:
     }
 }
 
+/** The previous / next year arrow. */
 @Composable
 private fun YearArrow(icon: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
@@ -142,6 +144,7 @@ fun LazyListScope.yearItems(state: UiState, vm: BudgetViewModel) {
     sorted.forEach { c -> item(key = "yc-${c.id}") { YearCategoryRow(c, y, privacy) } }
 }
 
+/** The Year view's top card: spent against budget, average and biggest month, income and what's left. */
 @Composable
 private fun YearHero(y: YearView, privacy: Boolean) {
     val t = y.totals
@@ -264,6 +267,7 @@ private fun YearChart(y: YearView, privacy: Boolean, vm: BudgetViewModel) {
     }
 }
 
+/** The sentence shown when a month's bar is tapped. */
 private fun describeMonth(m: MonthSummary, privacy: Boolean): String {
     val f: (Long) -> String = { if (privacy) "$•••" else Ledger.formatMoney(it) }
     val label = Ledger.monthLabel(m.month)
@@ -282,6 +286,7 @@ private fun describeMonth(m: MonthSummary, privacy: Boolean): String {
     }
 }
 
+/** The categories that are changing the most, recent months against earlier ones. */
 @Composable
 private fun YearTrends(y: YearView, privacy: Boolean) {
     Card(Modifier.testTag("year-trends")) {
@@ -320,6 +325,7 @@ private fun YearTrends(y: YearView, privacy: Boolean) {
     }
 }
 
+/** The small up / down / flat percentage label ("fixed" for fixed bills). */
 @Composable
 fun TrendBadge(pct: Int?, fixed: Boolean = false) {
     val (text, fg, icon) = when {
@@ -339,6 +345,7 @@ fun TrendBadge(pct: Int?, fixed: Boolean = false) {
     }
 }
 
+/** "Who spent what" for the year. */
 @Composable
 private fun YearPeople(y: YearView, named: List<app.epoch.budget.core.YearPerson>, privacy: Boolean) {
     val total = named.sumOf { maxOf(0L, it.spent) }
@@ -375,6 +382,7 @@ private fun YearPeople(y: YearView, named: List<app.epoch.budget.core.YearPerson
     }
 }
 
+/** The heading above the year's categories, with the sort menu. */
 @Composable
 private fun YearCategoriesHeader(state: UiState, vm: BudgetViewModel) {
     var menu by remember { mutableStateOf(false) }
@@ -409,6 +417,7 @@ private fun YearCategoriesHeader(state: UiState, vm: BudgetViewModel) {
     }
 }
 
+/** One category over the year: total, trend, a twelve-month sparkline and its monthly average. */
 @Composable
 private fun YearCategoryRow(c: YearCategory, y: YearView, privacy: Boolean) {
     val color = hexColor(c.color)

@@ -138,7 +138,7 @@
       <summary>Wiki pages</summary>
       <div class="list">
         <a class="page here" href="index.html" aria-current="page">Home</a>
-        <div class="group">Using Epoch</div>
+        <div class="group">User guide</div>
         <a class="page" href="Getting-Started.html">Getting started</a>
         <a class="page" href="Syncing-with-Syncthing.html">Syncing with Syncthing</a>
         <a class="page" href="Planning-a-Month.html">Planning a month</a>
@@ -155,10 +155,14 @@
         <a class="page" href="How-Sync-Works.html">How sync works</a>
         <a class="page" href="File-Format.html">File format</a>
         <a class="page" href="Budget-Maths.html">Budget maths</a>
-        <div class="group">Developers</div>
+        <div class="group">Developer guide</div>
+        <a class="page" href="Developer-Guide.html">Developer guide</a>
         <a class="page" href="Architecture.html">Architecture</a>
+        <a class="page" href="Code-Tour.html">Code tour</a>
+        <a class="page" href="Changing-and-Extending.html">Changing and extending</a>
         <a class="page" href="Building-and-Testing.html">Building and testing</a>
         <a class="page" href="Releasing.html">Releasing</a>
+        <a class="page" href="Maintenance.html">Maintenance</a>
       </div>
     </details>
   </aside>
@@ -167,9 +171,10 @@
     
     <article>
 <h1 id="epoch-wiki">Epoch wiki<a class="headerlink" href="#epoch-wiki" title="Link to this section">#</a></h1>
-<p>Epoch is a free, open-source household budget. There's an Android app and a page that runs in your computer's browser, and both work on the same small files in a folder you share between devices with Syncthing. There are no accounts and no servers, and the Android app doesn't have permission to use the internet.</p>
-<p>This wiki explains what every screen does and how it works underneath. If you're new, start with <a href="Getting-Started.html">Getting started</a>.</p>
-<h2 id="using-epoch">Using Epoch<a class="headerlink" href="#using-epoch" title="Link to this section">#</a></h2>
+<p>Epoch is a free, open-source household budget. There's an Android app and a page that runs in your computer's browser, and both work on the same small files in a folder you share between devices with Syncthing. There are no accounts and no servers, and your budget never leaves your devices.</p>
+<p>This wiki has two parts. The <strong>user guide</strong> explains what every screen does. The <strong>developer guide</strong> explains how the app is built and how to change it.</p>
+<p>New to Epoch? Start with <a href="Getting-Started.html">Getting started</a>. Here to work on the code? Start with the <a href="Developer-Guide.html">Developer guide</a>.</p>
+<h2 id="user-guide">User guide<a class="headerlink" href="#user-guide" title="Link to this section">#</a></h2>
 <table class="table">
 <thead>
 <tr>
@@ -200,15 +205,23 @@
 </tr>
 <tr>
 <td><a href="Insights.html">Insights</a></td>
-<td>Pace, the forecast, last month's comparison, spending by day, each person's spending and sorting categories</td>
+<td>Pace, the forecast, last month's comparison, each person's spending, and the year view with trends</td>
 </tr>
 <tr>
 <td><a href="Activity.html">Activity</a></td>
-<td>Searching, filtering, editing and deleting entries</td>
+<td>Searching, filtering, editing, deleting and undo</td>
+</tr>
+<tr>
+<td><a href="Exporting.html">Exporting to a spreadsheet</a></td>
+<td>Saving your spending as CSV files</td>
+</tr>
+<tr>
+<td><a href="Backup-and-Restore.html">Backup and restore</a></td>
+<td>Saving a copy of the whole folder, and getting things back</td>
 </tr>
 <tr>
 <td><a href="Settings-and-Privacy.html">Settings and privacy mode</a></td>
-<td>Your name, the folder, privacy mode, and what Epoch never does</td>
+<td>Your name, the folder, devices, updates, privacy mode, and what Epoch never does</td>
 </tr>
 <tr>
 <td><a href="Troubleshooting.html">Troubleshooting</a></td>
@@ -221,6 +234,7 @@
 </tbody>
 </table>
 <h2 id="how-it-works">How it works<a class="headerlink" href="#how-it-works" title="Link to this section">#</a></h2>
+<p>For the curious, and the specification the code follows.</p>
 <table class="table">
 <thead>
 <tr>
@@ -243,7 +257,8 @@
 </tr>
 </tbody>
 </table>
-<h2 id="working-on-the-code">Working on the code<a class="headerlink" href="#working-on-the-code" title="Link to this section">#</a></h2>
+<h2 id="developer-guide">Developer guide<a class="headerlink" href="#developer-guide" title="Link to this section">#</a></h2>
+<p>Everything needed to build, understand, change and release Epoch on your own.</p>
 <table class="table">
 <thead>
 <tr>
@@ -253,16 +268,32 @@
 </thead>
 <tbody>
 <tr>
+<td><a href="Developer-Guide.html">Developer guide</a></td>
+<td>Start here: setup, your first hour, the rules, and where to find things</td>
+</tr>
+<tr>
 <td><a href="Architecture.html">Architecture</a></td>
-<td>The two codebases and how they're kept in step</td>
+<td>How the app is designed, and why</td>
+</tr>
+<tr>
+<td><a href="Code-Tour.html">Code tour</a></td>
+<td>Every file, what it does, and how an action travels through the code</td>
+</tr>
+<tr>
+<td><a href="Changing-and-Extending.html">Changing and extending</a></td>
+<td>Step-by-step recipes: the shared logic, screens, settings, icons, the file format, exports, the widget, forking</td>
 </tr>
 <tr>
 <td><a href="Building-and-Testing.html">Building and testing</a></td>
-<td>Building both apps, running the tests, making screenshots</td>
+<td>Builds, every test, the parity check, test data, and what to do when a test fails</td>
 </tr>
 <tr>
 <td><a href="Releasing.html">Releasing</a></td>
-<td>Versions, the release workflow and the signing key</td>
+<td>Publishing a version, version numbers and the signing key</td>
+</tr>
+<tr>
+<td><a href="Maintenance.html">Maintenance</a></td>
+<td>Routine upkeep, updating dependencies, what can break, and known limits</td>
 </tr>
 </tbody>
 </table>
@@ -282,9 +313,9 @@
 
   <aside class="toc">
     <div class="label">On this page</div>
-    <a href="#using-epoch">Using Epoch</a>
+    <a href="#user-guide">User guide</a>
     <a href="#how-it-works">How it works</a>
-    <a href="#working-on-the-code">Working on the code</a>
+    <a href="#developer-guide">Developer guide</a>
     <a href="#links">Links</a>
   </aside>
 </div>

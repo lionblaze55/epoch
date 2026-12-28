@@ -1,0 +1,6 @@
+{"op":"add","id":"fixed-cat_housing-2026-12","ts":"2026-12-01T15:00:00.000Z","date":"2026-12-01","device":"linux-3fa1","author":"Me","cat_id":"cat_housing","amount":2100,"note":"Fixed: Mortgage"}
+{"op":"add","id":"e220def8-892b-4680-b78d-177b6e1aaa00","ts":"2026-12-06T15:00:00.000Z","date":"2026-12-06","device":"linux-3fa1","author":"Me","cat_id":"cat_dining","amount":62.4,"note":"Pho night"}
+{"op":"add","id":"1253b206-9b09-40be-8bf0-f75567a4c5d2","ts":"2026-12-09T15:00:00.000Z","date":"2026-12-09","device":"linux-3fa1","author":"Me","cat_id":"cat_transport","amount":52.1,"note":"Gas"}
+{"op":"add","id":"00553b5d-d6ed-4b9f-9371-9f0d540e2b8e","ts":"2026-12-12T15:00:00.000Z","date":"2026-12-12","device":"linux-3fa1","author":"Me","cat_id":"cat_dining","amount":118.75,"note":"Anniversary dinner"}
+{"op":"add","id":"7f050d0d-035b-47ea-9dbc-d19ff4ea4167","ts":"2026-12-13T15:00:00.000Z","date":"2026-12-13","device":"linux-3fa1","author":"Me","cat_id":"cat_groceries","amount":91.33,"note":"Trader Joe's"}
+{"op":"edit","id":"0328cf39-19f6-497d-9d37-863488650b25","target_id":"19a9b73c-11f2-4f4c-bfd6-77805ffd5444","ts":"2026-12-14T15:26:00.000Z","device":"linux-3fa1","cat_id":"cat_household","amount":84.5,"note":"Aldi - cleaning supplies"}

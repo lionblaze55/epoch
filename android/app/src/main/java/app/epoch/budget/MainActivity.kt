@@ -18,6 +18,7 @@ import app.epoch.budget.ui.EpochTheme
 import app.epoch.budget.ui.Tab
 import app.epoch.budget.widget.EpochWidgets
 
+/** The app's only screen container. All the UI is Compose (see ui/AppRoot.kt); this class just starts it and routes the widget, tile and shortcut to the right tab. */
 class MainActivity : ComponentActivity() {
     private val vm: BudgetViewModel by viewModels()
 

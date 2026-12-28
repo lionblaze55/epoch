@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
+/** One segment of a donut. */
 data class Slice(val id: String, val label: String, val value: Long, val color: Color)
 
 /** One donut ring. [total] scales the ring (0 = sum of slices); [radius] is to the ring's centerline. */

@@ -14,11 +14,40 @@ import java.util.UUID
 import kotlin.math.abs
 
 /*
- * Epoch budget core: a line-for-line port of desktop-electron/src/shared/budget-core.js.
- * Both implementations must produce identical files and identical merged state.
- * Pure JVM + org.json (built into Android), no Android framework classes.
+ * Epoch's shared budget logic, Android copy. Its twin is web/src/core.js.
+ *
+ * THE TWO FILES MUST GIVE IDENTICAL RESULTS. Phones and browsers read and write the same files, so if
+ * the two copies disagree, two people looking at the same budget see different numbers. Every function
+ * here has a twin with the same name in core.js, in the same order. When you change one, change the
+ * other the same way, then run the parity check (see ParityTest.kt and web/test/parity.js), which
+ * compares both against web/test/golden/.
+ *
+ * This file knows nothing about Android or storage. It only turns file contents into results, which is
+ * what makes it easy to test. It gets file contents through [MonthLoader] and the current date through
+ * [Now]. All money is whole cents (Long); nothing here does arithmetic on fractions of a cent.
+ *
+ * Contents, in order:
+ *   Data classes        what the functions return: Plan, Tx, MonthView, YearView, ...
+ *   object Ledger
+ *     constants         limits, icon names and the rules for guessing an icon from a name
+ *     file names        plan-YYYY-MM.json, tx-<device>-YYYY-MM.jsonl, Syncthing conflict copies
+ *     dates             months, days, timestamps
+ *     money             cents <-> text
+ *     keypad            the calculator behind the Add screen (45.20+12.80, 3×4.99)
+ *     plans             reading, tidying and writing plan files
+ *     events            reading log lines, the merge rules, building add / edit / delete events
+ *     month view        computeMonthView: everything the screens show for one month
+ *     devices           who has written to the folder, and moving an old device's lines
+ *     undo              the events that take back the last change
+ *     backup & restore  what a restore would add
+ *     year view         computeYearView: the year at a glance, averages and trends
+ *     CSV export        the two spreadsheet exports
+ *
+ * Further reading: docs/wiki/How-Sync-Works.md (merge rules), Budget-Maths.md (the sums),
+ * File-Format.md (the files), Changing-and-Extending.md (how to add to this safely).
  */
 
+/** One category in a month's plan. Money is in cents. `rollover` carries what's left (or overspent) into next month; `fixedRecurring` marks a bill that's the same every month and can be logged with one tap. */
 data class Category(
     val id: String,
     val name: String,
@@ -30,6 +59,7 @@ data class Category(
     val icon: String = "",
 )
 
+/** A month's plan as stored in plan-YYYY-MM.json: income and the categories it's split into. `updatedAt` decides which copy wins when two devices saved it. */
 data class Plan(
     val month: String,
     val incomeCents: Long,
@@ -37,10 +67,13 @@ data class Plan(
     val categories: List<Category>,
 )
 
+/** One readable line from a device log, with the file and line number it came from (used for ordering). */
 data class RawEvent(val obj: JSONObject, val file: String, val line: Int)
 
+/** The result of reading a log file: the readable lines, how many were garbled, and whether the last line was cut off mid-write. */
 data class ParsedJsonl(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean)
 
+/** A transaction after all the adds, edits and deletes for it have been merged. `updatedTs` is the time of the last edit applied. */
 data class Tx(
     val id: String,
     val ts: String,
@@ -56,10 +89,13 @@ data class Tx(
     val loggedBy: String = "",
 )
 
+/** Merged transactions, every id ever added (deleted ones included, so ids are never reused), and how many event lines were invalid. */
 data class MergeResult(val transactions: List<Tx>, val allIds: Set<String>, val invalid: Int)
 
+/** How a category is doing: OK, AHEAD (spending faster than the month is passing) or OVER (more than its budget). */
 enum class PaceStatus { OK, AHEAD, OVER }
 
+/** A category as the screens show it for one month. effective = allocated + carry (what's actually available); remaining = effective − spent; pct = spent ÷ effective. `fixedStamped` is true once a fixed bill has been logged this month. */
 data class CategoryView(
     val id: String,
     val name: String,
@@ -81,6 +117,7 @@ data class CategoryView(
     val prevSpent: Long = 0,
 )
 
+/** A transaction ready to display: the merged entry plus its category's name, colour and icon. `inPlan` is false when its category isn't in this month's plan. */
 data class TxView(
     val id: String,
     val ts: String,
@@ -104,8 +141,10 @@ data class PersonCategory(val id: String, val name: String, val color: String, v
 /** One person's spending for the month, with their categories biggest first. */
 data class PersonSpend(val name: String, val spent: Long, val count: Int, val categories: List<PersonCategory>)
 
+/** A category offered on the Add screen. */
 data class JotCategory(val id: String, val name: String, val color: String, val icon: String = "tag")
 
+/** The month's totals in cents. unallocated = income − allocated; effective = allocated plus all carry-overs. */
 data class Totals(
     val income: Long,
     val allocated: Long,
@@ -126,6 +165,7 @@ data class Forecast(val state: String, val projected: Long, val budget: Long, va
  */
 data class Compare(val has: Boolean, val current: Long, val previous: Long, val day: Int)
 
+/** Everything the screens need for one month; built by [Ledger.computeMonthView]. `jotCategories` and `jotSourceMonth` say which plan the Add screen uses (a month with no plan borrows the latest earlier one). `allIds`, `files`, `malformedLines`, `partialTail` and `conflictFiles` describe the raw files and drive the warning banners. */
 data class MonthView(
     val month: String,
     val monthLabel: String,
@@ -176,10 +216,13 @@ data class YearCategory(
     val trendPct: Int?,
 )
 
+/** One person's spending over the year (one-tap fixed bills left out). */
 data class YearPerson(val name: String, val spent: Long, val count: Int)
 
+/** The year's totals in cents. saved = income − spent. */
 data class YearTotals(val spent: Long, val budget: Long, val income: Long, val saved: Long)
 
+/** A calendar year at a glance; built by [Ledger.computeYearView]. Averages and trends use "complete" months only: finished months that have a plan or spending. */
 data class YearView(
     val year: Int,
     val isCurrentYear: Boolean,
@@ -207,9 +250,11 @@ data class DeviceLog(val name: String, val text: String, val mtime: Long)
 sealed interface UndoAction {
     /** Entries just added: (id, month) each. */
     data class Added(val items: List<Pair<String, String>>) : UndoAction
+    /** An edit that stayed in the same month: the entry as it was before. */
     data class Edited(val before: TxView) : UndoAction
     /** An edit that moved the entry to another month: the copy made there, and the original. */
     data class Moved(val newId: String, val newMonth: String, val before: TxView) : UndoAction
+    /** A delete: the entry that was removed. */
     data class Deleted(val before: TxView) : UndoAction
 }
 
@@ -219,12 +264,18 @@ data class BackupFile(val name: String, val text: String)
 /** What a restore would add: lines per log of this device, and plan files to write back. */
 data class RestorePlan(val appends: List<Pair<String, List<String>>>, val plans: List<BackupFile>, val entries: Int)
 
+/** What a loader found for a month's plan file: the parsed JSON, or an error message if the file exists but can't be read. Both null means there is no file. */
 data class PlanRead(val json: JSONObject?, val error: String?)
+/** Every device's log lines for one month, with counts of unreadable lines and the names of the files read. */
 data class EventsRead(val entries: List<RawEvent>, val malformed: Int, val partialTail: Boolean, val files: List<String>)
 
+/** How the core gets file contents without knowing about storage. The app's repository implements it over the real folder; tests implement it over plain files. */
 interface MonthLoader {
+    /** The plan file for a month, if there is one. */
     fun plan(month: String): PlanRead
+    /** Every device's log lines for a month. */
     fun events(month: String): EventsRead
+    /** The months that have a plan file (used to find the plan a later month inherits). */
     fun planMonths(): List<String>
 }
 
@@ -243,6 +294,7 @@ data class OutEvent(
     val loggedBy: String? = null,
 )
 
+/** The shared budget logic. Every function here has a twin of the same name in web/src/core.js; see the note at the top of this file. */
 object Ledger {
     private val TX_FILE_RE = Regex("^tx-([A-Za-z0-9][A-Za-z0-9_-]*)-(\\d{4}-\\d{2})\\.jsonl$")
     private val PLAN_FILE_RE = Regex("^plan-(\\d{4}-\\d{2})\\.json$")
@@ -326,6 +378,7 @@ object Ledger {
         return "tag"
     }
 
+    /** The category's own icon if it names a known one, otherwise a guess from its name. */
     fun resolveIcon(c: Category): String = if (c.icon.isNotEmpty() && c.icon in ICON_KEYS) c.icon else guessIcon(c.name)
     const val UNCATEGORIZED_ID = "__uncategorized__"
     const val UNCATEGORIZED_COLOR = "#6B7280"
@@ -349,15 +402,19 @@ object Ledger {
         return m.groupValues[1] to m.groupValues[2]
     }
 
+    /** "plan-<YYYY-MM>.json" → its month, or null if the name isn't a plan file (conflict copies aren't). */
     fun parsePlanFileName(name: String): String? {
         if (isConflictFile(name)) return null
         val m = PLAN_FILE_RE.matchEntire(name) ?: return null
         return m.groupValues[1].takeIf { isValidMonth(it) }
     }
 
+    /** The plan file's name for a month. */
     fun planFileName(month: String) = "plan-$month.json"
+    /** A device's log file name for a month. */
     fun txFileName(deviceId: String, month: String) = "tx-$deviceId-$month.jsonl"
 
+    /** Makes a string safe to use in a file name as a device id: lowercase letters, digits and dashes, at most 40 characters. */
     fun sanitizeDeviceId(raw: String): String {
         val s = raw.lowercase(Locale.US).replace(Regex("[^a-z0-9-]+"), "-").trim('-')
         return if (s.isEmpty()) "device" else s.take(40)
@@ -366,15 +423,18 @@ object Ledger {
     // ───────────────────────── dates & months ─────────────────────────
     fun isValidMonth(m: String?) = m != null && MONTH_RE.matches(m)
 
+    /** How many days the month has (28 to 31). */
     fun daysInMonth(month: String): Int =
         YearMonth.of(month.substring(0, 4).toInt(), month.substring(5, 7).toInt()).lengthOfMonth()
 
+    /** True for a "YYYY-MM-DD" string that is a real calendar date. */
     fun isValidDate(d: Any?): Boolean {
         if (d !is String) return false
         val m = DATE_RE.matchEntire(d) ?: return false
         return m.groupValues[3].toInt() <= daysInMonth("${m.groupValues[1]}-${m.groupValues[2]}")
     }
 
+    /** The month `delta` months after (or, if negative, before) the given one. */
     fun shiftMonth(month: String, delta: Int): String {
         val idx = month.substring(0, 4).toInt() * 12 + (month.substring(5, 7).toInt() - 1) + delta
         val y = Math.floorDiv(idx, 12)
@@ -382,12 +442,19 @@ object Ledger {
         return String.format(Locale.US, "%04d-%02d", y, mo)
     }
 
+    /** The month before. */
     fun prevMonth(month: String) = shiftMonth(month, -1)
+    /** The month after. */
     fun nextMonth(month: String) = shiftMonth(month, 1)
+    /** "2026-12-05" → "2026-12". */
     fun monthOfDate(date: String) = date.substring(0, 7)
-    fun localDateIso(today: LocalDate = LocalDate.now()): String = today.toString()
-    fun localMonth(today: LocalDate = LocalDate.now()): String = localDateIso(today).substring(0, 7)
-    fun nowTs(now: Instant = Instant.now()): String = TS_OUT.format(now)
+    /** Today (or the given date) as "YYYY-MM-DD" in the device's own time zone. */
+    fun localDateIso(today: LocalDate = Now.date()): String = today.toString()
+    /** The current month as "YYYY-MM" in the device's own time zone. */
+    fun localMonth(today: LocalDate = Now.date()): String = localDateIso(today).substring(0, 7)
+    /** The current moment as an ISO timestamp in UTC, as written into every event. */
+    fun nowTs(now: Instant = Instant.ofEpochMilli(Now.millis())): String = TS_OUT.format(now)
+    /** "2026-12" → "December 2026". */
     fun monthLabel(month: String) = MONTH_NAMES[month.substring(5, 7).toInt() - 1] + " " + month.substring(0, 4)
 
     /** Strict ISO-8601 → epoch ms; anything else is 0 (identical to the JS core). */
@@ -413,7 +480,7 @@ object Ledger {
     }
 
     /** Past month = 1, future = 0, current = day / daysInMonth. */
-    fun monthElapsed(month: String, today: LocalDate = LocalDate.now()): Double {
+    fun monthElapsed(month: String, today: LocalDate = Now.date()): Double {
         val cur = localMonth(today)
         if (month < cur) return 1.0
         if (month > cur) return 0.0
@@ -445,6 +512,7 @@ object Ledger {
         return (if (neg) "-" else "") + s
     }
 
+    /** Cents → "$1,234.56" (or "-$5.00"), the way amounts are shown everywhere. */
     fun formatMoney(cents: Long): String {
         val neg = cents < 0
         val a = abs(cents)
@@ -522,6 +590,7 @@ object Ledger {
     // ───────────────────────── plans ─────────────────────────
     private fun str(o: JSONObject, key: String): String? = o.opt(key) as? String
 
+    /** Turns a plan file's JSON into a [Plan], dropping anything malformed and filling in defaults, so old or hand-edited files still load. Returns null when there is no JSON. */
     fun normalizePlan(raw: JSONObject?, month: String): Plan? {
         if (raw == null) return null
         val cats = ArrayList<Category>()
@@ -573,6 +642,7 @@ object Ledger {
         return sb.toString()
     }
 
+    /** A plan as the exact text to write to its file: fixed key order, two-space indent, trailing newline. Both apps must produce identical bytes. */
     fun serializePlan(plan: Plan): String {
         val l = ArrayList<String>()
         l += "{"
@@ -600,11 +670,14 @@ object Ledger {
         return l.joinToString("\n") + "\n"
     }
 
+    /** A category name → a short id-safe word ("Dining Out" → "dining_out"). */
     private fun slug(name: String): String =
         name.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24).ifEmpty { "category" }
 
+    /** n random hex digits (for new category and device ids). */
     fun randomHex(n: Int): String = UUID.randomUUID().toString().replace("-", "").take(n)
 
+    /** A new, unused category id like "cat_dining_out_3f9a". */
     fun newCategoryId(name: String, existing: Collection<String>): String {
         var id: String
         do {
@@ -613,6 +686,7 @@ object Ledger {
         return id
     }
 
+    /** The categories a brand-new plan starts with. */
     fun starterCategories(): List<Category> = listOf(
         Category("cat_housing", "Housing", "#6C7CF0", 0, false, true, "home"),
         Category("cat_utilities", "Utilities", "#22B8CF", 0, false, true, "bolt"),
@@ -624,6 +698,7 @@ object Ledger {
         Category("cat_savings", "Savings", "#2EC4B6", 0, true, false, "piggy"),
     )
 
+    /** An empty plan for a month, stamped with the current time. */
     fun newPlan(month: String, categories: List<Category> = emptyList(), incomeCents: Long = 0) =
         Plan(month, incomeCents, nowTs(), categories)
 
@@ -657,14 +732,18 @@ object Ledger {
         return ParsedJsonl(entries, malformed, partial)
     }
 
+    /** The value as a number if it is one and isn't NaN or infinite. */
     private fun finiteNumber(v: Any?): Double? = (v as? Number)?.toDouble()?.takeIf { it.isFinite() }
+    /** The value as a string if it is a non-empty one. */
     private fun nonEmptyString(v: Any?): String? = (v as? String)?.takeIf { it.isNotEmpty() }
 
+    /** A transaction while edits are still being applied to it during merging. */
     private class MutableTx(
         val id: String, val ts: String, var date: String, val device: String, var author: String,
         var catId: String, var amountCents: Long, var note: String, var edited: Boolean, var updatedTs: String, val loggedBy: String = "",
     )
 
+    /** Replays every device's events in one agreed order and returns the transactions that are left. Rules: the first "add" for an id wins, edits apply in order, and a delete always wins, whatever order it arrives in. */
     fun mergeEvents(entries: List<RawEvent>): MergeResult {
         // Parse each timestamp once (decorate-sort); order: timestamp, then file name, then line.
         val keyed = entries.map { it to tsMillis(it.obj.opt("ts")) }
@@ -746,6 +825,7 @@ object Ledger {
         return MergeResult(out, adds.keys.toSet(), invalid)
     }
 
+    /** Builds an "add" event (a new expense or refund). `logged_by` is kept only when someone else entered it. */
     fun makeAddEvent(
         date: String, device: String, author: String, catId: String, amountCents: Long, note: String,
         id: String = UUID.randomUUID().toString(), ts: String = nowTs(), loggedBy: String = "",
@@ -755,11 +835,13 @@ object Ledger {
         loggedBy = loggedBy.takeIf { it.isNotEmpty() && it != author },
     )
 
+    /** Builds an "edit" event. Only the fields that are given are changed; the rest of the entry is left alone. */
     fun makeEditEvent(
         targetId: String, device: String, date: String? = null, catId: String? = null,
         amountCents: Long? = null, note: String? = null, ts: String = nowTs(), author: String? = null,
     ) = OutEvent("edit", UUID.randomUUID().toString(), ts, device, targetId = targetId, date = date, author = author, catId = catId, amountCents = amountCents, note = note)
 
+    /** Builds a "delete" event for an entry. */
     fun makeDeleteEvent(targetId: String, device: String, ts: String = nowTs()) =
         OutEvent("delete", UUID.randomUUID().toString(), ts, device, targetId = targetId)
 
@@ -784,8 +866,10 @@ object Ledger {
         return "{" + p.joinToString(",") + "}"
     }
 
+    /** The id a one-tap fixed bill gets: "fixed-<category>-<month>". */
     private fun fixedStampBase(catId: String, month: String) = "fixed-$catId-$month"
 
+    /** The id for logging a fixed bill: "fixed-<category>-<month>" the first time, so two devices tapping it offline produce one entry, not two. If that id was used before (the bill was deleted and logged again) it gets "-r2", "-r3", … */
     fun nextFixedStampId(catId: String, month: String, allIds: Set<String>): String {
         val base = fixedStampBase(catId, month)
         if (base !in allIds) return base
@@ -806,9 +890,11 @@ object Ledger {
     /** A copy of a plan, used as-is for a later month that has no plan of its own. */
     fun inheritPlan(src: Plan, month: String): Plan = src.copy(month = month)
 
+    /** A category's numbers for one month while carry-overs are being worked out. */
     private data class Envelope(val allocated: Long, val carry: Long, val effective: Long, val spent: Long)
 
-    fun computeMonthView(month: String, loader: MonthLoader, today: LocalDate = LocalDate.now()): MonthView {
+    /** Everything the screens need for one month, worked out from the raw files: the plan (or the one it inherits), each category with its carry-over, spending and status, the merged transactions, per-person totals, the forecast and any warnings. The loader supplies file contents; nothing here touches storage. */
+    fun computeMonthView(month: String, loader: MonthLoader, today: LocalDate = Now.date()): MonthView {
         val dataMemo = HashMap<String, MonthData>()
         val envMemo = HashMap<String, Map<String, Envelope>?>()
         val ownMemo = HashMap<String, Pair<Plan?, String?>>()
@@ -1162,7 +1248,7 @@ object Ledger {
      * the numbers always agree with it. Averages and trends use complete months only (finished months
      * with a plan or spending). Mirrors computeYearView in core.js.
      */
-    fun computeYearView(year: Int, loader: MonthLoader, today: LocalDate = LocalDate.now()): YearView {
+    fun computeYearView(year: Int, loader: MonthLoader, today: LocalDate = Now.date()): YearView {
         val l = memoLoader(loader)
         val curMonth = localMonth(today)
         val months = ArrayList<MonthSummary>()
@@ -1250,7 +1336,7 @@ object Ledger {
     }
 
     /** All transactions of the given months (categories and people resolved), oldest first. */
-    fun transactionsForMonths(monthList: List<String>, loader: MonthLoader, today: LocalDate = LocalDate.now()): List<TxView> {
+    fun transactionsForMonths(monthList: List<String>, loader: MonthLoader, today: LocalDate = Now.date()): List<TxView> {
         val l = memoLoader(loader)
         return monthList.flatMap { computeMonthView(it, l, today).transactions }
             .sortedWith(compareBy<TxView> { it.date }.thenBy { tsMillis(it.ts) }.thenBy { it.id })
@@ -1263,6 +1349,7 @@ object Ledger {
     private val CSV_FORMULA = Regex("^[=+\\-@\t\r]")
     private val CSV_QUOTE = Regex("[\",\r\n]")
 
+    /** A text cell for a CSV file: quoted when needed, and with a leading apostrophe if a spreadsheet would treat it as a formula. */
     fun csvText(v: String?): String {
         var s = v ?: ""
         if (CSV_FORMULA.containsMatchIn(s)) s = "'" + s
@@ -1270,14 +1357,17 @@ object Ledger {
         return s
     }
 
+    /** Cents → a plain decimal like "84.50" for a CSV cell, so spreadsheets can add it up. Empty for null. */
     fun csvAmount(cents: Long?): String {
         if (cents == null) return ""
         val a = Math.abs(cents)
         return (if (cents < 0) "-" else "") + (a / 100) + "." + (a % 100).toString().padStart(2, '0')
     }
 
+    /** Rows → CSV text: UTF-8 byte-order mark first, commas between cells, CRLF line endings. */
     private fun csvJoin(rows: List<List<String>>) = CSV_BOM + rows.joinToString("\r\n") { it.joinToString(",") } + "\r\n"
 
+    /** The transactions export: one row per transaction. */
     fun transactionsCsv(txs: List<TxView>): String {
         val rows = ArrayList<List<String>>()
         rows += listOf("Date", "Category", "Amount", "Note", "Person", "Logged by", "ID")
@@ -1285,6 +1375,7 @@ object Ledger {
         return csvJoin(rows)
     }
 
+    /** The year summary export: one row per category, one column per month, then totals. */
     fun yearCsv(y: YearView): String {
         val rows = ArrayList<List<String>>()
         rows += listOf("Category") + MONTH_SHORT.map { "$it ${y.year}" } + listOf("Total", "Monthly average", "Budget")

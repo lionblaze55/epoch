@@ -1,7 +1,8 @@
 name: Build
 
-# Runs on every push and pull request: wiki link check, web tests, Android unit tests
-# (Robolectric walkthrough included) and a release APK you can download from the run page.
+# Runs on every push and pull request: wiki link check, web tests (including the parity check against
+# web/test/golden), Android unit tests (parity check and walkthrough included) and a release APK you can
+# download from the run page. tools/check.sh runs the same checks locally.
 on:
   push:
     branches: [main]
@@ -28,6 +29,11 @@ jobs:
 
       - name: Wiki links
         run: python3 tools/check_docs.py
+
+      - name: Shared test data is identical in both places
+        run: |
+          diff -rq web/test/fixture android/app/src/test/resources/fixture
+          diff -rq web/test/year-history android/app/src/test/resources/year-history
 
       - name: Web tests and build
         working-directory: web

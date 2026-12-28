@@ -61,9 +61,14 @@ const shim = `(() => {
   window.showDirectoryPicker = async () => new TestDir(root);
 })();`;
 
+const TODAY = new Date(2026, 11, 16, 12, 0, 0);
+
 async function newPage(browser, { withPicker = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  // Pin the page's clock so the walkthrough doesn't depend on the day it runs. The fixture folders hold
+  // November and December 2026, so "today" is 16 December 2026; time still runs forward from there.
+  await ctx.clock.install({ time: TODAY });
   await page.exposeFunction('__fsList', (p) => fs.readdirSync(p, { withFileTypes: true }).map((d) => ({ name: d.name, isFile: d.isFile() })));
   await page.exposeFunction('__fsExists', (p) => fs.existsSync(p));
   await page.exposeFunction('__fsRead', (p) => ({ b64: fs.readFileSync(p).toString('base64'), mtime: Math.floor(fs.statSync(p).mtimeMs) }));
@@ -360,7 +365,7 @@ try {
   // ── Undo: add, delete and edit can each be taken back ──
   const repoMod = (await import('./node-repo.js')).default;
   const coreMod = (await import('../src/core.js')).default;
-  const dec = (m) => { const v = repoMod.loadMonthView(FOLDER, m || '2026-12', new Date(2026, 11, 16)); return v.totals.spent + '/' + v.transactions.length; };
+  const dec = (m) => { const v = repoMod.loadMonthView(FOLDER, m || '2026-12', TODAY); return v.totals.spent + '/' + v.transactions.length; };
   const t0 = dec();
   await page.click('.nav-item[data-view="activity"]');
   await page.click('.month-label');

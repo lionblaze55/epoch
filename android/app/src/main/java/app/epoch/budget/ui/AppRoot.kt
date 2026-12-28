@@ -50,6 +50,7 @@ import app.epoch.budget.core.Ledger
 import kotlinx.coroutines.flow.collectLatest
 import app.epoch.budget.core.MonthView
 
+/** The root of the UI: shows the loading spinner, the setup screen or the main app, and displays the view model's messages (with Undo when offered). */
 @Composable
 fun EpochApp(vm: BudgetViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -76,6 +77,7 @@ fun EpochApp(vm: BudgetViewModel) {
     }
 }
 
+/** The main app frame: top bar, warning banners, the current tab's screen and the bottom navigation bar. */
 @Composable
 internal fun MainScaffold(state: UiState, vm: BudgetViewModel, snackbar: SnackbarHostState) {
     Scaffold(
@@ -115,6 +117,7 @@ internal fun MainScaffold(state: UiState, vm: BudgetViewModel, snackbar: Snackba
     }
 }
 
+/** One button in the bottom navigation bar. */
 @Composable
 private fun RowScope.NavItem(state: UiState, vm: BudgetViewModel, tab: Tab, label: String, icon: String) {
     val selected = state.tab == tab
@@ -133,6 +136,7 @@ private fun RowScope.NavItem(state: UiState, vm: BudgetViewModel, tab: Tab, labe
     )
 }
 
+/** The small line under the month name: "16 days left" (today included) for this month, "Closed month" for a past one, "Upcoming" for a future one. */
 fun monthSub(view: MonthView?): String {
     if (view == null) return ""
     if (view.isCurrentMonth) {
@@ -142,6 +146,7 @@ fun monthSub(view: MonthView?): String {
     return if (view.month < Ledger.localMonth()) "Closed month" else "Upcoming"
 }
 
+/** The top bar: month arrows, the privacy eye, and the avatar menu for switching who you're logging for. */
 @Composable
 private fun TopBar(state: UiState, vm: BudgetViewModel) {
     Row(
@@ -214,6 +219,7 @@ private fun TopBar(state: UiState, vm: BudgetViewModel) {
     }
 }
 
+/** The warning banners under the top bar: conflict copies, unreadable lines, a corrupt plan, lost folder access. */
 @Composable
 private fun Banners(state: UiState) {
     val v = state.view

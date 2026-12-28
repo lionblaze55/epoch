@@ -1,10 +1,36 @@
 /*
- * Epoch budget core: shared, dependency-free logic.
- * UMD module: loaded with require() in the Node (tests) and as a plain
- * <script> in the renderer (exposed as window.BudgetCore) in the browser app.
+ * Epoch's shared budget logic, browser copy. Its twin is
+ * android/app/src/main/java/app/epoch/budget/core/Ledger.kt.
  *
- * The Android app ports this file line-for-line in core/Ledger.kt.
- * Any change to the file format or merge rules must be made in both places.
+ * THE TWO FILES MUST GIVE IDENTICAL RESULTS. Phones and browsers read and write the same files, so if
+ * the two copies disagree, two people looking at the same budget see different numbers. Every function
+ * here has a twin with the same name in Ledger.kt, in the same order. When you change one, change the
+ * other the same way, then run the parity check (test/parity.js explains it), which compares both
+ * against test/golden/.
+ *
+ * This file has no dependencies and never touches storage or the page. It only turns file contents into
+ * results, which is what makes it easy to test. It is loaded two ways: as a plain <script> in the page
+ * (it becomes window.BudgetCore, called C in store.js and app.js) and with require() in Node for the
+ * tests. All money is whole cents; nothing here does arithmetic on fractions of a cent.
+ *
+ * Contents, in order (search for the "// ─────" banners):
+ *   constants         limits, icon names and the rules for guessing an icon from a name
+ *   file names        plan-YYYY-MM.json, tx-<device>-YYYY-MM.jsonl, Syncthing conflict copies
+ *   dates             months, days, timestamps
+ *   money             cents <-> text
+ *   keypad            the calculator behind Quick add (45.20+12.80, 3×4.99)
+ *   plans             reading, tidying and writing plan files
+ *   events            reading log lines, the merge rules, building add / edit / delete events
+ *   month view        computeMonthView: everything the screens show for one month
+ *   devices           who has written to the folder, and moving an old device's lines
+ *   undo              the events that take back the last change
+ *   backup & restore  what a restore would add, and reading/writing zip files
+ *   year view         computeYearView: the year at a glance, averages and trends
+ *   CSV export        the two spreadsheet exports
+ *   the return {...} at the bottom lists everything other files may use
+ *
+ * Further reading: docs/wiki/How-Sync-Works.md (merge rules), Budget-Maths.md (the sums),
+ * File-Format.md (the files), Changing-and-Extending.md (how to add to this safely).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -73,6 +99,7 @@
     ['work', ['business', 'work', 'office']],
     ['receipt', ['bill', 'misc']]
   ];
+  /** Picks an icon for a category from words in its name ("Car insurance" → shield). Used when a plan doesn't say which icon; falls back to "tag". */
   function guessIcon(name) {
     const lower = String(name || '').toLowerCase();
     const words = lower.split(/[^a-z0-9]+/).filter(Boolean);
@@ -87,6 +114,7 @@
     }
     return 'tag';
   }
+  /** The category's own icon if it names a known one, otherwise a guess from its name. */
   function resolveIcon(cat) { return cat.icon && ICON_KEYS.indexOf(cat.icon) !== -1 ? cat.icon : guessIcon(cat.name); }
   const UNCATEGORIZED_ID = '__uncategorized__';
   const UNCATEGORIZED_COLOR = '#6B7280';
@@ -96,6 +124,7 @@
   // ───────────────────────── file names ─────────────────────────
   function isConflictFile(name) { return name.indexOf('.sync-conflict-') !== -1; }
 
+  /** "tx-<device>-<YYYY-MM>.jsonl" → its device and month, or null if the name isn't a log (conflict copies aren't). */
   function parseTxFileName(name) {
     if (isConflictFile(name)) return null;
     const m = TX_FILE_RE.exec(name);
@@ -103,6 +132,7 @@
     return { device: m[1], month: m[2] };
   }
 
+  /** "plan-<YYYY-MM>.json" → its month, or null if the name isn't a plan file (conflict copies aren't). */
   function parsePlanFileName(name) {
     if (isConflictFile(name)) return null;
     const m = PLAN_FILE_RE.exec(name);
@@ -110,9 +140,12 @@
     return { month: m[1] };
   }
 
+  /** The plan file's name for a month. */
   function planFileName(month) { return 'plan-' + month + '.json'; }
+  /** A device's log file name for a month. */
   function txFileName(deviceId, month) { return 'tx-' + deviceId + '-' + month + '.jsonl'; }
 
+  /** Makes a string safe to use in a file name as a device id: lowercase letters, digits and dashes, at most 40 characters. */
   function sanitizeDeviceId(raw) {
     const s = String(raw || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
     return s.length ? s.slice(0, 40) : 'device';
@@ -120,30 +153,40 @@
 
   // ───────────────────────── dates & months ─────────────────────────
   function pad(n, w) { let s = String(n); while (s.length < w) s = '0' + s; return s; }
+  /** True for a "YYYY-MM" string with a real month. */
   function isValidMonth(m) { return typeof m === 'string' && MONTH_RE.test(m); }
+  /** How many days the month has (28 to 31). */
   function daysInMonth(month) {
     const y = Number(month.slice(0, 4)); const mo = Number(month.slice(5, 7));
     return new Date(Date.UTC(y, mo, 0)).getUTCDate();
   }
+  /** True for a "YYYY-MM-DD" string that is a real calendar date. */
   function isValidDate(d) {
     if (typeof d !== 'string') return false;
     const m = DATE_RE.exec(d);
     if (!m) return false;
     return Number(m[3]) <= daysInMonth(m[1] + '-' + m[2]);
   }
+  /** The month `delta` months after (or, if negative, before) the given one. */
   function shiftMonth(month, delta) {
     const idx = Number(month.slice(0, 4)) * 12 + (Number(month.slice(5, 7)) - 1) + delta;
     const y = Math.floor(idx / 12);
     return pad(y, 4) + '-' + pad(idx - y * 12 + 1, 2);
   }
+  /** The month before. */
   function prevMonth(month) { return shiftMonth(month, -1); }
+  /** The month after. */
   function nextMonth(month) { return shiftMonth(month, 1); }
+  /** "2026-12-05" → "2026-12". */
   function monthOfDate(date) { return date.slice(0, 7); }
+  /** Today (or the given moment) as "YYYY-MM-DD" in the device's own time zone. */
   function localDateISO(now) {
     const d = now || new Date();
     return pad(d.getFullYear(), 4) + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2);
   }
+  /** The current month as "YYYY-MM" in the device's own time zone. */
   function localMonth(now) { return localDateISO(now).slice(0, 7); }
+  /** The current moment as an ISO timestamp in UTC, as written into every event. */
   function nowTs(now) { return (now || new Date()).toISOString(); }
   const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
   /**
@@ -152,6 +195,7 @@
    */
   // Sorting compares the same timestamp strings many times; parse each one once.
   const tsCache = new Map();
+  /** An event timestamp as milliseconds since 1970, or 0 if it isn't a strict ISO timestamp. Cached, because sorting calls it a lot. */
   function tsMillis(ts) {
     if (typeof ts !== 'string') return 0;
     let v = tsCache.get(ts);
@@ -163,6 +207,7 @@
     return v;
   }
 
+  /** The uncached parser behind tsMillis. */
   function tsMillisRaw(ts) {
     if (typeof ts !== 'string') return 0;
     const m = TS_RE.exec(ts);
@@ -177,6 +222,7 @@
   }
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
+  /** "2026-12" → "December 2026". */
   function monthLabel(month) { return MONTH_NAMES[Number(month.slice(5, 7)) - 1] + ' ' + month.slice(0, 4); }
 
   /** Fraction of the month elapsed for pacing: past = 1, future = 0, current = day/days. */
@@ -190,6 +236,7 @@
 
   // ───────────────────────── money ─────────────────────────
   function toCents(n) { const v = Number(n); return Number.isFinite(v) ? Math.round(v * 100) : 0; }
+  /** Cents → a plain number of dollars (only for writing JSON; all sums are done in cents). */
   function centsToNumber(c) { return c / 100; }
   /** Plain decimal string for files: 8450 → "84.5", 90000 → "900", 8455 → "84.55". */
   function centsToJson(c) {
@@ -201,6 +248,7 @@
     else s = whole + '.' + pad(frac, 2);
     return (neg ? '-' : '') + s;
   }
+  /** Cents → "$1,234.56" (or "-$5.00"), the way amounts are shown everywhere. */
   function formatMoney(cents) {
     const neg = cents < 0; const a = Math.abs(cents);
     const whole = Math.floor(a / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -298,6 +346,7 @@
     };
   }
 
+  /** A string as a JSON string literal, quotes included. */
   function jsonString(s) { return JSON.stringify(String(s)); }
 
   /** Deterministic plan serialisation (fixed key order, 2-space indent, trailing newline). */
@@ -328,9 +377,11 @@
     return lines.join('\n') + '\n';
   }
 
+  /** A category name → a short id-safe word ("Dining Out" → "dining_out"). */
   function slug(name) {
     return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'category';
   }
+  /** n random hex digits (for new category and device ids). */
   function randomHex(n) {
     let s = '';
     for (let k = 0; k < n; k++) s += Math.floor(Math.random() * 16).toString(16);
@@ -343,6 +394,7 @@
     return id;
   }
 
+  /** The categories a brand-new plan starts with. */
   function starterCategories() {
     const defs = [
       ['cat_housing', 'Housing', '#6C7CF0', 'home', false, true],
@@ -359,6 +411,7 @@
     });
   }
 
+  /** An empty plan for a month, stamped with the current time. */
   function newPlan(month, categories, incomeCents, now) {
     return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [] };
   }
@@ -397,6 +450,7 @@
     return out;
   }
 
+  /** The one order every device applies events in: by timestamp, then file name, then line number. This is what makes merging give the same result everywhere. */
   function compareEntries(a, b) {
     const ta = tsMillis(a.ev.ts); const tb = tsMillis(b.ev.ts);
     if (ta !== tb) return ta < tb ? -1 : 1;
@@ -404,15 +458,19 @@
     return a.line - b.line;
   }
 
+  /** True if an "add" line has everything a transaction needs. Invalid lines are ignored, never fatal. */
   function validAdd(ev) {
     return typeof ev.id === 'string' && ev.id.length > 0 && isValidDate(ev.date) &&
       typeof ev.cat_id === 'string' && ev.cat_id.length > 0 &&
       typeof ev.amount === 'number' && Number.isFinite(ev.amount);
   }
+  /** True if an "edit" or "delete" line says which entry it's about. */
   function validTarget(ev) { return typeof ev.target_id === 'string' && ev.target_id.length > 0; }
 
   /**
-   * Merges events from all device files into live transactions.
+   * Replays every device's events in one agreed order (see compareEntries) and returns the transactions
+   * that are left. The rules: the first "add" for an id wins, edits apply in order, and a delete always
+   * wins, whatever order it arrives in.
    * Returns { transactions, allIds:Set (every add id ever seen, deleted or not), invalid }.
    */
   function mergeEvents(entries) {
@@ -479,6 +537,7 @@
     return { transactions: transactions, allIds: new Set(adds.keys()), invalid: invalid };
   }
 
+  /** Builds an "add" event (a new expense or refund). `logged_by` is kept only when someone else entered it. */
   function makeAddEvent(o) {
     const ev = {
       op: 'add', id: o.id || uuidv4(), ts: o.ts || nowTs(), date: o.date, device: o.device,
@@ -488,6 +547,7 @@
     if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
     return ev;
   }
+  /** Builds an "edit" event. Only the fields that are given are changed; the rest of the entry is left alone. */
   function makeEditEvent(o) {
     const ev = { op: 'edit', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
     if (o.date !== undefined) ev.date = o.date;
@@ -497,6 +557,7 @@
     if (o.author !== undefined) ev.author = o.author;
     return ev;
   }
+  /** Builds a "delete" event for an entry. */
   function makeDeleteEvent(o) {
     return { op: 'delete', id: uuidv4(), target_id: o.target_id, ts: o.ts || nowTs(), device: o.device };
   }
@@ -520,6 +581,7 @@
     return '{' + parts.join(',') + '}';
   }
 
+  /** The id a one-tap fixed bill gets: "fixed-<category>-<month>". */
   function fixedStampBase(catId, month) { return 'fixed-' + catId + '-' + month; }
   /** Deterministic id so two devices stamping offline collapse into one transaction. */
   function nextFixedStampId(catId, month, allIds) {
@@ -529,14 +591,6 @@
   }
 
   // ───────────────────────── month view ─────────────────────────
-  /**
-   * loader: {
-   *   plan(month)   -> { plan: rawJson|null, error: string|null }
-   *   events(month) -> { entries, malformed, partialTail, files:[names] }
-   *   planMonths()  -> array of months that have a plan file
-   * }
-   * All money in the result is integer cents.
-   */
   /** A copy of a plan, used as-is for a later month that has no plan of its own. */
   function inheritPlan(src, month) {
     return {
@@ -545,6 +599,15 @@
     };
   }
 
+  /**
+   * loader: {
+   *   plan(month)   -> { plan: rawJson|null, error: string|null }
+   *   events(month) -> { entries, malformed, partialTail, files:[names] }
+   *   planMonths()  -> array of months that have a plan file
+   * }
+   * All money in the result is integer cents.
+   */
+  /** Everything the screens need for one month, worked out from the raw files: the plan (or the one it inherits), each category with its carry-over, spending and status, the merged transactions, per-person totals, the forecast and any warnings. The loader supplies file contents; nothing here touches storage. */
   function computeMonthView(month, loader, now) {
     const dataMemo = new Map();
     const envMemo = new Map();
@@ -924,6 +987,7 @@
   // A minimal zip, so a backup is one ordinary file any computer can open. Written uncompressed
   // (budget files are tiny); read with or without compression, since Android writes compressed ones.
   let crcTable = null;
+  /** The CRC-32 checksum zip files need for each entry. */
   function crc32(bytes) {
     if (!crcTable) {
       crcTable = new Uint32Array(256);
@@ -1129,19 +1193,23 @@
   // CRLF line endings, amounts as plain numbers so they add up. Text that a spreadsheet would treat
   // as a formula (starting with = + - @) gets a leading apostrophe.
   const CSV_BOM = '\uFEFF';
+  /** A text cell for a CSV file: quoted when needed, and with a leading apostrophe if a spreadsheet would treat it as a formula. */
   function csvText(v) {
     let s = v === null || v === undefined ? '' : String(v);
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
+  /** Cents → a plain decimal like "84.50" for a CSV cell, so spreadsheets can add it up. Empty for null. */
   function csvAmount(cents) {
     if (cents === null || cents === undefined) return '';
     const neg = cents < 0; const a = Math.abs(cents);
     return (neg ? '-' : '') + Math.floor(a / 100) + '.' + pad(a % 100, 2);
   }
+  /** Rows → CSV text: UTF-8 byte-order mark first, commas between cells, CRLF line endings. */
   function csvJoin(rows) { return CSV_BOM + rows.map(function (r) { return r.join(','); }).join('\r\n') + '\r\n'; }
 
+  /** The transactions export: one row per transaction. */
   function transactionsCsv(txs) {
     const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID']];
     txs.forEach(function (t) {
@@ -1150,6 +1218,7 @@
     return csvJoin(rows);
   }
 
+  /** The year summary export: one row per category, one column per month, then totals. */
   function yearCsv(y) {
     const head = ['Category'].concat(MONTH_SHORT.map(function (s) { return s + ' ' + y.year; }), ['Total', 'Monthly average', 'Budget']);
     const rows = [head];
