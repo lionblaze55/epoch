@@ -4,6 +4,8 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-28
+
 ### Fixed
 - The widget's "days left" now counts today, the same as the app.
 
