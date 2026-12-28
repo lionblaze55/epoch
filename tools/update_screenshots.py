@@ -61,6 +61,9 @@ def main() -> int:
     for prefix, folder, heading in SOURCES:
         doc.append(f"## {heading}\n")
         for png in sorted(folder.glob("*.png")):
+            if png.stem.startswith("FAIL-"):  # saved by the Android walkthrough when a step times out
+                print(f"Skipped {png.name}: left over from a failed test run")
+                continue
             name = f"{prefix}-{png.stem}.webp"
             keep.add(name)
             Image.open(png).save(OUT / name, quality=QUALITY)
