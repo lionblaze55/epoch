@@ -184,7 +184,7 @@
 </ol>
 <p><code>sh
    python3 tools/bump_version.py 1.6.0</code></p>
-<p>This sets <code>versionName</code> and raises <code>versionCode</code> in <code>android/app/build.gradle.kts</code>, sets the version in <code>web/src/store.js</code> and <code>web/package.json</code>, and turns <strong>Unreleased</strong> into <code>## [1.6.0] - &lt;today&gt;</code>. It refuses if Unreleased is empty or the number isn't higher. To do it by hand, change those four places.
+<p>This sets <code>versionName</code> and raises <code>versionCode</code> in <code>android/app/build.gradle.kts</code>, sets the version in <code>web/src/store.js</code>, <code>web/package.json</code> and <code>web/package-lock.json</code>, and turns <strong>Unreleased</strong> into <code>## [1.6.0] - &lt;today&gt;</code>. It refuses if Unreleased is empty or the number isn't higher. To do it by hand, change those places.
 4. If screens changed, refresh the screenshots: <code>python3 tools/update_screenshots.py</code>.
 5. Rebuild the site so the bundled browser page and wiki are current: <code>python3 tools/build_site.py</code>.
 6. Commit and push to <code>main</code>.

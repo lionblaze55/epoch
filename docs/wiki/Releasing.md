@@ -17,7 +17,7 @@ Every release is signed with the same permanent key, so a new version installs o
    python3 tools/bump_version.py 1.6.0
    ```
 
-   This sets `versionName` and raises `versionCode` in `android/app/build.gradle.kts`, sets the version in `web/src/store.js` and `web/package.json`, and turns **Unreleased** into `## [1.6.0] - <today>`. It refuses if Unreleased is empty or the number isn't higher. To do it by hand, change those four places.
+   This sets `versionName` and raises `versionCode` in `android/app/build.gradle.kts`, sets the version in `web/src/store.js`, `web/package.json` and `web/package-lock.json`, and turns **Unreleased** into `## [1.6.0] - <today>`. It refuses if Unreleased is empty or the number isn't higher. To do it by hand, change those places.
 4. If screens changed, refresh the screenshots: `python3 tools/update_screenshots.py`.
 5. Rebuild the site so the bundled browser page and wiki are current: `python3 tools/build_site.py`.
 6. Commit and push to `main`.

@@ -7,7 +7,7 @@ It changes:
 - android/app/build.gradle.kts   versionName, and versionCode + 1 (Android only installs an update
                                  whose versionCode is higher than the installed one)
 - web/src/store.js               the version the browser page shows in Settings
-- web/package.json               version
+- web/package.json, package-lock.json   version
 - CHANGELOG.md                   "## [Unreleased]" becomes "## [1.6.0] - <today>", with a fresh, empty
                                  Unreleased section above it. That section becomes the release notes.
 
@@ -54,6 +54,9 @@ def main() -> None:
     sub_once(gradle, r"versionCode = (\d+)", lambda mm: f"versionCode = {int(mm.group(1)) + 1}")
     sub_once(ROOT / "web" / "src" / "store.js", r"version: '[^']+'", f"version: '{version}'")
     sub_once(ROOT / "web" / "package.json", r'"version": "[^"]+"', f'"version": "{version}"')
+    # The lock file repeats the page's own version twice at the top, before the first dependency.
+    lock = ROOT / "web" / "package-lock.json"
+    lock.write_text(re.sub(r'"version": "[^"]+"', f'"version": "{version}"', lock.read_text(encoding="utf-8"), count=2), encoding="utf-8")
     print(f"{current} -> {version}. Check `git diff`, then see docs/wiki/Releasing.md.")
 
 
