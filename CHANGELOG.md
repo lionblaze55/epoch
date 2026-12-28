@@ -4,6 +4,8 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-28
+
 ### Fixed
 - **Getting back to the keypad after writing a note (Android).** The phone's keyboard used to stay in the way if you wrote the note before the amount. Now tapping the amount, a category, the date or an empty spot brings the keypad back, and so does Done on the keyboard. The amount says "Tap to enter the amount" while you're writing a note. Switching who you're logging for no longer brings the keyboard back.
 

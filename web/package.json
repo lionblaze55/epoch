@@ -1,6 +1,6 @@
 {
   "name": "epoch-web",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "description": "Epoch: local-first household budget synced with Syncthing. Runs as a single local HTML page.",
   "license": "GPL-3.0-or-later",
