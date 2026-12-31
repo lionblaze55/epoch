@@ -42,6 +42,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights by day and biggest](screenshots/web-12c-insights-by-day-and-biggest.webp)
 
+### Insights extra income
+
+![Insights extra income](screenshots/web-12d-insights-extra-income.webp)
+
 ### Insights who spent what
 
 ![Insights who spent what](screenshots/web-13-insights-who-spent-what.webp)
@@ -69,6 +73,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Insights year empty
 
 ![Insights year empty](screenshots/web-16d-insights-year-empty.webp)
+
+### Insights year extra income
+
+![Insights year extra income](screenshots/web-16e-insights-year-extra-income.webp)
 
 ### Quickadd needs category
 
@@ -101,6 +109,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Quickadd for partner
 
 ![Quickadd for partner](screenshots/web-26-quickadd-for-partner.webp)
+
+### Quickadd income
+
+![Quickadd income](screenshots/web-27-quickadd-income.webp)
 
 ### Plan
 
@@ -161,6 +173,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Delete confirm
 
 ![Delete confirm](screenshots/web-53-delete-confirm.webp)
+
+### Activity income only
+
+![Activity income only](screenshots/web-53a-activity-income-only.webp)
+
+### Activity with income
+
+![Activity with income](screenshots/web-53b-activity-with-income.webp)
+
+### Edit income
+
+![Edit income](screenshots/web-53c-edit-income.webp)
 
 ### Delete undo
 
@@ -304,6 +328,26 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Add note first](screenshots/android-19a-add-note-first.webp)
 
+### Add income empty
+
+![Add income empty](screenshots/android-19b-add-income-empty.webp)
+
+### Add income
+
+![Add income](screenshots/android-19c-add-income.webp)
+
+### Add income saved
+
+![Add income saved](screenshots/android-19d-add-income-saved.webp)
+
+### Add small phone
+
+![Add small phone](screenshots/android-19e-add-small-phone.webp)
+
+### Add income small phone
+
+![Add income small phone](screenshots/android-19f-add-income-small-phone.webp)
+
 ### Insights
 
 ![Insights](screenshots/android-20-insights.webp)
@@ -344,6 +388,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Insights one person categories](screenshots/android-27-insights-one-person-categories.webp)
 
+### Insights extra income
+
+![Insights extra income](screenshots/android-28-insights-extra-income.webp)
+
 ### Insights year
 
 ![Insights year](screenshots/android-28-insights-year.webp)
@@ -367,6 +415,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Insights year empty
 
 ![Insights year empty](screenshots/android-28e-insights-year-empty.webp)
+
+### Year extra income
+
+![Year extra income](screenshots/android-29-year-extra-income.webp)
 
 ### Plan
 
@@ -439,6 +491,18 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Activity delete undo
 
 ![Activity delete undo](screenshots/android-54-activity-delete-undo.webp)
+
+### Activity income only
+
+![Activity income only](screenshots/android-55-activity-income-only.webp)
+
+### Activity with income
+
+![Activity with income](screenshots/android-56-activity-with-income.webp)
+
+### Edit income
+
+![Edit income](screenshots/android-57-edit-income.webp)
 
 ### Privacy insights
 
