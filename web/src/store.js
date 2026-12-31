@@ -93,7 +93,7 @@
       deviceId: deviceId(),
       folderName: dir ? dir.name : '',
       privacy: ls(LS.privacy) === '1',
-      version: '1.5.2'
+      version: '1.6.0'
     };
   }
 

@@ -4,6 +4,8 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-31
+
 ### Added
 - **Extra income.** For a gift, a side job or other money that comes in, type the amount and tap the new **Income** tile. No category, and it doesn't count as spending or change your budget. Insights shows the month's total, and Activity lists the entries in green.
 - Spreadsheet exports include extra income: a last column, **Income**, in the transactions file, and an **Extra income** row in the year summary.
