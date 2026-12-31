@@ -191,6 +191,7 @@
 <p>Logs are only ever added to, one line per change (this is called event sourcing):</p>
 <ul>
 <li><strong>add</strong> records a new expense or refund,</li>
+<li><strong>income</strong> records extra income, which has no category,</li>
 <li><strong>edit</strong> records a change to an existing entry, naming it by id,</li>
 <li><strong>delete</strong> records that an entry was removed.</li>
 </ul>
@@ -206,14 +207,14 @@
 </li>
 <li>Sort all events by timestamp (<code>ts</code>, as milliseconds), then file name, then line number. Timestamps are parsed with one strict ISO-8601 rule on every platform, so the order never depends on a device's time zone.</li>
 <li>Apply them in that order:<ul>
-<li><strong>add:</strong> the first add for an id wins; later adds with the same id are ignored.</li>
+<li><strong>add</strong> and <strong>income:</strong> the first one for an id wins; later ones with the same id are ignored.</li>
 <li><strong>delete:</strong> the target is gone for good, whatever order things arrive in.</li>
-<li><strong>edit:</strong> only the fields in the edit (amount, category, note, date or person) are changed, so the most recent edit wins for each field. An edit that would move the date into another month is ignored (see below).</li>
+<li><strong>edit:</strong> only the fields in the edit (amount, category, note, date or person) are changed, so the most recent edit wins for each field. A category in an edit of extra income is ignored. An edit that would move the date into another month is ignored (see below).</li>
 </ul>
 </li>
 </ol>
 <h2 id="moving-an-entry-to-another-month">Moving an entry to another month<a class="headerlink" href="#moving-an-entry-to-another-month" title="Link to this section">#</a></h2>
-<p>Each month has its own log files, so moving an entry from November to December is saved as a <strong>delete</strong> in November's log and an <strong>add</strong> in December's.</p>
+<p>Each month has its own log files, so moving an entry from November to December is saved as a <strong>delete</strong> in November's log and an <strong>add</strong> (or <strong>income</strong>) in December's.</p>
 <h2 id="fixed-bills-logged-twice">Fixed bills logged twice<a class="headerlink" href="#fixed-bills-logged-twice" title="Link to this section">#</a></h2>
 <p>When you log a <a href="Rollover-and-Fixed-Bills.html#fixed-bills">fixed bill</a>, its id isn't random: it's <code>fixed-&lt;category&gt;-&lt;month&gt;</code>, for example <code>fixed-cat_housing-2026-12</code>. If two devices both log the mortgage while offline, both write an add with the same id, and the "first add wins" rule keeps just one. If you delete it and log it again, the new one gets <code>-r2</code>, <code>-r3</code> and so on.</p>
 <h2 id="the-plan-file">The plan file<a class="headerlink" href="#the-plan-file" title="Link to this section">#</a></h2>

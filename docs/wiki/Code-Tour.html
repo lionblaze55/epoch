@@ -556,7 +556,7 @@ CHANGELOG.md  CONTRIBUTING.md  README.md  LICENSE  NOTICE.md
 <h3 id="adding-an-expense-on-android">Adding an expense on Android<a class="headerlink" href="#adding-an-expense-on-android" title="Link to this section">#</a></h3>
 <ol>
 <li><code>ui/JotScreen.kt</code>: the keypad edits a string using the rules in <code>JotInput.apply</code>. Save calls <code>save()</code>, which evaluates the sum with <code>Ledger.evalExpression</code> and calls <code>vm.addTransaction(...)</code>.</li>
-<li><code>ui/BudgetViewModel.kt</code>, <code>addTransaction</code>: builds the event with <code>Ledger.makeAddEvent</code>, then <code>write { repo.append(month, event) }</code>.</li>
+<li><code>ui/BudgetViewModel.kt</code>, <code>addTransaction</code>: builds the event with <code>Ledger.makeAddEvent</code> (or <code>makeIncomeEvent</code> when there's no category), then <code>write { repo.append(month, event) }</code>.</li>
 <li><code>data/BudgetRepository.kt</code>, <code>append</code>: turns the event into one line with <code>Ledger.serializeEvent</code> and calls <code>folder.appendLine</code> on this device's log for that month.</li>
 <li><code>data/SyncFolder.kt</code>, <code>appendLine</code>: creates the file if needed, checks the last byte so a torn line is healed, and appends.</li>
 <li>Back in the view model, <code>reloadNow()</code> reads the month again through <code>repo.reload</code>, which calls <code>Ledger.computeMonthView</code>. The new <code>MonthView</code> goes into <code>UiState</code>, and Compose redraws.</li>

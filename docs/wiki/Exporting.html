@@ -185,7 +185,7 @@
 </ul>
 <p>On Android, Epoch asks where to save the file. In the browser, it goes to your downloads folder.</p>
 <h2 id="transactions-file">Transactions file<a class="headerlink" href="#transactions-file" title="Link to this section">#</a></h2>
-<p>One row per transaction, oldest first.</p>
+<p>One row per entry, oldest first.</p>
 <table class="table">
 <thead>
 <tr>
@@ -200,11 +200,11 @@
 </tr>
 <tr>
 <td>Category</td>
-<td>The category's name</td>
+<td>The category's name, or <code>Income</code> for extra income</td>
 </tr>
 <tr>
 <td>Amount</td>
-<td>A plain number like <code>84.50</code>. Refunds are negative</td>
+<td>A plain number like <code>84.50</code>. Refunds are negative. Empty for extra income</td>
 </tr>
 <tr>
 <td>Note</td>
@@ -212,7 +212,7 @@
 </tr>
 <tr>
 <td>Person</td>
-<td>Whose spending it is</td>
+<td>Whose spending it is, or who received the income</td>
 </tr>
 <tr>
 <td>Logged by</td>
@@ -222,10 +222,15 @@
 <td>ID</td>
 <td>Epoch's id for the entry; fixed bills start with <code>fixed-</code></td>
 </tr>
+<tr>
+<td>Income</td>
+<td>The amount of an <a href="Adding-Expenses.html#extra-income">extra income</a> entry. Empty for spending</td>
+</tr>
 </tbody>
 </table>
+<p>Income has its own column so that adding up <strong>Amount</strong> always gives what you spent.</p>
 <h2 id="year-summary-file">Year summary file<a class="headerlink" href="#year-summary-file" title="Link to this section">#</a></h2>
-<p>One row per category, with a column for each month, then <strong>Total</strong>, <strong>Monthly average</strong> and <strong>Budget</strong> (the year's budget for that category). The last three rows are <strong>Total spent</strong>, <strong>Budget</strong> and <strong>Income</strong> for each month. Months that haven't happened yet, or have nothing logged, are left empty.</p>
+<p>One row per category, with a column for each month, then <strong>Total</strong>, <strong>Monthly average</strong> and <strong>Budget</strong> (the year's budget for that category). The last four rows are <strong>Total spent</strong>, <strong>Budget</strong>, <strong>Income</strong> (from the plans) and <strong>Extra income</strong> for each month. Months that haven't happened yet, or have nothing logged, are left empty.</p>
 <h2 id="details">Details<a class="headerlink" href="#details" title="Link to this section">#</a></h2>
 <ul>
 <li>The files are UTF-8 with Windows line endings, which is what Excel expects, so names with accents and emoji come through correctly.</li>

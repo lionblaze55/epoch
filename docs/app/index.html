@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- connect-src 'none': the page cannot make any network request. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'sha256-2wgOgN6i5yGlj/qh9Nv/WX/tRXjR28hQIVuUZpy3+Cs=' 'sha256-3es0lswJB23WxmOX8whGUMLSBrGyeRIRMUl4kXL8NE4=' 'sha256-IVpGdfIaPlLBn+lWpWfk4mjAnRrbOYWOJLLkoER9PLg=' 'sha256-Cp6d+po2smxv5JUt688g/86hqQ8s1eR3pyfRqi4E6w0='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+        content="default-src 'none'; script-src 'sha256-kX8akTR/7vYQmBQFvh6j2RoBnvHJtSHoQSixpMD6Nyw=' 'sha256-3es0lswJB23WxmOX8whGUMLSBrGyeRIRMUl4kXL8NE4=' 'sha256-5vuyNIfrhdW9z5Swesyc+ccD+IoVztWOtUqQO87LrmA=' 'sha256-9bVbYnIfG+XsvOVQ/0t6T+ZAOnWLEtxyqMPuMpVye+4='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Epoch</title>
@@ -256,6 +256,10 @@ button.chip-ic:hover { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(i
 .tx .edited { font-size: 10.5px; color: var(--faint); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 5px; }
 .tx .amt { font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; min-width: 96px; letter-spacing: -.01em; }
 .tx .amt.refund { color: var(--green); }
+.money.income { color: var(--green); }
+.money.income::before { content: '+'; }
+.day-sums { display: inline-flex; gap: 10px; }
+.activity-total .came-in { font-weight: 650; color: var(--muted); }
 .tx .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
 .tx:hover .acts, .tx:focus-within .acts { opacity: 1; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
@@ -337,6 +341,9 @@ button.chip-ic:hover { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(i
 .jot-head h3 .ic { color: var(--accent); }
 .jot-display { position: relative; background: var(--surface); border-radius: 18px; padding: 14px 16px 12px; text-align: right; border: 1px solid var(--border); transition: border-color .2s, box-shadow .2s; }
 .jot-display.saved { border-color: var(--green); box-shadow: 0 0 0 4px rgba(52, 211, 153, .15); }
+.jot-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.jot-top .seg { flex: 0 0 auto; }
+.jot-top .jot-expr { min-width: 0; }
 .jot-expr { font-family: var(--mono); color: var(--muted); font-size: 13px; min-height: 17px; word-break: break-all; }
 .jot-result { font-size: 40px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .jot-result.dim { color: var(--faint); }
@@ -356,6 +363,8 @@ button.chip-ic:hover { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(i
 .jot-cat.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: 0 0 0 1px var(--c) inset; }
 .jot-cat:active { transform: scale(.97); }
 .jot-cat { position: relative; padding-bottom: 11px; }
+.jot-cat.source { padding-bottom: 7px; }
+.jot-note { grid-column: 1 / -1; margin: 4px 2px 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .jot-cat .mini { position: absolute; left: 9px; right: 9px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .jot-cat .mini > i { display: block; height: 100%; background: var(--c); border-radius: 2px; }
 .jot-cat .mini > i.over { background: var(--red); }
@@ -580,6 +589,12 @@ svg.spark { width: 130px; height: 30px; display: block; }
 .toast-undo:hover, .flash-undo:hover { text-decoration: underline; }
 .flash-undo { margin-left: 6px; }
 
+/* ───────── extra income card (Insights) ───────── */
+.income-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+.income-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.income-list { min-width: 0; }
+@media (max-width: 760px) { .income-body { grid-template-columns: 1fr; } }
+
 </style>
 </head>
 <body>
@@ -680,11 +695,11 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
     <dialog id="editDialog" class="dialog">
       <form method="dialog" id="editForm">
-        <div class="dialog-head"><span class="dialog-ic" data-ic="edit"></span><h3>Edit transaction</h3></div>
+        <div class="dialog-head"><span class="dialog-ic" data-ic="edit"></span><h3 id="editTitle">Edit transaction</h3></div>
         <label class="field"><span>Amount</span>
           <div class="money-input"><span>$</span><input id="editAmount" autocomplete="off" /></div></label>
-        <div class="field"><span>Category</span><div id="editCats" class="cat-pick"></div></div>
-        <div class="field" id="editWhoField"><span>Who spent it</span><div id="editWho"></div></div>
+        <div class="field" id="editCatField"><span>Category</span><div id="editCats" class="cat-pick"></div></div>
+        <div class="field" id="editWhoField"><span id="editWhoLabel">Who spent it</span><div id="editWho"></div></div>
         <div class="field-row">
           <label class="field grow"><span>Note</span><input id="editNote" class="input" maxlength="200" /></label>
           <label class="field"><span>Date</span><input id="editDate" type="date" class="input" /></label>
@@ -845,6 +860,15 @@ svg.spark { width: 130px; height: 30px; display: block; }
   const UNCATEGORIZED_COLOR = '#6B7280';
   const UNALLOCATED_COLOR = '#2B3140';
   const OVER_COLOR = '#EF4444';
+  // Extra income (gifts, side jobs) has no category. Screens show it with these instead; they are never written to a file.
+  const INCOME_ID = '__income__';
+  const INCOME_COLOR = '#34D399';
+  const INCOME_ICON = 'piggy';
+  /** One-tap suggestions for where extra income came from. They only fill in the note, so they're optional. */
+  const INCOME_SOURCES = [
+    { label: 'Gift', icon: 'gift' }, { label: 'Side job', icon: 'work' }, { label: 'Bonus', icon: 'sparkles' },
+    { label: 'Sold item', icon: 'tag' }, { label: 'Cash back', icon: 'card' }, { label: 'Tax refund', icon: 'bank' }
+  ];
 
   // ───────────────────────── file names ─────────────────────────
   function isConflictFile(name) { return name.indexOf('.sync-conflict-') !== -1; }
@@ -1189,14 +1213,21 @@ svg.spark { width: 130px; height: 30px; display: block; }
       typeof ev.cat_id === 'string' && ev.cat_id.length > 0 &&
       typeof ev.amount === 'number' && Number.isFinite(ev.amount);
   }
+  /** True if an "income" line has everything it needs. Like validAdd, but there is no category. */
+  function validIncome(ev) {
+    return typeof ev.id === 'string' && ev.id.length > 0 && isValidDate(ev.date) &&
+      typeof ev.amount === 'number' && Number.isFinite(ev.amount);
+  }
   /** True if an "edit" or "delete" line says which entry it's about. */
   function validTarget(ev) { return typeof ev.target_id === 'string' && ev.target_id.length > 0; }
 
   /**
-   * Replays every device's events in one agreed order (see compareEntries) and returns the transactions
-   * that are left. The rules: the first "add" for an id wins, edits apply in order, and a delete always
-   * wins, whatever order it arrives in.
-   * Returns { transactions, allIds:Set (every add id ever seen, deleted or not), invalid }.
+   * Replays every device's events in one agreed order (see compareEntries) and returns the entries that
+   * are left. The rules: the first "add" (or "income") for an id wins, edits apply in order, and a delete
+   * always wins, whatever order it arrives in.
+   * Spending and extra income come back as separate lists, so nothing that adds up spending can count
+   * income by accident.
+   * Returns { transactions, income, allIds:Set (every id ever added, deleted or not), invalid }.
    */
   function mergeEvents(entries) {
     const sorted = entries.slice().sort(compareEntries);
@@ -1206,8 +1237,9 @@ svg.spark { width: 130px; height: 30px; display: block; }
     let invalid = 0;
     for (let k = 0; k < sorted.length; k++) {
       const e = sorted[k]; const ev = e.ev;
-      if (ev.op === 'add') {
-        if (!validAdd(ev)) { invalid++; continue; }
+      if (ev.op === 'add' || ev.op === 'income') {
+        const isIncome = ev.op === 'income';
+        if (!(isIncome ? validIncome(ev) : validAdd(ev))) { invalid++; continue; }
         if (adds.has(ev.id)) continue; // first by (ts,file,line) wins
         const fileDevice = parseTxFileName(e.file);
         adds.set(ev.id, {
@@ -1217,7 +1249,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
           device: typeof ev.device === 'string' ? ev.device : (fileDevice ? fileDevice.device : ''),
           author: typeof ev.author === 'string' ? ev.author : '',
           logged_by: typeof ev.logged_by === 'string' ? ev.logged_by : '',
-          cat_id: ev.cat_id,
+          income: isIncome,
+          cat_id: isIncome ? INCOME_ID : ev.cat_id,
           amountCents: toCents(ev.amount),
           note: typeof ev.note === 'string' ? ev.note : '',
           edited: false,
@@ -1234,7 +1267,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         invalid++;
       }
     }
-    const transactions = [];
+    const left = [];
     adds.forEach(function (tx, id) {
       if (deleted.has(id)) return;
       const list = edits.get(id);
@@ -1242,7 +1275,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         const month = monthOfDate(tx.date);
         for (let k = 0; k < list.length; k++) {
           const p = list[k];
-          if (typeof p.cat_id === 'string' && p.cat_id.length) tx.cat_id = p.cat_id;
+          if (!tx.income && typeof p.cat_id === 'string' && p.cat_id.length) tx.cat_id = p.cat_id;
           if (typeof p.amount === 'number' && Number.isFinite(p.amount)) tx.amountCents = toCents(p.amount);
           if (typeof p.note === 'string') tx.note = p.note;
           if (typeof p.author === 'string' && p.author.length) tx.author = p.author;
@@ -1251,15 +1284,19 @@ svg.spark { width: 130px; height: 30px; display: block; }
           if (typeof p.ts === 'string') tx.updated_ts = p.ts;
         }
       }
-      transactions.push(tx);
+      left.push(tx);
     });
-    transactions.sort(function (a, b) {
+    left.sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       const ta = tsMillis(a.ts); const tb = tsMillis(b.ts);
       if (ta !== tb) return ta < tb ? 1 : -1;
       return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
     });
-    return { transactions: transactions, allIds: new Set(adds.keys()), invalid: invalid };
+    return {
+      transactions: left.filter(function (t) { return !t.income; }),
+      income: left.filter(function (t) { return t.income; }),
+      allIds: new Set(adds.keys()), invalid: invalid
+    };
   }
 
   /** Builds an "add" event (a new expense or refund). `logged_by` is kept only when someone else entered it. */
@@ -1269,6 +1306,35 @@ svg.spark { width: 130px; height: 30px; display: block; }
       author: o.author || '', cat_id: o.cat_id, amountCents: o.amountCents, note: o.note || ''
     };
     // Who typed it in, when that's someone other than the person the spending belongs to.
+    if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
+    return ev;
+  }
+  /** Which one-tap source a note starts with ("Gift from Grandma" → "Gift"), or '' if none. */
+  function incomeSource(note) {
+    const n = String(note || '').toLowerCase();
+    const hit = INCOME_SOURCES.find(function (s) {
+      const l = s.label.toLowerCase();
+      return n.indexOf(l) === 0 && !/[a-z0-9]/.test(n.charAt(l.length));
+    });
+    return hit ? hit.label : '';
+  }
+  /**
+   * The note after tapping a source: it goes in front of anything typed, replaces another source, and comes
+   * off again if it was already there. What the person typed is never lost.
+   */
+  function toggleIncomeSource(note, label) {
+    const text = String(note || '');
+    const cur = incomeSource(text);
+    const tail = cur ? text.slice(cur.length) : (text.trim() ? ' ' + text.trim() : '');
+    return (cur === label ? tail.replace(/^[\s,:-]+/, '') : label + tail).slice(0, 200);
+  }
+
+  /** Builds an "income" event: extra money coming in, such as a gift. Like "add", but with no category. `author` is who received it. */
+  function makeIncomeEvent(o) {
+    const ev = {
+      op: 'income', id: o.id || uuidv4(), ts: o.ts || nowTs(), date: o.date, device: o.device,
+      author: o.author || '', amountCents: o.amountCents, note: o.note || ''
+    };
     if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
     return ev;
   }
@@ -1291,7 +1357,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
   function serializeEvent(ev) {
     const parts = ['"op":' + jsonString(ev.op)];
     function s(k) { if (ev[k] !== undefined) parts.push(jsonString(k) + ':' + jsonString(ev[k])); }
-    if (ev.op === 'add') {
+    if (ev.op === 'add' || ev.op === 'income') {
       s('id'); s('ts'); s('date'); s('device'); s('author'); s('logged_by'); s('cat_id');
       parts.push('"amount":' + centsToJson(ev.amountCents));
       s('note');
@@ -1453,14 +1519,27 @@ svg.spark { width: 130px; height: 30px; display: block; }
     spentTotal += uncategorizedSpent;
 
     const authors = [];
+    function sawAuthor(t) { if (t.author && authors.indexOf(t.author) === -1) authors.push(t.author); }
     const transactions = txs.map(function (t) {
       const c = nameLookup.get(t.cat_id);
-      if (t.author && authors.indexOf(t.author) === -1) authors.push(t.author);
+      sawAuthor(t);
       return {
         id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, loggedBy: t.logged_by, cat_id: t.cat_id,
         amountCents: t.amountCents, note: t.note, edited: t.edited,
         catName: c ? c.name : 'Uncategorized', catColor: c ? c.color : UNCATEGORIZED_COLOR, catIcon: c ? resolveIcon(c) : 'tag',
-        inPlan: planIds.has(t.cat_id)
+        inPlan: planIds.has(t.cat_id), income: false
+      };
+    });
+
+    // Extra income: listed and totalled on its own. It never touches spending, budgets or the forecast.
+    let extraIncome = 0;
+    const income = cur.merged.income.map(function (t) {
+      sawAuthor(t);
+      extraIncome += t.amountCents;
+      return {
+        id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, loggedBy: t.logged_by, cat_id: INCOME_ID,
+        amountCents: t.amountCents, note: t.note, edited: t.edited,
+        catName: 'Income', catColor: INCOME_COLOR, catIcon: INCOME_ICON, inPlan: false, income: true
       };
     });
 
@@ -1489,7 +1568,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
     // Everyone seen recently, so you can log for a partner even before they've spent anything this month.
     const people = authors.slice();
     for (let k = 1; k <= PEOPLE_LOOKBACK_MONTHS; k++) {
-      monthData(shiftMonth(month, -k)).merged.transactions.forEach(function (t) {
+      const merged = monthData(shiftMonth(month, -k)).merged;
+      merged.transactions.concat(merged.income).forEach(function (t) {
         if (t.author && people.indexOf(t.author) === -1) people.push(t.author);
       });
     }
@@ -1545,7 +1625,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     categories.forEach(function (c) { c.prevSpent = prevByCat.get(c.id) || 0; });
     const compare = { has: prevAny && cutoffDay > 0, current: curEveryday, previous: prevTotal, day: cutoffDay };
 
-    const income = cur.plan ? cur.plan.incomeCents : 0;
+    const plannedIncome = cur.plan ? cur.plan.incomeCents : 0;
     return {
       month: month,
       monthLabel: monthLabel(month),
@@ -1561,12 +1641,13 @@ svg.spark { width: 130px; height: 30px; display: block; }
       categories: categories,
       uncategorizedSpent: uncategorizedSpent,
       totals: {
-        income: income, allocated: allocatedTotal, unallocated: income - allocatedTotal,
-        effective: effectiveTotal, spent: spentTotal
+        income: plannedIncome, allocated: allocatedTotal, unallocated: plannedIncome - allocatedTotal,
+        effective: effectiveTotal, spent: spentTotal, extraIncome: extraIncome
       },
       forecast: forecast,
       compare: compare,
       transactions: transactions,
+      income: income,
       authors: authors.sort(),
       people: people,
       byPerson: byPerson,
@@ -1575,6 +1656,14 @@ svg.spark { width: 130px; height: 30px; display: block; }
       warnings: { malformedLines: cur.malformed, partialTail: cur.partialTail },
       files: cur.files
     };
+  }
+
+  /** A month's spending and extra income as one list, newest first, for Activity. */
+  function monthEntries(view) {
+    return view.transactions.concat(view.income).sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (tsMillis(b.ts) - tsMillis(a.ts)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
+    });
   }
 
   // ───────────────────────── devices ─────────────────────────
@@ -1601,7 +1690,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       d.malformed += parsed.malformed + (parsed.partialTail ? 1 : 0);
       parsed.entries.forEach(function (e) {
         d.entries++;
-        if (e.ev.op === 'add') {
+        if (e.ev.op === 'add' || e.ev.op === 'income') {
           d.adds++;
           if (typeof e.ev.author === 'string' && e.ev.author && d.authors.indexOf(e.ev.author) === -1) d.authors.push(e.ev.author);
         }
@@ -1641,6 +1730,12 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const out = [];
     function readd(t) {
       const month = monthOfDate(t.date);
+      if (t.income) {
+        out.push({ month: month, ev: makeIncomeEvent({
+          ts: t.ts, date: t.date, device: device, author: t.author, logged_by: t.loggedBy || t.logged_by || '', amountCents: t.amountCents, note: t.note
+        }) });
+        return;
+      }
       const fixed = String(t.id).indexOf('fixed-') === 0;
       out.push({ month: month, ev: makeAddEvent({
         id: fixed ? nextFixedStampId(t.cat_id, month, allIds || new Set()) : undefined, ts: t.ts, date: t.date, device: device,
@@ -1651,7 +1746,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       action.items.forEach(function (it) { out.push({ month: it.month, ev: makeDeleteEvent({ target_id: it.id, device: device }) }); });
     } else if (action.kind === 'edit') {
       const b = action.before;
-      out.push({ month: monthOfDate(b.date), ev: makeEditEvent({ target_id: b.id, device: device, date: b.date, cat_id: b.cat_id, amountCents: b.amountCents, note: b.note, author: b.author || undefined }) });
+      out.push({ month: monthOfDate(b.date), ev: makeEditEvent({ target_id: b.id, device: device, date: b.date, cat_id: b.income ? undefined : b.cat_id, amountCents: b.amountCents, note: b.note, author: b.author || undefined }) });
     } else if (action.kind === 'move') {
       out.push({ month: action.newMonth, ev: makeDeleteEvent({ target_id: action.newId, device: device }) });
       readd(action.before);
@@ -1819,6 +1914,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const months = [];
     const cats = new Map();
     const people = new Map();
+    const tracked = new Array(12).fill(false);
     let sharedBills = 0;
 
     function catEntry(id) {
@@ -1829,14 +1925,16 @@ svg.spark { width: 130px; height: 30px; display: block; }
     for (let i = 0; i < 12; i++) {
       const m = String(year) + '-' + pad(i + 1, 2);
       if (m > curMonth) {
-        months.push({ month: m, short: MONTH_SHORT[i], state: 'future', hasData: false, hasPlan: false, spent: 0, budget: 0, income: 0 });
+        months.push({ month: m, short: MONTH_SHORT[i], state: 'future', hasData: false, hasPlan: false, spent: 0, budget: 0, income: 0, extraIncome: 0 });
         continue;
       }
       const v = computeMonthView(m, L, now);
-      const hasData = !!v.plan || v.transactions.length > 0;
+      // Averages and trends are about spending, so a month with nothing but extra income isn't "tracked".
+      tracked[i] = !!v.plan || v.transactions.length > 0;
+      const hasData = tracked[i] || v.income.length > 0;
       months.push({
         month: m, short: MONTH_SHORT[i], state: m === curMonth ? 'current' : 'past', hasData: hasData, hasPlan: !!v.plan,
-        spent: v.totals.spent, budget: v.plan ? v.totals.effective : 0, income: v.totals.income
+        spent: v.totals.spent, budget: v.plan ? v.totals.effective : 0, income: v.totals.income, extraIncome: v.totals.extraIncome
       });
       v.categories.forEach(function (c) {
         const e = catEntry(c.id);
@@ -1857,7 +1955,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
 
     const complete = [];
-    months.forEach(function (mo, i) { if (mo.state === 'past' && mo.hasData) complete.push(i); });
+    months.forEach(function (mo, i) { if (mo.state === 'past' && tracked[i]) complete.push(i); });
     const n = complete.length;
     const recentN = Math.min(TREND_RECENT_MONTHS, Math.floor(n / 2));
     const earlier = complete.slice(0, n - recentN), recent = complete.slice(n - recentN);
@@ -1884,15 +1982,15 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }).filter(function (c) { return c.total !== 0 || c.budget !== 0; })
       .sort(function (a, b) { return b.total - a.total || cmpStr(a.id, b.id); });
 
-    let spent = 0, budget = 0, income = 0, completeSpent = 0;
-    months.forEach(function (mo) { spent += mo.spent; budget += mo.budget; income += mo.income; });
+    let spent = 0, budget = 0, income = 0, extraIncome = 0, completeSpent = 0;
+    months.forEach(function (mo) { spent += mo.spent; budget += mo.budget; income += mo.income; extraIncome += mo.extraIncome; });
     complete.forEach(function (i) { completeSpent += months[i].spent; });
 
     return {
       year: Number(year),
       isCurrentYear: String(year) === curMonth.slice(0, 4),
       months: months,
-      totals: { spent: spent, budget: budget, income: income, saved: income - spent },
+      totals: { spent: spent, budget: budget, income: income, extraIncome: extraIncome, saved: income + extraIncome - spent },
       completeMonths: n,
       avgMonthly: n > 0 ? Math.round(completeSpent / n) : null,
       trendRecentMonths: recentN,
@@ -1903,11 +2001,11 @@ svg.spark { width: 130px; height: 30px; display: block; }
     };
   }
 
-  /** All transactions of the given months (month views, so categories and people are resolved), oldest first. */
+  /** Every entry of the given months, spending and extra income together (month views, so categories and people are resolved), oldest first. */
   function transactionsForMonths(monthList, loader, now) {
     const L = memoLoader(loader);
     const out = [];
-    monthList.forEach(function (m) { computeMonthView(m, L, now).transactions.forEach(function (t) { out.push(t); }); });
+    monthList.forEach(function (m) { const v = computeMonthView(m, L, now); v.transactions.concat(v.income).forEach(function (t) { out.push(t); }); });
     return out.sort(function (a, b) {
       return a.date < b.date ? -1 : (a.date > b.date ? 1 : (tsMillis(a.ts) - tsMillis(b.ts)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
     });
@@ -1934,11 +2032,11 @@ svg.spark { width: 130px; height: 30px; display: block; }
   /** Rows → CSV text: UTF-8 byte-order mark first, commas between cells, CRLF line endings. */
   function csvJoin(rows) { return CSV_BOM + rows.map(function (r) { return r.join(','); }).join('\r\n') + '\r\n'; }
 
-  /** The transactions export: one row per transaction. */
+  /** The transactions export: one row per entry. Extra income has its own last column, so adding up Amount still gives what was spent. */
   function transactionsCsv(txs) {
-    const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID']];
+    const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID', 'Income']];
     txs.forEach(function (t) {
-      rows.push([t.date, csvText(t.catName), csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy || ''), csvText(t.id)]);
+      rows.push([t.date, csvText(t.catName), t.income ? '' : csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy || ''), csvText(t.id), t.income ? csvAmount(t.amountCents) : '']);
     });
     return csvJoin(rows);
   }
@@ -1956,6 +2054,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     rows.push(monthRow('Total spent', 'spent', y.totals.spent, y.avgMonthly));
     rows.push(monthRow('Budget', 'budget', y.totals.budget, null));
     rows.push(monthRow('Income', 'income', y.totals.income, null));
+    rows.push(monthRow('Extra income', 'extraIncome', y.totals.extraIncome, null));
     return csvJoin(rows);
   }
 
@@ -1963,6 +2062,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
     TX_FILE_RE: TX_FILE_RE, PLAN_FILE_RE: PLAN_FILE_RE, PALETTE: PALETTE,
     ICON_KEYS: ICON_KEYS, guessIcon: guessIcon, resolveIcon: resolveIcon,
     UNCATEGORIZED_ID: UNCATEGORIZED_ID, UNCATEGORIZED_COLOR: UNCATEGORIZED_COLOR,
+    INCOME_ID: INCOME_ID, INCOME_COLOR: INCOME_COLOR, INCOME_ICON: INCOME_ICON,
+    INCOME_SOURCES: INCOME_SOURCES, incomeSource: incomeSource, toggleIncomeSource: toggleIncomeSource, monthEntries: monthEntries,
     UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
     INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan,
     isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,
@@ -1976,7 +2077,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     normalizePlan: normalizePlan, serializePlan: serializePlan, newCategoryId: newCategoryId,
     starterCategories: starterCategories, newPlan: newPlan,
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
-    makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
+    makeAddEvent: makeAddEvent, makeIncomeEvent: makeIncomeEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
     serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView,
     summarizeDevices: summarizeDevices, moveLines: moveLines, undoEvents: undoEvents,
     planRestore: planRestore, isBackupFile: isBackupFile, zipFiles: zipFiles, unzipFiles: unzipFiles, crc32: crc32,
@@ -2468,8 +2569,20 @@ svg.spark { width: 130px; height: 30px; display: block; }
       return { id: ev.id, month: C.monthOfDate(date), undo: { kind: 'add', items: [{ id: ev.id, month: C.monthOfDate(date) }] } };
     },
 
-    /** before: the transaction as it was (from the month view), so the edit can be undone. */
-    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author, before }) {
+    /** Extra income (a gift, a side job): like addTx, but with no category. author: who received it. */
+    async addIncome({ date, amountCents, note, author }) {
+      assertDate(date); assertCents(amountCents);
+      if (amountCents < 0) throw new Error('Income has to be more than zero');
+      const cfg = config();
+      const who = String(author || cfg.author).trim().slice(0, 24) || cfg.author;
+      const month = C.monthOfDate(date);
+      const ev = C.makeIncomeEvent({ date, device: cfg.deviceId, author: who, logged_by: cfg.author, amountCents, note: String(note || '').slice(0, 200) });
+      await appendEvent(month, ev);
+      return { id: ev.id, month: month, undo: { kind: 'add', items: [{ id: ev.id, month: month }] } };
+    },
+
+    /** before: the entry as it was (from the month view), so the edit can be undone. income: true for extra income, which has no category. */
+    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author, before, income }) {
       assertDate(original_date); assertDate(date); assertCents(amountCents);
       const dev = deviceId();
       const oldMonth = C.monthOfDate(original_date);
@@ -2477,14 +2590,15 @@ svg.spark { width: 130px; height: 30px; display: block; }
       const cleanNote = String(note || '').slice(0, 200);
       const who = String(author || original_author || config().author).trim().slice(0, 24);
       if (oldMonth === newMonth) {
-        const patch = { target_id, device: dev, date, cat_id, amountCents, note: cleanNote };
+        const patch = { target_id, device: dev, date, cat_id: income ? undefined : cat_id, amountCents, note: cleanNote };
         if (who && who !== original_author) patch.author = who;
         await appendEvent(oldMonth, C.makeEditEvent(patch));
         return { undo: before ? { kind: 'edit', before: before } : null };
       } else {
         // Cross-month move: tombstone in the old month, re-add in the new one.
         await appendEvent(oldMonth, C.makeDeleteEvent({ target_id, device: dev }));
-        const moved = C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote });
+        const moved = income ? C.makeIncomeEvent({ date, device: dev, author: who, amountCents, note: cleanNote })
+          : C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote });
         await appendEvent(newMonth, moved);
         return { undo: before ? { kind: 'move', newId: moved.id, newMonth: newMonth, before: before } : null };
       }
@@ -2615,7 +2729,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     rowEls: new Map(),
     privacy: false,
     chartMode: 'side',
-    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false },
+    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false, income: false },
     actingAs: '', // who new spending is logged for, switched from the avatar on Quick add ('' = you)
     whoMenu: false,
     catSort: (function () { try { return localStorage.getItem('epoch.catSort') || 'plan'; } catch (e) { return 'plan'; } })(),
@@ -2675,6 +2789,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
   const fmt = (c) => C.formatMoney(c);
   const fmtShort = (c) => { const v = Math.abs(c) / 100; const sgn = c < 0 ? '-' : ''; return v >= 10000 ? sgn + '$' + (v / 1000).toFixed(1) + 'k' : sgn + '$' + Math.round(v).toLocaleString('en-US'); };
   const money = (c, cls) => h('span', { class: 'money num' + (cls ? ' ' + cls : '') }, fmt(c));
+  /** Extra income reads as money coming in: green, with a plus. */
+  const moneyIn = (c, cls) => money(c, 'income' + (cls ? ' ' + cls : '')); // the "+" comes from styles.css (.money.income)
   const centsToField = (c) => (c / 100).toFixed(2);
   /** Text typed into a money box ("1,250.5") → cents, or null if it isn't an amount. */
   function parseMoneyField(str) {
@@ -2748,8 +2864,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
   /** undo: what a write returned as `undo`; adds an Undo button and keeps the toast up longer. */
   function toast(msg, isErr, icon, undo) {
     const t = $('#toast');
-    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg),
-      undo ? h('button', { class: 'toast-undo', id: 'toastUndo', onclick: () => runUndo(undo) }, ic('undo', 14), 'Undo') : null);
+    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg));
+    if (undo) t.append(h('button', { class: 'toast-undo', id: 'toastUndo', onclick: () => runUndo(undo) }, ic('undo', 14), 'Undo'));
     t.className = 'toast' + (isErr ? ' err' : '');
     t.hidden = false;
     clearTimeout(toastTimer);
@@ -2860,6 +2976,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
   /** Switches between Insights, Plan, Activity and Settings (saving any unsaved plan edits first). */
   async function setView(v) {
     if (state.view === 'plan' && v !== 'plan') await flushSave();
+    // "See all" on the extra income card is a one-off look: next time Activity shows everything again.
+    if (state.view === 'activity' && v !== 'activity' && state.filters.cat === C.INCOME_ID) state.filters.cat = '';
     state.view = v;
     document.querySelectorAll('.nav-item').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
     Object.keys(VIEW_TITLES).forEach((n) => { $('#view-' + n).hidden = n !== v; });
@@ -2901,7 +3019,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
     pb.title = state.privacy ? 'Show amounts' : 'Hide amounts (for public places)';
     document.body.classList.toggle('privacy', state.privacy);
     const snap = state.snap;
-    $('#activityCount').textContent = snap && snap.transactions.length ? String(snap.transactions.length) : '';
+    const entries = snap ? snap.transactions.length + snap.income.length : 0;
+    $('#activityCount').textContent = entries ? String(entries) : '';
     const sl = $('#syncStatus');
     sl.replaceChildren(h('span', { class: 'sync-dot', id: 'syncDot' }),
       h('span', null, 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
@@ -2937,15 +3056,16 @@ svg.spark { width: 130px; height: 30px; display: block; }
     if (!snap) return;
     root.append(insightModeBar());
     if (state.insightMode === 'year') { renderYear(root); return; }
-    if (!snap.plan && !snap.transactions.length) {
+    if (!snap.plan && !snap.transactions.length && !snap.income.length) {
       root.append(emptyState('pie', 'Nothing to compare for ' + snap.monthLabel,
         'Plan how this month’s income should be split, then add spending as it happens. Insights shows how close you’re tracking.',
         [h('button', { class: 'btn primary', onclick: () => setView('plan') }, ic('pie', 16), 'Plan ' + snap.monthLabel)]));
       return;
     }
     const persons = snap.byPerson.filter((p) => p.name);
-    if (persons.length >= 2 || state.person) {
-      const names = persons.map((p) => p.name);
+    const names = persons.map((p) => p.name);
+    snap.income.forEach((t) => { if (t.author && names.indexOf(t.author) === -1) names.push(t.author); });
+    if (names.length >= 2 || state.person) {
       if (state.person && names.indexOf(state.person) === -1) names.push(state.person);
       root.append(h('div', { class: 'people wrap', id: 'insightPeople' },
         h('button', { class: 'person' + (!state.person ? ' active' : ''), style: { paddingLeft: '11px' }, onclick: () => { state.person = ''; renderInsights(); } }, ic('users', 14), 'Everyone'),
@@ -2954,6 +3074,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     if (state.person) { personView(root, snap, state.person); return; }
 
     root.append(heroCard(snap));
+    if (snap.income.length) root.append(incomeCard(snap, ''));
     root.append(h('div', { class: 'grid-2 split' }, chartsCard(snap), attentionCard(snap)));
     if (persons.length >= 2) root.append(peopleCard(snap, persons));
 
@@ -3076,6 +3197,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         stat('Biggest purchase', 'up', biggest ? money(biggest.amountCents) : h('span', null, '—'), '', biggest ? (biggest.note || biggest.catName) : ''),
         stat('Most spent on', top ? top.icon : 'tag', h('span', null, top ? top.name : '—'), '', top ? (state.privacy ? '' : fmt(top.spent)) : ''),
         stat('Not included', 'pin', h('span', null, 'Fixed bills'), '', 'those are shared by the household'))));
+    if (snap.income.some((t) => t.author === name)) root.append(incomeCard(snap, name));
     if (!p.count) return;
 
     const segs = p.categories.filter((c) => c.spent > 0).map((c) => ({ id: c.id, label: c.name, value: c.spent, color: c.color }));
@@ -3099,6 +3221,26 @@ svg.spark { width: 130px; height: 30px; display: block; }
       h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), name + '’s purchases'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn ghost small', onclick: () => { state.filters.author = name; state.filters.cat = ''; state.filters.q = ''; setView('activity'); } }, 'See all ' + txs.length, ic('right', 14))),
       txs.slice(0, 8).map((t) => txRow(t))));
+  }
+
+  /**
+   * Extra income this month: gifts, side jobs and anything else added as income. Only shown when there is
+   * some. name: '' for the household, or a person to show just what they received.
+   */
+  function incomeCard(snap, name) {
+    const list = snap.income.filter((t) => !name || t.author === name);
+    const extra = list.reduce((a, t) => a + t.amountCents, 0);
+    const planned = snap.totals.income;
+    const left = planned + snap.totals.extraIncome - snap.totals.spent;
+    const seeAll = () => { state.filters.cat = C.INCOME_ID; state.filters.author = name; state.filters.q = ''; setView('activity'); };
+    return h('div', { class: 'card', id: 'incomeCard' },
+      h('div', { class: 'card-head' }, h('h3', null, ic(C.INCOME_ICON, 16), name ? 'Extra income for ' + name : 'Extra income'), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn ghost small', onclick: seeAll }, 'See all ' + list.length, ic('right', 14))),
+      h('div', { class: 'income-body' },
+        h('div', { class: 'income-stats' },
+          stat(name ? 'Received' : 'Came in', 'plus', moneyIn(extra), '', name || !planned ? 'in ' + snap.monthLabel : h('span', null, 'on top of ', money(planned), ' planned')),
+          !name && planned > 0 ? stat(left >= 0 ? 'Left over' + (snap.isCurrentMonth ? ' so far' : '') : 'Short', 'wallet', money(Math.abs(left)), left >= 0 ? 'good' : 'bad', 'all income minus spending') : null),
+        h('div', { class: 'income-list' }, list.slice(0, 4).map((t) => txRow(t)))));
   }
 
   /** The Insights top card for a month: spent against budget, the forecast and the comparison with last month. */
@@ -3142,7 +3284,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         compareStat(snap),
         t.unallocated < 0
           ? stat('Over-allocated', 'pie', money(-t.unallocated), 'bad', 'the plan spends more than you earn')
-          : stat('Income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
+          : stat('Planned income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
   }
 
   /** Everyday spending so far against the same point last month. */
@@ -3293,7 +3435,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         h('div', { class: 's' }, t.note ? t.catName : 'No note', h('span', { class: 'sep' }, '·'), avatar(t.author, true), t.author || '?',
           t.loggedBy ? h('span', { class: 'edited' }, 'added by ' + t.loggedBy) : null,
           t.edited ? h('span', { class: 'edited' }, 'edited') : null)),
-      money(t.amountCents, 'amt' + (t.amountCents < 0 ? ' refund' : '')),
+      t.income ? moneyIn(t.amountCents, 'amt') : money(t.amountCents, 'amt' + (t.amountCents < 0 ? ' refund' : '')),
       withActions ? h('div', { class: 'acts' },
         h('button', { class: 'icon-btn', title: 'Edit', onclick: () => openEdit(t) }, ic('edit', 16)),
         h('button', { class: 'icon-btn', title: 'Delete', onclick: () => deleteTx(t) }, ic('trash', 16))) : h('span'));
@@ -3388,9 +3530,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
         stat('Average month', 'calendar', y.avgMonthly !== null ? money(y.avgMonthly) : h('span', null, '—'), '',
           y.avgMonthly !== null ? 'over ' + plural(y.completeMonths, 'finished month') : 'once a month is finished'),
         stat('Biggest month', 'up', biggest ? money(biggest.spent) : h('span', null, '—'), '', biggest ? C.monthLabel(biggest.month) : ''),
-        stat('Income', 'piggy', money(t.income), '', t.income > 0 ? 'from this year’s plans' : 'no income in the plans'),
+        stat('Income', 'piggy', money(t.income + t.extraIncome), '', t.extraIncome ? h('span', null, 'including ', money(t.extraIncome), ' extra')
+          : (t.income > 0 ? 'from this year’s plans' : 'no income in the plans')),
         t.income > 0
-          ? stat(t.income - t.spent >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.income - t.spent)), t.income - t.spent >= 0 ? 'good' : 'bad', 'income minus spending')
+          ? stat(t.saved >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.saved)), t.saved >= 0 ? 'good' : 'bad', 'income minus spending')
           : stat('Shared bills', 'pin', money(y.sharedBills), '', 'fixed bills logged with one tap')));
   }
 
@@ -3408,6 +3551,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         const d = m.budget - m.spent;
         parts.push(' of ', money(m.budget), ' · ', h('span', { class: d >= 0 ? 'good' : 'bad' }, money(Math.abs(d)), d >= 0 ? ' under' : ' over'));
       }
+      if (m.extraIncome) parts.push(' · ', moneyIn(m.extraIncome), ' extra income');
       if (m.state === 'current') parts.push(' (so far)');
       return parts;
     }
@@ -3554,13 +3698,18 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const snap = state.snap;
     if (!snap) return;
     const f = state.filters;
+    const all = C.monthEntries(snap);
     const catOpts = new Map();
+    if (snap.income.length || f.cat === C.INCOME_ID) catOpts.set(C.INCOME_ID, 'Income');
     snap.categories.forEach((c) => catOpts.set(c.id, c.name));
     snap.transactions.forEach((t) => { if (!catOpts.has(t.cat_id)) catOpts.set(t.cat_id, t.catName); });
     const q = f.q.trim().toLowerCase();
-    const list = snap.transactions.filter((t) => (!f.cat || t.cat_id === f.cat) && (!f.author || t.author === f.author) &&
+    const list = all.filter((t) => (!f.cat || t.cat_id === f.cat) && (!f.author || t.author === f.author) &&
       (!q || (t.note || '').toLowerCase().includes(q) || t.catName.toLowerCase().includes(q)));
-    const total = list.reduce((a, t) => a + t.amountCents, 0);
+    // Spending and income are never added together: the big number is spending, with income beside it.
+    const sum = (l, income) => l.reduce((a, t) => a + (t.income === income ? t.amountCents : 0), 0);
+    const total = sum(list, false), got = sum(list, true);
+    const onlyIncome = list.length > 0 && list.every((t) => t.income);
 
     const search = h('div', { class: 'search' }, ic('search', 16),
       h('input', { id: 'activitySearch', class: 'input', placeholder: 'Search notes and categories', value: f.q, oninput: (e) => { f.q = e.target.value; renderActivity(); } }));
@@ -3573,19 +3722,19 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
     const body = h('div', { class: 'tx-list acting' });
     if (!list.length) {
-      body.append(h('div', { class: 'empty' }, h('div', { class: 'empty-ic' }, ic(snap.transactions.length ? 'search' : 'list', 28)),
-        h('h2', null, snap.transactions.length ? 'No matches' : 'No spending yet'),
-        h('p', null, snap.transactions.length ? 'Try a different search or filter.' : 'Everything added from any device shows up here.')));
+      body.append(h('div', { class: 'empty' }, h('div', { class: 'empty-ic' }, ic(all.length ? 'search' : 'list', 28)),
+        h('h2', null, all.length ? 'No matches' : 'Nothing here yet'),
+        h('p', null, all.length ? 'Try a different search or filter.' : 'Everything added from any device shows up here.')));
     } else {
       let lastDate = null; let dayBox = null;
-      const dayTotals = {};
-      list.forEach((t) => { dayTotals[t.date] = (dayTotals[t.date] || 0) + t.amountCents; });
       list.forEach((t) => {
         if (t.date !== lastDate) {
           lastDate = t.date;
           const dt = new Date(t.date + 'T12:00:00');
           const label = t.date === snap.today ? 'Today' : dt.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-          body.append(h('div', { class: 'tx-day' }, h('span', null, label), money(dayTotals[t.date])));
+          const day = list.filter((x) => x.date === t.date);
+          body.append(h('div', { class: 'tx-day' }, h('span', null, label), h('span', { class: 'day-sums' },
+            day.some((x) => x.income) ? moneyIn(sum(day, true)) : null, day.some((x) => !x.income) ? money(sum(day, false)) : null)));
           dayBox = h('div'); body.append(dayBox);
         }
         dayBox.append(txRow(t, true));
@@ -3593,8 +3742,9 @@ svg.spark { width: 130px; height: 30px; display: block; }
     }
     root.append(h('div', { class: 'card' },
       h('div', { class: 'card-head' },
-        h('div', { class: 'activity-total' }, h('span', { class: 'big money' }, fmt(total)),
-          h('span', { class: 'muted' }, plural(list.length, 'transaction') + (list.length !== snap.transactions.length ? ' (filtered)' : '') + ' in ' + snap.monthLabel))),
+        h('div', { class: 'activity-total' }, onlyIncome ? moneyIn(got, 'big') : h('span', { class: 'big money' }, fmt(total)),
+          got && !onlyIncome ? h('span', { class: 'came-in' }, moneyIn(got), ' came in') : null,
+          h('span', { class: 'muted' }, plural(list.length, 'transaction') + (list.length !== all.length ? ' (filtered)' : '') + ' in ' + snap.monthLabel))),
       h('div', { class: 'filters' }, search, catSel, people), body));
     if (focused) { const n = $('#activitySearch'); n.focus(); n.setSelectionRange(caret, caret); }
   }
@@ -3999,6 +4149,9 @@ svg.spark { width: 130px; height: 30px; display: block; }
   function openEdit(t) {
     state.editing = t;
     state.editCat = t.cat_id;
+    $('#editTitle').textContent = t.income ? 'Edit income' : 'Edit transaction';
+    $('#editCatField').hidden = !!t.income;
+    $('#editWhoLabel').textContent = t.income ? 'Who received it' : 'Who spent it';
     $('#editAmount').value = centsToField(t.amountCents);
     $('#editNote').value = t.note || '';
     $('#editDate').value = t.date;
@@ -4038,9 +4191,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const date = $('#editDate').value;
     const err = $('#editError');
     if (cents === null || cents === 0) { err.textContent = 'Enter a non-zero amount'; err.hidden = false; return; }
+    if (t.income && cents < 0) { err.textContent = 'Income has to be more than zero'; err.hidden = false; return; }
     if (!C.isValidDate(date)) { err.textContent = 'Pick a valid date'; err.hidden = false; return; }
     try {
-      const res = await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho, before: t });
+      const res = await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho, before: t, income: t.income });
       $('#editDialog').close();
       state.editing = null;
       toast(C.monthOfDate(date) !== C.monthOfDate(t.date) ? 'Moved to ' + C.monthLabel(C.monthOfDate(date)) : 'Changes saved', false, 'check', res.undo);
@@ -4058,13 +4212,14 @@ svg.spark { width: 130px; height: 30px; display: block; }
         h('div', { class: 'tx-main' },
           h('b', null, t.note || t.catName),
           h('span', null, (t.note ? t.catName + ' · ' : '') + when + (t.author ? ' · added by ' + t.author : ''))),
-        h('span', { class: 'amt money' }, state.privacy ? '•••' : fmt(t.amountCents))));
-    const ok = await confirmBox('Delete this transaction?', summary, 'Delete transaction', true, 'trash',
+        h('span', { class: 'amt money' }, state.privacy ? '•••' : (t.income ? '+' : '') + fmt(t.amountCents))));
+    const what = t.income ? 'income' : 'transaction';
+    const ok = await confirmBox('Delete this ' + what + '?', summary, 'Delete ' + what, true, 'trash',
       'It will be removed on every device that shares this budget. You can undo it for a few seconds afterwards.');
     if (!ok) return false;
     try {
       const res = await api.deleteTx(t.id, t.date, t);
-      toast('Transaction deleted', false, 'trash', res.undo);
+      toast(t.income ? 'Income deleted' : 'Transaction deleted', false, 'trash', res.undo);
       await reload();
       return true;
     } catch (e) { toast(e.message, true); return false; }
@@ -4248,13 +4403,17 @@ svg.spark { width: 130px; height: 30px; display: block; }
     j.replaceChildren(
       h('div', { class: 'jot-head' }, h('h3', null, ic('zap', 18), 'Quick add'), h('span', { class: 'spacer' }), h('div', { class: 'who-wrap', id: 'jotWho' })),
       h('div', { class: 'jot-display', id: 'jotDisplay', title: 'Type numbers and + − × ÷, Enter to save' },
-        h('div', { class: 'jot-expr', id: 'jotExpr' }),
+        h('div', { class: 'jot-top' },
+          h('div', { class: 'seg', id: 'jotKind', title: 'Income is money that came in, like a gift or a side job. It needs no category.' },
+            h('button', { type: 'button', id: 'jotExpense', onclick: () => setJotIncome(false) }, 'Expense'),
+            h('button', { type: 'button', id: 'jotIncome', onclick: () => setJotIncome(true) }, 'Income')),
+          h('div', { class: 'jot-expr', id: 'jotExpr' })),
         h('div', { class: 'jot-result', id: 'jotResult' }),
         h('div', { class: 'jot-cat-line', id: 'jotCatLine' })),
-      h('div', { class: 'jot-section' }, h('span', null, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
+      h('div', { class: 'jot-section' }, h('span', { id: 'jotSection' }, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
       h('div', { class: 'jot-cats', id: 'jotCats' }),
       h('div', { class: 'jot-row' },
-        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
+        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; if (state.jot.income) renderJotCats(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
         h('input', { class: 'input', id: 'jotDate', type: 'date', value: state.jot.date, oninput: (e) => { state.jot.date = e.target.value; } })),
       h('div', { class: 'keypad' },
         ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '(', ')', '00'].map((k) =>
@@ -4266,6 +4425,13 @@ svg.spark { width: 130px; height: 30px; display: block; }
     renderJotDisplay();
     renderJotCats();
     renderJotWho();
+  }
+
+  /** Switches Quick add between Expense and Income. The amount, note and date stay as they are. */
+  function setJotIncome(on) {
+    state.jot.income = on;
+    clearJotError();
+    renderJotDisplay(); renderJotCats();
   }
 
   /**
@@ -4284,7 +4450,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       renderJotWho(); renderJotDisplay();
       toast(n === me ? 'Logging as yourself' : 'Logging for ' + n + ' until you switch back', false, 'users');
     };
-    const btn = h('button', { type: 'button', class: 'who-switch' + (state.actingAs ? ' other' : ''), id: 'whoSwitch', title: 'Who this spending is for',
+    const btn = h('button', { type: 'button', class: 'who-switch' + (state.actingAs ? ' other' : ''), id: 'whoSwitch', title: 'Who this is for',
       onclick: (e) => { e.stopPropagation(); state.whoMenu = !state.whoMenu; renderJotWho(); } },
       state.actingAs ? h('span', null, 'for ' + acting) : h('span', null, acting), avatar(acting, true), ic('down', 14));
     box.replaceChildren(btn);
@@ -4297,7 +4463,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
         else if (e.key === 'Escape') { state.whoMenu = false; renderJotWho(); }
       } });
     box.append(h('div', { class: 'who-menu', id: 'whoMenu', onclick: (e) => e.stopPropagation() },
-      h('div', { class: 'who-menu-title' }, 'Log spending for'),
+      h('div', { class: 'who-menu-title' }, 'Logging for'),
       names.map((n) => h('button', { type: 'button', class: 'who-item' + (n === acting ? ' sel' : ''), onclick: () => pick(n) },
         avatar(n, true), h('span', null, n === me ? n + ' (you)' : n), n === acting ? ic('check', 14) : null)),
       h('div', { class: 'who-new' }, ic('userPlus', 15), input)));
@@ -4308,13 +4474,21 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const e = state.jot.expr;
     const v = C.evalExpression(e);
     const hasOp = /[+−×÷()]/.test(e.replace(/^−/, ''));
+    const income = state.jot.income;
+    $('#jotExpense').classList.toggle('active', !income);
+    $('#jotIncome').classList.toggle('active', income);
     $('#jotExpr').textContent = hasOp ? e : '';
     const res = $('#jotResult');
-    res.className = 'jot-result num' + (!e || v === null ? ' dim' : '') + (v !== null && v < 0 ? ' refund' : '');
-    res.textContent = e ? (v === null ? e : fmt(C.toCents(v))) : '$0.00';
+    res.className = 'jot-result num' + (!e || v === null ? ' dim' : '') + (v !== null && (v < 0) !== income ? ' refund' : '');
+    res.textContent = e ? (v === null ? e : (income && v > 0 ? '+' : '') + fmt(C.toCents(v))) : '$0.00';
     const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
     const line = $('#jotCatLine');
     line.replaceChildren();
+    if (income) {
+      line.append(chip(C.INCOME_ICON, C.INCOME_COLOR, 'sm'), 'Income', h('span', { class: 'left' }, '· no category needed'));
+      $('#jotSaveLabel').textContent = 'Add income' + (state.actingAs ? ' for ' + state.actingAs : '');
+      return;
+    }
     const cv = cat && state.snap.plan ? state.snap.categories.find((c) => c.id === cat.id) : null;
     if (cat) line.append(chip(cat.icon, cat.color, 'sm'), cat.name,
       cv ? h('span', { class: 'left money' + (cv.remaining < 0 ? ' neg' : '') }, '· ' + (cv.remaining < 0 ? fmtShort(-cv.remaining) + ' over' : fmtShort(cv.remaining) + ' left')) : null);
@@ -4330,6 +4504,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const cats = snap.jotCategories;
     box.replaceChildren();
     const bills = $('#jotBills');
+    $('#jotSection').textContent = state.jot.income ? 'Where from? (optional)' : 'Category';
+    if (state.jot.income) { bills.hidden = true; renderJotSources(box); return; }
     if (!cats.length) {
       if (bills) bills.hidden = true;
       box.append(h('div', { class: 'jot-empty' }, 'No categories yet. ', h('button', { class: 'btn small', onclick: () => setView('plan') }, 'Make a plan')));
@@ -4359,9 +4535,21 @@ svg.spark { width: 130px; height: 30px; display: block; }
     (open ? everyday.concat(fixed) : everyday).forEach((c) => {
       box.append(h('button', {
         class: 'jot-cat' + (state.jot.catId === c.id ? ' sel' : ''), style: { '--c': c.color }, title: c.name,
-        onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; renderJotCats(); renderJotDisplay(); }
+        onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; clearJotError(); renderJotCats(); renderJotDisplay(); }
       }, chip(c.icon, c.color, 'sm'), h('span', { class: 'nm' }, c.name), usedBar(c.id)));
     });
+  }
+
+  /** With Income on: optional one-tap sources in place of the categories. Tapping one just fills in the note. */
+  function renderJotSources(box) {
+    const cur = C.incomeSource(state.jot.note);
+    C.INCOME_SOURCES.forEach((src) => {
+      const on = cur === src.label;
+      box.append(h('button', { type: 'button', class: 'jot-cat source' + (on ? ' sel' : ''), 'aria-pressed': String(on), style: { '--c': C.INCOME_COLOR },
+        onclick: () => { state.jot.note = C.toggleIncomeSource(state.jot.note, src.label); $('#jotNote').value = state.jot.note; renderJotCats(); }
+      }, chip(src.icon, C.INCOME_COLOR, 'sm'), h('span', { class: 'nm' }, src.label)));
+    });
+    box.append(h('p', { class: 'jot-note' }, 'Extra money on top of your planned income. It doesn’t change your budget, and shows up in Insights and Activity.'));
   }
 
   /** Handles one keypad key for Quick add, applying the typing rules (no two operators in a row, one decimal point per number, and so on). */
@@ -4390,6 +4578,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       e += k;
     }
     state.jot.expr = e.slice(0, 48);
+    clearJotError();
     renderJotDisplay();
   }
 
@@ -4404,25 +4593,33 @@ svg.spark { width: 130px; height: 30px; display: block; }
     jotFlash.t = setTimeout(() => { f.replaceChildren(); }, undo ? UNDO_MS : 2600);
   }
 
-  /** Saves what's in Quick add as a new transaction. */
+  /** Takes an error message ("Pick a category") down once the person does something about it. */
+  function clearJotError() { if ($('#jotFlash').classList.contains('err')) jotFlash(''); }
+
+  /** Saves what's in Quick add as a new expense, refund or income. Afterwards Quick add goes back to Expense. */
   async function saveJot() {
     if (state.jot.saving) return;
     const v = C.evalExpression(state.jot.expr);
     if (v === null || C.toCents(v) === 0) { jotFlash('Enter an amount', true); return; }
-    const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
-    if (!cat) { jotFlash('Pick a category', true); return; }
+    const income = state.jot.income;
+    if (income && v < 0) { jotFlash('Income has to be more than zero', true); return; }
+    const cat = income ? null : state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
+    if (!income && !cat) { jotFlash('Pick a category', true); return; }
     if (!C.isValidDate(state.jot.date)) { jotFlash('Pick a valid date', true); return; }
     state.jot.saving = true;
     try {
       const cents = C.toCents(v);
       const who = state.actingAs && state.actingAs !== state.config.author ? state.actingAs : null;
-      const res = await api.addTx({ date: state.jot.date, cat_id: cat.id, amountCents: cents, note: state.jot.note.trim(), author: who });
+      const entry = { date: state.jot.date, amountCents: cents, note: state.jot.note.trim(), author: who };
+      const res = income ? await api.addIncome(entry) : await api.addTx(Object.assign(entry, { cat_id: cat.id }));
       const disp = $('#jotDisplay');
       disp.classList.add('saved');
       setTimeout(() => disp.classList.remove('saved'), 900);
-      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''), false, res.undo);
+      const amount = state.privacy ? '' : fmt(cents) + ' ';
+      jotFlash('Added ' + amount + (income ? 'income' : 'to ' + cat.name) + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''), false, res.undo);
       state.jot.expr = ''; state.jot.note = ''; state.jot.catId = null; state.jot.date = C.localDateISO();
       $('#jotNote').value = ''; $('#jotDate').value = state.jot.date;
+      setJotIncome(false); // clears the display right away, before the folder is read again
       await reload();
       renderJotDisplay();
     } catch (e) {

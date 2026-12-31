@@ -263,6 +263,7 @@
 <h2 id="transaction-log-lines">Transaction log lines<a class="headerlink" href="#transaction-log-lines" title="Link to this section">#</a></h2>
 <p>Each line is one complete JSON object. Lines are never changed or removed.</p>
 <pre><code class="language-json">{&quot;op&quot;:&quot;add&quot;,&quot;id&quot;:&quot;5d0c…&quot;,&quot;ts&quot;:&quot;2026-12-14T14:22:00.000Z&quot;,&quot;date&quot;:&quot;2026-12-14&quot;,&quot;device&quot;:&quot;android-a8f3&quot;,&quot;author&quot;:&quot;Sam&quot;,&quot;cat_id&quot;:&quot;cat_groceries&quot;,&quot;amount&quot;:84.5,&quot;note&quot;:&quot;Aldi&quot;}
+{&quot;op&quot;:&quot;income&quot;,&quot;id&quot;:&quot;c3e8…&quot;,&quot;ts&quot;:&quot;2026-12-14T17:10:00.000Z&quot;,&quot;date&quot;:&quot;2026-12-14&quot;,&quot;device&quot;:&quot;android-a8f3&quot;,&quot;author&quot;:&quot;Sam&quot;,&quot;amount&quot;:150,&quot;note&quot;:&quot;Gift from Grandma&quot;}
 {&quot;op&quot;:&quot;edit&quot;,&quot;id&quot;:&quot;91b2…&quot;,&quot;target_id&quot;:&quot;5d0c…&quot;,&quot;ts&quot;:&quot;2026-12-14T18:03:11.000Z&quot;,&quot;device&quot;:&quot;linux-3fa1&quot;,&quot;cat_id&quot;:&quot;cat_household&quot;,&quot;note&quot;:&quot;Aldi - cleaning supplies&quot;}
 {&quot;op&quot;:&quot;delete&quot;,&quot;id&quot;:&quot;77aa…&quot;,&quot;target_id&quot;:&quot;5d0c…&quot;,&quot;ts&quot;:&quot;2026-12-15T08:40:00.000Z&quot;,&quot;device&quot;:&quot;linux-3fa1&quot;}
 </code></pre>
@@ -278,12 +279,12 @@
 <tr>
 <td><code>op</code></td>
 <td>all</td>
-<td><code>add</code>, <code>edit</code> or <code>delete</code></td>
+<td><code>add</code> (spending or a refund), <code>income</code> (extra income), <code>edit</code> or <code>delete</code></td>
 </tr>
 <tr>
 <td><code>id</code></td>
 <td>all</td>
-<td>Unique id of this line (for adds, also the transaction's id)</td>
+<td>Unique id of this line (for <code>add</code> and <code>income</code>, also the entry's id)</td>
 </tr>
 <tr>
 <td><code>ts</code></td>
@@ -298,41 +299,42 @@
 <tr>
 <td><code>target_id</code></td>
 <td>edit, delete</td>
-<td>The transaction being changed</td>
+<td>The entry being changed</td>
 </tr>
 <tr>
 <td><code>date</code></td>
-<td>add, edit</td>
-<td>The day of the purchase, <code>YYYY-MM-DD</code></td>
+<td>add, income, edit</td>
+<td>The day of the purchase, or the day the income came in, <code>YYYY-MM-DD</code></td>
 </tr>
 <tr>
 <td><code>author</code></td>
-<td>add, edit</td>
-<td>Whose spending it is</td>
+<td>add, income, edit</td>
+<td>Whose spending it is, or who received the income</td>
 </tr>
 <tr>
 <td><code>logged_by</code></td>
-<td>add</td>
+<td>add, income</td>
 <td>Who typed it in. Only written when that's someone other than <code>author</code></td>
 </tr>
 <tr>
 <td><code>cat_id</code></td>
 <td>add, edit</td>
-<td>Category id from the plan</td>
+<td>Category id from the plan. Extra income has none</td>
 </tr>
 <tr>
 <td><code>amount</code></td>
-<td>add, edit</td>
-<td>Dollars. Negative for a refund</td>
+<td>add, income, edit</td>
+<td>Dollars. Negative for a refund. Always more than zero for income</td>
 </tr>
 <tr>
 <td><code>note</code></td>
-<td>add, edit</td>
+<td>add, income, edit</td>
 <td>Free text, up to 200 characters</td>
 </tr>
 </tbody>
 </table>
 <p>An edit only includes the fields that changed.</p>
+<p><code>income</code> lines are new in version 1.6.0. Older versions ignore them, so their spending totals stay right, but they show a banner about unreadable lines until they're updated.</p>
 <h2 id="money">Money<a class="headerlink" href="#money" title="Link to this section">#</a></h2>
 <p>Inside the apps all amounts are whole cents, so there are no rounding errors. In the files they're written as plain numbers in dollars with no trailing zeros: <code>84.5</code>, <code>900</code>, <code>84.55</code>.</p>
 <h2 id="editing-files-by-hand">Editing files by hand<a class="headerlink" href="#editing-files-by-hand" title="Link to this section">#</a></h2>
