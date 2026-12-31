@@ -14,7 +14,7 @@ New to Epoch? Start with [Getting started](Getting-Started.md). Here to work on 
 | [Syncing with Syncthing](Syncing-with-Syncthing.md) | Sharing the budget folder between phones and computers, step by step |
 | [Planning a month](Planning-a-Month.md) | Income, categories, the pie, icons and colours, how new months work |
 | [Rollover and fixed bills](Rollover-and-Fixed-Bills.md) | Carrying leftovers into next month, and logging regular bills in one tap |
-| [Adding expenses](Adding-Expenses.md) | The keypad, maths, refunds, logging for someone else, notes and dates |
+| [Adding expenses](Adding-Expenses.md) | The keypad, maths, refunds, extra income, logging for someone else, notes and dates |
 | [Insights](Insights.md) | Pace, the forecast, last month's comparison, each person's spending, and the year view with trends |
 | [Activity](Activity.md) | Searching, filtering, editing, deleting and undo |
 | [Exporting to a spreadsheet](Exporting.md) | Saving your spending as CSV files |

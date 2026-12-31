@@ -42,6 +42,9 @@ For a few seconds, yes: the message after a delete (or an add or edit) has an Un
 **Can I get my spending into a spreadsheet?**
 Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See [Exporting to a spreadsheet](Exporting.md).
 
+**I got a gift or did a side job. Where does it go?**
+Tap **Income** on the Add tab. It needs no category, isn't counted as spending, and shows on Insights. See [Extra income](Adding-Expenses.md#extra-income).
+
 **Does it connect to my bank?**
 No, and it won't. That would mean sharing your bank login with a third party and sending your data through the cloud, which is exactly what Epoch avoids. You add spending yourself, which also makes you more aware of it.
 

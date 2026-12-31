@@ -348,9 +348,9 @@ test('CSV export is spreadsheet-safe', () => {
     { date: '2026-12-02', ts: '2026-12-02T10:00:00Z', id: 'b', catName: 'Dining Out', amountCents: 1550, note: 'Pho\nnight', author: 'Me', loggedBy: '' },
     { date: '2026-12-01', ts: '2026-12-01T10:00:00Z', id: 'a', catName: 'Groceries', amountCents: -400, note: '', author: 'Alex', loggedBy: 'Me' }
   ]);
-  assert.ok(csv.startsWith('\uFEFFDate,Category,Amount,Note,Person,Logged by,ID\r\n'));
-  assert.ok(csv.includes('2026-12-02,Dining Out,15.50,"Pho\nnight",Me,,b\r\n'));
-  assert.ok(csv.includes('2026-12-01,Groceries,-4.00,,Alex,Me,a\r\n'));
+  assert.ok(csv.startsWith('\uFEFFDate,Category,Amount,Note,Person,Logged by,ID,Income\r\n'));
+  assert.ok(csv.includes('2026-12-02,Dining Out,15.50,"Pho\nnight",Me,,b,\r\n'));
+  assert.ok(csv.includes('2026-12-01,Groceries,-4.00,,Alex,Me,a,\r\n'));
 });
 
 test('transactions for several months come out oldest first', () => {
@@ -441,6 +441,52 @@ test('undo: add, edit, move and delete are taken back with more events', () => {
   const evs = C.undoEvents({ kind: 'delete', before: { id: fx.id, ts: fx.ts, date: fx.date, author: 'Me', cat_id: 'c9', amountCents: 5000, note: fx.note } }, 'linux-aaaa', new Set([fx.id]));
   assert.strictEqual(evs[0].ev.id, 'fixed-c9-2026-12-r2');
   assert.throws(() => C.undoEvents({ kind: 'nope' }, 'x', new Set()));
+});
+
+test('extra income: no category, never spending, shown on its own', () => {
+  const dir = tmpDir();
+  const now = new Date(2026, 11, 16, 12);
+  const plan = C.newPlan('2026-12', [{ id: 'cat_g', name: 'Groceries', color: '#5B8DEF', allocatedCents: 80000, rollover: false, fixed_recurring: false }], 500000);
+  repo.writePlan(dir, plan);
+  const put = (m, ev) => { repo.appendEvent(dir, 'linux-aaaa', m, ev); return ev; };
+  put('2026-12', C.makeAddEvent({ date: '2026-12-02', device: 'linux-aaaa', author: 'Me', cat_id: 'cat_g', amountCents: 10000 }));
+  const before = repo.loadMonthView(dir, '2026-12', now);
+  const gift = put('2026-12', C.makeIncomeEvent({ date: '2026-12-05', device: 'linux-aaaa', author: 'Sam', logged_by: 'Me', amountCents: 5000, note: 'Gift' }));
+  assert.ok(!('cat_id' in JSON.parse(C.serializeEvent(gift))));
+
+  const v = repo.loadMonthView(dir, '2026-12', now);
+  // Everything about spending and the plan is exactly as it was.
+  ['spent', 'effective', 'income', 'allocated', 'unallocated'].forEach((k) => assert.strictEqual(v.totals[k], before.totals[k], k));
+  assert.deepStrictEqual([v.categories, v.transactions, v.byPerson, v.forecast, v.compare, v.uncategorizedSpent],
+    [before.categories, before.transactions, before.byPerson, before.forecast, before.compare, before.uncategorizedSpent]);
+  assert.strictEqual(v.warnings.malformedLines, 0);
+  assert.strictEqual(v.totals.extraIncome, 5000);
+  assert.deepStrictEqual(v.income.map((t) => [t.id, t.catName, t.author, t.loggedBy, t.income]), [[gift.id, 'Income', 'Sam', 'Me', true]]);
+  assert.deepStrictEqual([v.authors, v.people], [['Me', 'Sam'], ['Me', 'Sam']]);
+
+  // Editing and undoing never give it a category.
+  put('2026-12', C.makeEditEvent({ target_id: gift.id, device: 'linux-aaaa', amountCents: 7500, note: 'Birthday' }));
+  assert.strictEqual(repo.loadMonthView(dir, '2026-12', now).totals.extraIncome, 7500);
+  const [undoEdit] = C.undoEvents({ kind: 'edit', before: v.income[0] }, 'linux-aaaa');
+  assert.ok(!('cat_id' in JSON.parse(C.serializeEvent(undoEdit.ev))));
+  put(undoEdit.month, undoEdit.ev);
+  put('2026-12', C.makeDeleteEvent({ target_id: gift.id, device: 'linux-aaaa' }));
+  assert.strictEqual(repo.loadMonthView(dir, '2026-12', now).income.length, 0);
+  const [undoDelete] = C.undoEvents({ kind: 'delete', before: v.income[0] }, 'linux-aaaa');
+  assert.strictEqual(undoDelete.ev.op, 'income');
+  put(undoDelete.month, undoDelete.ev);
+  const back = repo.loadMonthView(dir, '2026-12', now);
+  assert.deepStrictEqual(back.income.map((t) => [t.amountCents, t.note, t.author, t.loggedBy]), [[5000, 'Gift', 'Sam', 'Me']]);
+
+  // The year adds it to what's left over. A month with only income shows up but doesn't drag averages down.
+  put('2026-03', C.makeIncomeEvent({ date: '2026-03-05', device: 'linux-aaaa', author: 'Me', amountCents: 2000 }));
+  const y = C.computeYearView(2026, repo.loaderFor(dir), now);
+  assert.deepStrictEqual(y.totals, { spent: 10000, budget: 80000, income: 500000, extraIncome: 7000, saved: 497000 });
+  assert.deepStrictEqual([y.months[2].hasData, y.months[2].extraIncome, y.completeMonths], [true, 2000, 0]);
+
+  // In a spreadsheet it has its own column, so the Amount column still adds up to spending.
+  const rows = C.transactionsCsv(C.transactionsForMonths(['2026-12'], repo.loaderFor(dir), now)).trim().split('\r\n').map((r) => r.split(','));
+  assert.deepStrictEqual(rows.map((r) => [r[1], r[2], r[7]]), [['Category', 'Amount', 'Income'], ['Groceries', '100.00', ''], ['Income', '', '50.00']]);
 });
 
 test('restore only adds what the folder is missing', () => {

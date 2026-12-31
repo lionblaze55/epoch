@@ -26,6 +26,14 @@ A positive carry means money left over; a negative one means overspending being 
 
 The sum of all transactions in the category this month, after [merging](How-Sync-Works.md#the-merge-rules). Refunds are negative and reduce it. Transactions whose category isn't in the plan count as **Uncategorized**.
 
+## Extra income
+
+The sum of the month's `income` entries. It's kept apart from spending from the moment the logs are merged, so it has no effect on spent, available, pace, the forecast, the comparison with last month or anyone's spending. It's used in one place:
+
+```
+left over = income in the plan + extra income − total spent
+```
+
 ## How far through the month
 
 ```
@@ -86,7 +94,7 @@ Both leave out fixed bills logged with one tap. A finished month is compared wit
 
 Each transaction counts toward its `author`. Fixed bills logged with one tap (their ids start with `fixed-`) are left out and totalled separately as shared bills. A person's share is their total divided by everyone's totals (ignoring anyone whose total is negative because of refunds).
 
-The list of people you can log for is everyone with spending in this month or the two before it, plus any names added on the device.
+The list of people you can log for is everyone with spending or extra income in this month or the two before it, plus any names added on the device.
 
 ## Which plan a month uses
 
@@ -98,7 +106,7 @@ If a month's plan file exists but can't be read yet (it's still syncing), Epoch 
 
 Each month of the year is worked out exactly as it is for the month view, so the numbers always match.
 
-- A **finished month** is a month before the current one that has a plan or any spending. The current month counts toward the year's totals, but not toward averages or trends.
+- A **finished month** is a month before the current one that has a plan or any spending. The current month counts toward the year's totals, but not toward averages or trends. Neither does a month with nothing in it but extra income, since those are about spending.
 - **Average month** = spending in finished months ÷ number of finished months. A category's average works the same way, counting a finished month with no spending in that category as $0.
 - **Trend** compares recent finished months with earlier ones:
 
@@ -110,7 +118,7 @@ trend   = (average of recent − average of earlier) ÷ average of earlier
 
 With two finished months that's one against one; with twelve it's the last three against the nine before. There's no trend for a category with nothing spent in the earlier months. The Trends card only lists everyday categories whose trend is at least 10% and whose monthly average moved by at least $5.
 
-- **Left over** = the income in the year's plans − everything spent this year.
+- **Left over** = the income in the year's plans + extra income − everything spent this year.
 
 ## Unallocated
 

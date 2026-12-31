@@ -67,7 +67,7 @@ fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
             yearItems(state, vm)
             return@LazyColumn
         }
-        if (view.plan == null && view.transactions.isEmpty()) {
+        if (view.plan == null && view.transactions.isEmpty() && view.income.isEmpty()) {
             item(key = "empty") {
                 EmptyState("pie", "Nothing to compare yet", "Plan how ${view.monthLabel}'s income should be split, then add spending as it happens.", Modifier.padding(top = 60.dp)) {
                     PrimaryButton("Plan ${view.monthLabel}", icon = "pie") { vm.selectTab(Tab.PLAN) }
@@ -78,9 +78,10 @@ fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
         // Per-person insights: pick someone to see only their spending.
         val persons = view.byPerson.filter { it.name.isNotEmpty() }
         val person = state.insightPerson
-        if (persons.size >= 2 || person.isNotEmpty()) {
+        val seen = (persons.map { it.name } + view.income.map { it.author }.filter { it.isNotEmpty() }).distinct()
+        if (seen.size >= 2 || person.isNotEmpty()) {
             item(key = "people") {
-                val names = persons.map { it.name }.let { if (person.isNotEmpty() && person !in it) it + person else it }
+                val names = seen.let { if (person.isNotEmpty() && person !in it) it + person else it }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Chip("Everyone", person.isEmpty(), { EIcon("users", tint = EpochColors.Muted, size = 15.dp) }) { vm.setInsightPerson("") }
                     names.forEach { n ->
@@ -94,6 +95,7 @@ fun InsightsScreen(state: UiState, vm: BudgetViewModel) {
             return@LazyColumn
         }
         item(key = "hero") { Hero(view, privacy) }
+        if (view.income.isNotEmpty()) item(key = "income") { IncomeCard(view, "", privacy, vm) }
         item(key = "attention") { Attention(view, privacy, vm) }
         if (persons.size >= 2) item(key = "who") { PeopleCard(view, persons, privacy, vm) }
         item(key = "charts") { ChartsCard(view, privacy, rings) { rings = it } }
@@ -411,9 +413,9 @@ private fun ChartsCard(view: MonthView, privacy: Boolean, rings: Boolean, onRing
     }
 }
 
-/** A small two-or-three-way switch. */
+/** A small two-or-three-way switch. [tall] gives it more room to tap. */
 @Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, tall: Boolean = false, onSelect: (Int) -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(11.dp)).background(EpochColors.Surface2).border(1.dp, EpochColors.Border, RoundedCornerShape(11.dp)).padding(3.dp),
     ) {
@@ -422,7 +424,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                 o, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 color = if (i == selected) EpochColors.Text else EpochColors.Muted,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (i == selected) EpochColors.Surface3 else Color.Transparent)
-                    .clickable { onSelect(i) }.padding(horizontal = 11.dp, vertical = 5.dp),
+                    .clickable { onSelect(i) }.testTag("seg-$o").padding(horizontal = if (tall) 13.dp else 11.dp, vertical = if (tall) 7.dp else 5.dp),
             )
         }
     }
@@ -523,7 +525,7 @@ fun TxLine(t: TxView, privacy: Boolean, onEdit: (() -> Unit)? = null, onDelete: 
                 }
             }
         }
-        MoneyText(t.amountCents, privacy, fontWeight = FontWeight.Bold, color = if (t.amountCents < 0) EpochColors.Green else Color.Unspecified)
+        MoneyText(t.amountCents, privacy, fontWeight = FontWeight.Bold, color = if (t.income || t.amountCents < 0) EpochColors.Green else Color.Unspecified, plus = t.income)
         if (onDelete != null) {
             IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) { EIcon("trash", tint = EpochColors.Faint, size = 17.dp, contentDescription = "Delete") }
         }
@@ -612,6 +614,7 @@ private fun LazyListScope.personItems(view: MonthView, name: String, privacy: Bo
             }
         }
     }
+    if (view.income.any { it.author == name }) item(key = "p-income") { IncomeCard(view, name, privacy, vm) }
     if (p.count == 0) return
     item(key = "p-cats") {
         Card {
@@ -647,10 +650,39 @@ private fun LazyListScope.personItems(view: MonthView, name: String, privacy: Bo
         Card {
             CardHeader("activity", "$name's purchases") {
                 Text("See all ${txs.size}", color = EpochColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                    modifier = Modifier.clickable { vm.setActivityPerson(name); vm.selectTab(Tab.ACTIVITY) })
+                    modifier = Modifier.clickable { vm.setActivityPerson(name); vm.setActivityCat(""); vm.selectTab(Tab.ACTIVITY) })
             }
             txs.take(6).forEach { TxLine(it, privacy) }
         }
+    }
+}
+
+/**
+ * Extra income this month: gifts, side jobs and anything else added as income. Only shown when there is
+ * some. [name] is "" for the household, or a person to show just what they received.
+ */
+@Composable
+private fun IncomeCard(view: MonthView, name: String, privacy: Boolean, vm: BudgetViewModel) {
+    val list = view.income.filter { name.isEmpty() || it.author == name }
+    val planned = view.totals.income
+    val left = planned + view.totals.extraIncome - view.totals.spent
+    Card(Modifier.testTag("income-card")) {
+        CardHeader(Ledger.INCOME_ICON, if (name.isEmpty()) "Extra income" else "Extra income for $name") {
+            Text("See all ${list.size}", color = EpochColors.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                modifier = Modifier.clickable { vm.showIncome(name) }.testTag("income-all"))
+        }
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val sub = if (name.isNotEmpty() || planned == 0L) "in ${view.monthLabel}" else "on top of ${if (privacy) "$•••" else fmtShort(planned)} planned"
+            StatBox(if (name.isEmpty()) "Came in" else "Received", "plus", Modifier.weight(1f), sub = sub) {
+                MoneyText(list.sumOf { it.amountCents }, privacy, style = MaterialTheme.typography.titleLarge, color = EpochColors.Green, plus = true)
+            }
+            if (name.isEmpty() && planned > 0) {
+                StatBox(if (left < 0) "Short" else if (view.isCurrentMonth) "Left over so far" else "Left over", "wallet", Modifier.weight(1f), sub = "income minus spending") {
+                    MoneyText(kotlin.math.abs(left), privacy, style = MaterialTheme.typography.titleLarge, color = if (left >= 0) EpochColors.Green else EpochColors.Red)
+                }
+            }
+        }
+        list.take(4).forEach { TxLine(it, privacy) }
     }
 }
 

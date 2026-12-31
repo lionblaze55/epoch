@@ -460,8 +460,20 @@
       return { id: ev.id, month: C.monthOfDate(date), undo: { kind: 'add', items: [{ id: ev.id, month: C.monthOfDate(date) }] } };
     },
 
-    /** before: the transaction as it was (from the month view), so the edit can be undone. */
-    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author, before }) {
+    /** Extra income (a gift, a side job): like addTx, but with no category. author: who received it. */
+    async addIncome({ date, amountCents, note, author }) {
+      assertDate(date); assertCents(amountCents);
+      if (amountCents < 0) throw new Error('Income has to be more than zero');
+      const cfg = config();
+      const who = String(author || cfg.author).trim().slice(0, 24) || cfg.author;
+      const month = C.monthOfDate(date);
+      const ev = C.makeIncomeEvent({ date, device: cfg.deviceId, author: who, logged_by: cfg.author, amountCents, note: String(note || '').slice(0, 200) });
+      await appendEvent(month, ev);
+      return { id: ev.id, month: month, undo: { kind: 'add', items: [{ id: ev.id, month: month }] } };
+    },
+
+    /** before: the entry as it was (from the month view), so the edit can be undone. income: true for extra income, which has no category. */
+    async editTx({ target_id, original_date, original_author, date, cat_id, amountCents, note, author, before, income }) {
       assertDate(original_date); assertDate(date); assertCents(amountCents);
       const dev = deviceId();
       const oldMonth = C.monthOfDate(original_date);
@@ -469,14 +481,15 @@
       const cleanNote = String(note || '').slice(0, 200);
       const who = String(author || original_author || config().author).trim().slice(0, 24);
       if (oldMonth === newMonth) {
-        const patch = { target_id, device: dev, date, cat_id, amountCents, note: cleanNote };
+        const patch = { target_id, device: dev, date, cat_id: income ? undefined : cat_id, amountCents, note: cleanNote };
         if (who && who !== original_author) patch.author = who;
         await appendEvent(oldMonth, C.makeEditEvent(patch));
         return { undo: before ? { kind: 'edit', before: before } : null };
       } else {
         // Cross-month move: tombstone in the old month, re-add in the new one.
         await appendEvent(oldMonth, C.makeDeleteEvent({ target_id, device: dev }));
-        const moved = C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote });
+        const moved = income ? C.makeIncomeEvent({ date, device: dev, author: who, amountCents, note: cleanNote })
+          : C.makeAddEvent({ date, device: dev, author: who, cat_id, amountCents, note: cleanNote });
         await appendEvent(newMonth, moved);
         return { undo: before ? { kind: 'move', newId: moved.id, newMonth: newMonth, before: before } : null };
       }

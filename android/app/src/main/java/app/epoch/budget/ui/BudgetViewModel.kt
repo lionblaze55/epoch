@@ -155,6 +155,8 @@ data class UiState(
     val insightPerson: String = "",
     /** Activity's person filter ("" = everyone); set from Insights' "See all". */
     val activityPerson: String = "",
+    /** Category filter on the Activity screen ("" = all); Ledger.INCOME_ID shows only extra income. */
+    val activityCat: String = "",
     /** Insights shows the Year view instead of the month. */
     val insightYear: Boolean = false,
     /** The year on the Year view; null follows the month you're looking at. */
@@ -402,6 +404,8 @@ class BudgetViewModel @JvmOverloads constructor(
     /** Switches tab, saving any unsaved plan edits first. */
     fun selectTab(tab: Tab) {
         if (_state.value.tab == Tab.PLAN && tab != Tab.PLAN) viewModelScope.launch { flushSave() }
+        // "See all" on the extra income card is a one-off look: next time Activity shows everything again.
+        if (_state.value.tab == Tab.ACTIVITY && tab != Tab.ACTIVITY && _state.value.activityCat == Ledger.INCOME_ID) setActivityCat("")
         _state.update { it.copy(tab = tab) }
         if (tab == Tab.SETTINGS) loadDevices()
     }
@@ -569,6 +573,15 @@ class BudgetViewModel @JvmOverloads constructor(
     /** Filters Activity to one person ("" for everyone). */
     fun setActivityPerson(name: String) = _state.update { it.copy(activityPerson = name) }
 
+    /** Sets the category filter on Activity ("" for all, Ledger.INCOME_ID for extra income). */
+    fun setActivityCat(id: String) = _state.update { it.copy(activityCat = id) }
+
+    /** "See all" on Insights' extra income card: opens Activity showing only income, for one person or everyone (""). */
+    fun showIncome(person: String) {
+        _state.update { it.copy(activityCat = Ledger.INCOME_ID, activityPerson = person) }
+        selectTab(Tab.ACTIVITY)
+    }
+
     /** Adds a name you can log spending for. Returns the cleaned name, or null if it was empty. */
     fun addPerson(name: String): String? {
         val n = name.trim().take(24)
@@ -589,18 +602,21 @@ class BudgetViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Returns null on success, or an error message. [person] is whose spending it is; it defaults to
+     * Returns null on success, or an error message. [catId] is null for extra income, which has no category.
+     * [person] is whose spending (or income) it is; it defaults to
      * this device's user, who is recorded as logged_by when logging for someone else.
      */
-    suspend fun addTransaction(date: String, catId: String, amountCents: Long, note: String, person: String? = null): String? {
+    suspend fun addTransaction(date: String, catId: String?, amountCents: Long, note: String, person: String? = null): String? {
         val s = settings ?: return "Not set up"
         if (!Ledger.isValidDate(date)) return "Pick a valid date"
         if (amountCents == 0L) return "Enter an amount"
+        if (catId == null && amountCents < 0) return "Income has to be more than zero"
         return try {
-            val ev = Ledger.makeAddEvent(
-                date, s.deviceId, person?.takeIf { it.isNotBlank() } ?: _state.value.author, catId, amountCents, note.trim().take(200),
-                loggedBy = _state.value.author,
-            )
+            val me = _state.value.author
+            val who = person?.takeIf { it.isNotBlank() } ?: me
+            val text = note.trim().take(200)
+            val ev = if (catId == null) Ledger.makeIncomeEvent(date, s.deviceId, who, amountCents, text, loggedBy = me)
+            else Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, text, loggedBy = me)
             write { r -> r.append(Ledger.monthOfDate(date), ev) }
             lastAdded = UndoAction.Added(listOf(ev.id to Ledger.monthOfDate(date)))
             // Confirm as soon as the line is on disk; refresh totals in the background.
@@ -611,7 +627,7 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Changes an entry. Within the same month that's one "edit" line; moving it to another month is a delete there plus a new entry in the new month, because each month has its own files. */
+    /** Changes an entry. Within the same month that's one "edit" line; moving it to another month is a delete there plus a new entry in the new month, because each month has its own files. [catId] is ignored for extra income. */
     fun editTransaction(tx: TxView, date: String, catId: String, amountCents: Long, note: String, person: String = tx.author) {
         val s = settings ?: return
         viewModelScope.launch {
@@ -620,11 +636,12 @@ class BudgetViewModel @JvmOverloads constructor(
                 val newMonth = Ledger.monthOfDate(date)
                 val cleanNote = note.take(200)
                 val who = person.ifBlank { tx.author }.ifEmpty { _state.value.author }
-                val moved = Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote)
+                val moved = if (tx.income) Ledger.makeIncomeEvent(date, s.deviceId, who, amountCents, cleanNote)
+                else Ledger.makeAddEvent(date, s.deviceId, who, catId, amountCents, cleanNote)
                 write { r ->
                     if (oldMonth == newMonth) {
                         r.append(oldMonth, Ledger.makeEditEvent(
-                            tx.id, s.deviceId, date = date, catId = catId, amountCents = amountCents, note = cleanNote,
+                            tx.id, s.deviceId, date = date, catId = catId.takeIf { !tx.income }, amountCents = amountCents, note = cleanNote,
                             author = who.takeIf { it != tx.author },
                         ))
                     } else {

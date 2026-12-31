@@ -33,6 +33,7 @@ Old ids can be tidied up from **Settings → Devices**: Epoch copies an old devi
 Logs are only ever added to, one line per change (this is called event sourcing):
 
 - **add** records a new expense or refund,
+- **income** records extra income, which has no category,
 - **edit** records a change to an existing entry, naming it by id,
 - **delete** records that an entry was removed.
 
@@ -48,13 +49,13 @@ To show the month, Epoch reads every device's log, puts all the lines in one ord
    - Any other line that isn't valid is skipped and counted, and a banner says how many.
 3. Sort all events by timestamp (`ts`, as milliseconds), then file name, then line number. Timestamps are parsed with one strict ISO-8601 rule on every platform, so the order never depends on a device's time zone.
 4. Apply them in that order:
-   - **add:** the first add for an id wins; later adds with the same id are ignored.
+   - **add** and **income:** the first one for an id wins; later ones with the same id are ignored.
    - **delete:** the target is gone for good, whatever order things arrive in.
-   - **edit:** only the fields in the edit (amount, category, note, date or person) are changed, so the most recent edit wins for each field. An edit that would move the date into another month is ignored (see below).
+   - **edit:** only the fields in the edit (amount, category, note, date or person) are changed, so the most recent edit wins for each field. A category in an edit of extra income is ignored. An edit that would move the date into another month is ignored (see below).
 
 ## Moving an entry to another month
 
-Each month has its own log files, so moving an entry from November to December is saved as a **delete** in November's log and an **add** in December's.
+Each month has its own log files, so moving an entry from November to December is saved as a **delete** in November's log and an **add** (or **income**) in December's.
 
 ## Fixed bills logged twice
 

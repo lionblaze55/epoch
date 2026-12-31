@@ -57,7 +57,7 @@
     rowEls: new Map(),
     privacy: false,
     chartMode: 'side',
-    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false },
+    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false, income: false },
     actingAs: '', // who new spending is logged for, switched from the avatar on Quick add ('' = you)
     whoMenu: false,
     catSort: (function () { try { return localStorage.getItem('epoch.catSort') || 'plan'; } catch (e) { return 'plan'; } })(),
@@ -117,6 +117,8 @@
   const fmt = (c) => C.formatMoney(c);
   const fmtShort = (c) => { const v = Math.abs(c) / 100; const sgn = c < 0 ? '-' : ''; return v >= 10000 ? sgn + '$' + (v / 1000).toFixed(1) + 'k' : sgn + '$' + Math.round(v).toLocaleString('en-US'); };
   const money = (c, cls) => h('span', { class: 'money num' + (cls ? ' ' + cls : '') }, fmt(c));
+  /** Extra income reads as money coming in: green, with a plus. */
+  const moneyIn = (c, cls) => money(c, 'income' + (cls ? ' ' + cls : '')); // the "+" comes from styles.css (.money.income)
   const centsToField = (c) => (c / 100).toFixed(2);
   /** Text typed into a money box ("1,250.5") → cents, or null if it isn't an amount. */
   function parseMoneyField(str) {
@@ -190,8 +192,8 @@
   /** undo: what a write returned as `undo`; adds an Undo button and keeps the toast up longer. */
   function toast(msg, isErr, icon, undo) {
     const t = $('#toast');
-    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg),
-      undo ? h('button', { class: 'toast-undo', id: 'toastUndo', onclick: () => runUndo(undo) }, ic('undo', 14), 'Undo') : null);
+    t.replaceChildren(ic(icon || (isErr ? 'alert' : 'checkCircle'), 18), h('span', null, msg));
+    if (undo) t.append(h('button', { class: 'toast-undo', id: 'toastUndo', onclick: () => runUndo(undo) }, ic('undo', 14), 'Undo'));
     t.className = 'toast' + (isErr ? ' err' : '');
     t.hidden = false;
     clearTimeout(toastTimer);
@@ -302,6 +304,8 @@
   /** Switches between Insights, Plan, Activity and Settings (saving any unsaved plan edits first). */
   async function setView(v) {
     if (state.view === 'plan' && v !== 'plan') await flushSave();
+    // "See all" on the extra income card is a one-off look: next time Activity shows everything again.
+    if (state.view === 'activity' && v !== 'activity' && state.filters.cat === C.INCOME_ID) state.filters.cat = '';
     state.view = v;
     document.querySelectorAll('.nav-item').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
     Object.keys(VIEW_TITLES).forEach((n) => { $('#view-' + n).hidden = n !== v; });
@@ -343,7 +347,8 @@
     pb.title = state.privacy ? 'Show amounts' : 'Hide amounts (for public places)';
     document.body.classList.toggle('privacy', state.privacy);
     const snap = state.snap;
-    $('#activityCount').textContent = snap && snap.transactions.length ? String(snap.transactions.length) : '';
+    const entries = snap ? snap.transactions.length + snap.income.length : 0;
+    $('#activityCount').textContent = entries ? String(entries) : '';
     const sl = $('#syncStatus');
     sl.replaceChildren(h('span', { class: 'sync-dot', id: 'syncDot' }),
       h('span', null, 'Synced ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
@@ -379,15 +384,16 @@
     if (!snap) return;
     root.append(insightModeBar());
     if (state.insightMode === 'year') { renderYear(root); return; }
-    if (!snap.plan && !snap.transactions.length) {
+    if (!snap.plan && !snap.transactions.length && !snap.income.length) {
       root.append(emptyState('pie', 'Nothing to compare for ' + snap.monthLabel,
         'Plan how this month’s income should be split, then add spending as it happens. Insights shows how close you’re tracking.',
         [h('button', { class: 'btn primary', onclick: () => setView('plan') }, ic('pie', 16), 'Plan ' + snap.monthLabel)]));
       return;
     }
     const persons = snap.byPerson.filter((p) => p.name);
-    if (persons.length >= 2 || state.person) {
-      const names = persons.map((p) => p.name);
+    const names = persons.map((p) => p.name);
+    snap.income.forEach((t) => { if (t.author && names.indexOf(t.author) === -1) names.push(t.author); });
+    if (names.length >= 2 || state.person) {
       if (state.person && names.indexOf(state.person) === -1) names.push(state.person);
       root.append(h('div', { class: 'people wrap', id: 'insightPeople' },
         h('button', { class: 'person' + (!state.person ? ' active' : ''), style: { paddingLeft: '11px' }, onclick: () => { state.person = ''; renderInsights(); } }, ic('users', 14), 'Everyone'),
@@ -396,6 +402,7 @@
     if (state.person) { personView(root, snap, state.person); return; }
 
     root.append(heroCard(snap));
+    if (snap.income.length) root.append(incomeCard(snap, ''));
     root.append(h('div', { class: 'grid-2 split' }, chartsCard(snap), attentionCard(snap)));
     if (persons.length >= 2) root.append(peopleCard(snap, persons));
 
@@ -518,6 +525,7 @@
         stat('Biggest purchase', 'up', biggest ? money(biggest.amountCents) : h('span', null, '—'), '', biggest ? (biggest.note || biggest.catName) : ''),
         stat('Most spent on', top ? top.icon : 'tag', h('span', null, top ? top.name : '—'), '', top ? (state.privacy ? '' : fmt(top.spent)) : ''),
         stat('Not included', 'pin', h('span', null, 'Fixed bills'), '', 'those are shared by the household'))));
+    if (snap.income.some((t) => t.author === name)) root.append(incomeCard(snap, name));
     if (!p.count) return;
 
     const segs = p.categories.filter((c) => c.spent > 0).map((c) => ({ id: c.id, label: c.name, value: c.spent, color: c.color }));
@@ -541,6 +549,26 @@
       h('div', { class: 'card-head' }, h('h3', null, ic('activity', 16), name + '’s purchases'), h('span', { class: 'spacer' }),
         h('button', { class: 'btn ghost small', onclick: () => { state.filters.author = name; state.filters.cat = ''; state.filters.q = ''; setView('activity'); } }, 'See all ' + txs.length, ic('right', 14))),
       txs.slice(0, 8).map((t) => txRow(t))));
+  }
+
+  /**
+   * Extra income this month: gifts, side jobs and anything else added as income. Only shown when there is
+   * some. name: '' for the household, or a person to show just what they received.
+   */
+  function incomeCard(snap, name) {
+    const list = snap.income.filter((t) => !name || t.author === name);
+    const extra = list.reduce((a, t) => a + t.amountCents, 0);
+    const planned = snap.totals.income;
+    const left = planned + snap.totals.extraIncome - snap.totals.spent;
+    const seeAll = () => { state.filters.cat = C.INCOME_ID; state.filters.author = name; state.filters.q = ''; setView('activity'); };
+    return h('div', { class: 'card', id: 'incomeCard' },
+      h('div', { class: 'card-head' }, h('h3', null, ic(C.INCOME_ICON, 16), name ? 'Extra income for ' + name : 'Extra income'), h('span', { class: 'spacer' }),
+        h('button', { class: 'btn ghost small', onclick: seeAll }, 'See all ' + list.length, ic('right', 14))),
+      h('div', { class: 'income-body' },
+        h('div', { class: 'income-stats' },
+          stat(name ? 'Received' : 'Came in', 'plus', moneyIn(extra), '', name || !planned ? 'in ' + snap.monthLabel : h('span', null, 'on top of ', money(planned), ' planned')),
+          !name && planned > 0 ? stat(left >= 0 ? 'Left over' + (snap.isCurrentMonth ? ' so far' : '') : 'Short', 'wallet', money(Math.abs(left)), left >= 0 ? 'good' : 'bad', 'all income minus spending') : null),
+        h('div', { class: 'income-list' }, list.slice(0, 4).map((t) => txRow(t)))));
   }
 
   /** The Insights top card for a month: spent against budget, the forecast and the comparison with last month. */
@@ -584,7 +612,7 @@
         compareStat(snap),
         t.unallocated < 0
           ? stat('Over-allocated', 'pie', money(-t.unallocated), 'bad', 'the plan spends more than you earn')
-          : stat('Income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
+          : stat('Planned income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
   }
 
   /** Everyday spending so far against the same point last month. */
@@ -735,7 +763,7 @@
         h('div', { class: 's' }, t.note ? t.catName : 'No note', h('span', { class: 'sep' }, '·'), avatar(t.author, true), t.author || '?',
           t.loggedBy ? h('span', { class: 'edited' }, 'added by ' + t.loggedBy) : null,
           t.edited ? h('span', { class: 'edited' }, 'edited') : null)),
-      money(t.amountCents, 'amt' + (t.amountCents < 0 ? ' refund' : '')),
+      t.income ? moneyIn(t.amountCents, 'amt') : money(t.amountCents, 'amt' + (t.amountCents < 0 ? ' refund' : '')),
       withActions ? h('div', { class: 'acts' },
         h('button', { class: 'icon-btn', title: 'Edit', onclick: () => openEdit(t) }, ic('edit', 16)),
         h('button', { class: 'icon-btn', title: 'Delete', onclick: () => deleteTx(t) }, ic('trash', 16))) : h('span'));
@@ -830,9 +858,10 @@
         stat('Average month', 'calendar', y.avgMonthly !== null ? money(y.avgMonthly) : h('span', null, '—'), '',
           y.avgMonthly !== null ? 'over ' + plural(y.completeMonths, 'finished month') : 'once a month is finished'),
         stat('Biggest month', 'up', biggest ? money(biggest.spent) : h('span', null, '—'), '', biggest ? C.monthLabel(biggest.month) : ''),
-        stat('Income', 'piggy', money(t.income), '', t.income > 0 ? 'from this year’s plans' : 'no income in the plans'),
+        stat('Income', 'piggy', money(t.income + t.extraIncome), '', t.extraIncome ? h('span', null, 'including ', money(t.extraIncome), ' extra')
+          : (t.income > 0 ? 'from this year’s plans' : 'no income in the plans')),
         t.income > 0
-          ? stat(t.income - t.spent >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.income - t.spent)), t.income - t.spent >= 0 ? 'good' : 'bad', 'income minus spending')
+          ? stat(t.saved >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.saved)), t.saved >= 0 ? 'good' : 'bad', 'income minus spending')
           : stat('Shared bills', 'pin', money(y.sharedBills), '', 'fixed bills logged with one tap')));
   }
 
@@ -850,6 +879,7 @@
         const d = m.budget - m.spent;
         parts.push(' of ', money(m.budget), ' · ', h('span', { class: d >= 0 ? 'good' : 'bad' }, money(Math.abs(d)), d >= 0 ? ' under' : ' over'));
       }
+      if (m.extraIncome) parts.push(' · ', moneyIn(m.extraIncome), ' extra income');
       if (m.state === 'current') parts.push(' (so far)');
       return parts;
     }
@@ -996,13 +1026,18 @@
     const snap = state.snap;
     if (!snap) return;
     const f = state.filters;
+    const all = C.monthEntries(snap);
     const catOpts = new Map();
+    if (snap.income.length || f.cat === C.INCOME_ID) catOpts.set(C.INCOME_ID, 'Income');
     snap.categories.forEach((c) => catOpts.set(c.id, c.name));
     snap.transactions.forEach((t) => { if (!catOpts.has(t.cat_id)) catOpts.set(t.cat_id, t.catName); });
     const q = f.q.trim().toLowerCase();
-    const list = snap.transactions.filter((t) => (!f.cat || t.cat_id === f.cat) && (!f.author || t.author === f.author) &&
+    const list = all.filter((t) => (!f.cat || t.cat_id === f.cat) && (!f.author || t.author === f.author) &&
       (!q || (t.note || '').toLowerCase().includes(q) || t.catName.toLowerCase().includes(q)));
-    const total = list.reduce((a, t) => a + t.amountCents, 0);
+    // Spending and income are never added together: the big number is spending, with income beside it.
+    const sum = (l, income) => l.reduce((a, t) => a + (t.income === income ? t.amountCents : 0), 0);
+    const total = sum(list, false), got = sum(list, true);
+    const onlyIncome = list.length > 0 && list.every((t) => t.income);
 
     const search = h('div', { class: 'search' }, ic('search', 16),
       h('input', { id: 'activitySearch', class: 'input', placeholder: 'Search notes and categories', value: f.q, oninput: (e) => { f.q = e.target.value; renderActivity(); } }));
@@ -1015,19 +1050,19 @@
 
     const body = h('div', { class: 'tx-list acting' });
     if (!list.length) {
-      body.append(h('div', { class: 'empty' }, h('div', { class: 'empty-ic' }, ic(snap.transactions.length ? 'search' : 'list', 28)),
-        h('h2', null, snap.transactions.length ? 'No matches' : 'No spending yet'),
-        h('p', null, snap.transactions.length ? 'Try a different search or filter.' : 'Everything added from any device shows up here.')));
+      body.append(h('div', { class: 'empty' }, h('div', { class: 'empty-ic' }, ic(all.length ? 'search' : 'list', 28)),
+        h('h2', null, all.length ? 'No matches' : 'Nothing here yet'),
+        h('p', null, all.length ? 'Try a different search or filter.' : 'Everything added from any device shows up here.')));
     } else {
       let lastDate = null; let dayBox = null;
-      const dayTotals = {};
-      list.forEach((t) => { dayTotals[t.date] = (dayTotals[t.date] || 0) + t.amountCents; });
       list.forEach((t) => {
         if (t.date !== lastDate) {
           lastDate = t.date;
           const dt = new Date(t.date + 'T12:00:00');
           const label = t.date === snap.today ? 'Today' : dt.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-          body.append(h('div', { class: 'tx-day' }, h('span', null, label), money(dayTotals[t.date])));
+          const day = list.filter((x) => x.date === t.date);
+          body.append(h('div', { class: 'tx-day' }, h('span', null, label), h('span', { class: 'day-sums' },
+            day.some((x) => x.income) ? moneyIn(sum(day, true)) : null, day.some((x) => !x.income) ? money(sum(day, false)) : null)));
           dayBox = h('div'); body.append(dayBox);
         }
         dayBox.append(txRow(t, true));
@@ -1035,8 +1070,9 @@
     }
     root.append(h('div', { class: 'card' },
       h('div', { class: 'card-head' },
-        h('div', { class: 'activity-total' }, h('span', { class: 'big money' }, fmt(total)),
-          h('span', { class: 'muted' }, plural(list.length, 'transaction') + (list.length !== snap.transactions.length ? ' (filtered)' : '') + ' in ' + snap.monthLabel))),
+        h('div', { class: 'activity-total' }, onlyIncome ? moneyIn(got, 'big') : h('span', { class: 'big money' }, fmt(total)),
+          got && !onlyIncome ? h('span', { class: 'came-in' }, moneyIn(got), ' came in') : null,
+          h('span', { class: 'muted' }, plural(list.length, 'transaction') + (list.length !== all.length ? ' (filtered)' : '') + ' in ' + snap.monthLabel))),
       h('div', { class: 'filters' }, search, catSel, people), body));
     if (focused) { const n = $('#activitySearch'); n.focus(); n.setSelectionRange(caret, caret); }
   }
@@ -1441,6 +1477,9 @@
   function openEdit(t) {
     state.editing = t;
     state.editCat = t.cat_id;
+    $('#editTitle').textContent = t.income ? 'Edit income' : 'Edit transaction';
+    $('#editCatField').hidden = !!t.income;
+    $('#editWhoLabel').textContent = t.income ? 'Who received it' : 'Who spent it';
     $('#editAmount').value = centsToField(t.amountCents);
     $('#editNote').value = t.note || '';
     $('#editDate').value = t.date;
@@ -1480,9 +1519,10 @@
     const date = $('#editDate').value;
     const err = $('#editError');
     if (cents === null || cents === 0) { err.textContent = 'Enter a non-zero amount'; err.hidden = false; return; }
+    if (t.income && cents < 0) { err.textContent = 'Income has to be more than zero'; err.hidden = false; return; }
     if (!C.isValidDate(date)) { err.textContent = 'Pick a valid date'; err.hidden = false; return; }
     try {
-      const res = await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho, before: t });
+      const res = await api.editTx({ target_id: t.id, original_date: t.date, original_author: t.author, date, cat_id: state.editCat, amountCents: cents, note: $('#editNote').value, author: state.editWho, before: t, income: t.income });
       $('#editDialog').close();
       state.editing = null;
       toast(C.monthOfDate(date) !== C.monthOfDate(t.date) ? 'Moved to ' + C.monthLabel(C.monthOfDate(date)) : 'Changes saved', false, 'check', res.undo);
@@ -1500,13 +1540,14 @@
         h('div', { class: 'tx-main' },
           h('b', null, t.note || t.catName),
           h('span', null, (t.note ? t.catName + ' · ' : '') + when + (t.author ? ' · added by ' + t.author : ''))),
-        h('span', { class: 'amt money' }, state.privacy ? '•••' : fmt(t.amountCents))));
-    const ok = await confirmBox('Delete this transaction?', summary, 'Delete transaction', true, 'trash',
+        h('span', { class: 'amt money' }, state.privacy ? '•••' : (t.income ? '+' : '') + fmt(t.amountCents))));
+    const what = t.income ? 'income' : 'transaction';
+    const ok = await confirmBox('Delete this ' + what + '?', summary, 'Delete ' + what, true, 'trash',
       'It will be removed on every device that shares this budget. You can undo it for a few seconds afterwards.');
     if (!ok) return false;
     try {
       const res = await api.deleteTx(t.id, t.date, t);
-      toast('Transaction deleted', false, 'trash', res.undo);
+      toast(t.income ? 'Income deleted' : 'Transaction deleted', false, 'trash', res.undo);
       await reload();
       return true;
     } catch (e) { toast(e.message, true); return false; }
@@ -1690,13 +1731,17 @@
     j.replaceChildren(
       h('div', { class: 'jot-head' }, h('h3', null, ic('zap', 18), 'Quick add'), h('span', { class: 'spacer' }), h('div', { class: 'who-wrap', id: 'jotWho' })),
       h('div', { class: 'jot-display', id: 'jotDisplay', title: 'Type numbers and + − × ÷, Enter to save' },
-        h('div', { class: 'jot-expr', id: 'jotExpr' }),
+        h('div', { class: 'jot-top' },
+          h('div', { class: 'seg', id: 'jotKind', title: 'Income is money that came in, like a gift or a side job. It needs no category.' },
+            h('button', { type: 'button', id: 'jotExpense', onclick: () => setJotIncome(false) }, 'Expense'),
+            h('button', { type: 'button', id: 'jotIncome', onclick: () => setJotIncome(true) }, 'Income')),
+          h('div', { class: 'jot-expr', id: 'jotExpr' })),
         h('div', { class: 'jot-result', id: 'jotResult' }),
         h('div', { class: 'jot-cat-line', id: 'jotCatLine' })),
-      h('div', { class: 'jot-section' }, h('span', null, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
+      h('div', { class: 'jot-section' }, h('span', { id: 'jotSection' }, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
       h('div', { class: 'jot-cats', id: 'jotCats' }),
       h('div', { class: 'jot-row' },
-        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
+        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; if (state.jot.income) renderJotCats(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
         h('input', { class: 'input', id: 'jotDate', type: 'date', value: state.jot.date, oninput: (e) => { state.jot.date = e.target.value; } })),
       h('div', { class: 'keypad' },
         ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '(', ')', '00'].map((k) =>
@@ -1708,6 +1753,13 @@
     renderJotDisplay();
     renderJotCats();
     renderJotWho();
+  }
+
+  /** Switches Quick add between Expense and Income. The amount, note and date stay as they are. */
+  function setJotIncome(on) {
+    state.jot.income = on;
+    clearJotError();
+    renderJotDisplay(); renderJotCats();
   }
 
   /**
@@ -1726,7 +1778,7 @@
       renderJotWho(); renderJotDisplay();
       toast(n === me ? 'Logging as yourself' : 'Logging for ' + n + ' until you switch back', false, 'users');
     };
-    const btn = h('button', { type: 'button', class: 'who-switch' + (state.actingAs ? ' other' : ''), id: 'whoSwitch', title: 'Who this spending is for',
+    const btn = h('button', { type: 'button', class: 'who-switch' + (state.actingAs ? ' other' : ''), id: 'whoSwitch', title: 'Who this is for',
       onclick: (e) => { e.stopPropagation(); state.whoMenu = !state.whoMenu; renderJotWho(); } },
       state.actingAs ? h('span', null, 'for ' + acting) : h('span', null, acting), avatar(acting, true), ic('down', 14));
     box.replaceChildren(btn);
@@ -1739,7 +1791,7 @@
         else if (e.key === 'Escape') { state.whoMenu = false; renderJotWho(); }
       } });
     box.append(h('div', { class: 'who-menu', id: 'whoMenu', onclick: (e) => e.stopPropagation() },
-      h('div', { class: 'who-menu-title' }, 'Log spending for'),
+      h('div', { class: 'who-menu-title' }, 'Logging for'),
       names.map((n) => h('button', { type: 'button', class: 'who-item' + (n === acting ? ' sel' : ''), onclick: () => pick(n) },
         avatar(n, true), h('span', null, n === me ? n + ' (you)' : n), n === acting ? ic('check', 14) : null)),
       h('div', { class: 'who-new' }, ic('userPlus', 15), input)));
@@ -1750,13 +1802,21 @@
     const e = state.jot.expr;
     const v = C.evalExpression(e);
     const hasOp = /[+−×÷()]/.test(e.replace(/^−/, ''));
+    const income = state.jot.income;
+    $('#jotExpense').classList.toggle('active', !income);
+    $('#jotIncome').classList.toggle('active', income);
     $('#jotExpr').textContent = hasOp ? e : '';
     const res = $('#jotResult');
-    res.className = 'jot-result num' + (!e || v === null ? ' dim' : '') + (v !== null && v < 0 ? ' refund' : '');
-    res.textContent = e ? (v === null ? e : fmt(C.toCents(v))) : '$0.00';
+    res.className = 'jot-result num' + (!e || v === null ? ' dim' : '') + (v !== null && (v < 0) !== income ? ' refund' : '');
+    res.textContent = e ? (v === null ? e : (income && v > 0 ? '+' : '') + fmt(C.toCents(v))) : '$0.00';
     const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
     const line = $('#jotCatLine');
     line.replaceChildren();
+    if (income) {
+      line.append(chip(C.INCOME_ICON, C.INCOME_COLOR, 'sm'), 'Income', h('span', { class: 'left' }, '· no category needed'));
+      $('#jotSaveLabel').textContent = 'Add income' + (state.actingAs ? ' for ' + state.actingAs : '');
+      return;
+    }
     const cv = cat && state.snap.plan ? state.snap.categories.find((c) => c.id === cat.id) : null;
     if (cat) line.append(chip(cat.icon, cat.color, 'sm'), cat.name,
       cv ? h('span', { class: 'left money' + (cv.remaining < 0 ? ' neg' : '') }, '· ' + (cv.remaining < 0 ? fmtShort(-cv.remaining) + ' over' : fmtShort(cv.remaining) + ' left')) : null);
@@ -1772,6 +1832,8 @@
     const cats = snap.jotCategories;
     box.replaceChildren();
     const bills = $('#jotBills');
+    $('#jotSection').textContent = state.jot.income ? 'Where from? (optional)' : 'Category';
+    if (state.jot.income) { bills.hidden = true; renderJotSources(box); return; }
     if (!cats.length) {
       if (bills) bills.hidden = true;
       box.append(h('div', { class: 'jot-empty' }, 'No categories yet. ', h('button', { class: 'btn small', onclick: () => setView('plan') }, 'Make a plan')));
@@ -1801,9 +1863,21 @@
     (open ? everyday.concat(fixed) : everyday).forEach((c) => {
       box.append(h('button', {
         class: 'jot-cat' + (state.jot.catId === c.id ? ' sel' : ''), style: { '--c': c.color }, title: c.name,
-        onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; renderJotCats(); renderJotDisplay(); }
+        onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; clearJotError(); renderJotCats(); renderJotDisplay(); }
       }, chip(c.icon, c.color, 'sm'), h('span', { class: 'nm' }, c.name), usedBar(c.id)));
     });
+  }
+
+  /** With Income on: optional one-tap sources in place of the categories. Tapping one just fills in the note. */
+  function renderJotSources(box) {
+    const cur = C.incomeSource(state.jot.note);
+    C.INCOME_SOURCES.forEach((src) => {
+      const on = cur === src.label;
+      box.append(h('button', { type: 'button', class: 'jot-cat source' + (on ? ' sel' : ''), 'aria-pressed': String(on), style: { '--c': C.INCOME_COLOR },
+        onclick: () => { state.jot.note = C.toggleIncomeSource(state.jot.note, src.label); $('#jotNote').value = state.jot.note; renderJotCats(); }
+      }, chip(src.icon, C.INCOME_COLOR, 'sm'), h('span', { class: 'nm' }, src.label)));
+    });
+    box.append(h('p', { class: 'jot-note' }, 'Extra money on top of your planned income. It doesn’t change your budget, and shows up in Insights and Activity.'));
   }
 
   /** Handles one keypad key for Quick add, applying the typing rules (no two operators in a row, one decimal point per number, and so on). */
@@ -1832,6 +1906,7 @@
       e += k;
     }
     state.jot.expr = e.slice(0, 48);
+    clearJotError();
     renderJotDisplay();
   }
 
@@ -1846,25 +1921,33 @@
     jotFlash.t = setTimeout(() => { f.replaceChildren(); }, undo ? UNDO_MS : 2600);
   }
 
-  /** Saves what's in Quick add as a new transaction. */
+  /** Takes an error message ("Pick a category") down once the person does something about it. */
+  function clearJotError() { if ($('#jotFlash').classList.contains('err')) jotFlash(''); }
+
+  /** Saves what's in Quick add as a new expense, refund or income. Afterwards Quick add goes back to Expense. */
   async function saveJot() {
     if (state.jot.saving) return;
     const v = C.evalExpression(state.jot.expr);
     if (v === null || C.toCents(v) === 0) { jotFlash('Enter an amount', true); return; }
-    const cat = state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
-    if (!cat) { jotFlash('Pick a category', true); return; }
+    const income = state.jot.income;
+    if (income && v < 0) { jotFlash('Income has to be more than zero', true); return; }
+    const cat = income ? null : state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
+    if (!income && !cat) { jotFlash('Pick a category', true); return; }
     if (!C.isValidDate(state.jot.date)) { jotFlash('Pick a valid date', true); return; }
     state.jot.saving = true;
     try {
       const cents = C.toCents(v);
       const who = state.actingAs && state.actingAs !== state.config.author ? state.actingAs : null;
-      const res = await api.addTx({ date: state.jot.date, cat_id: cat.id, amountCents: cents, note: state.jot.note.trim(), author: who });
+      const entry = { date: state.jot.date, amountCents: cents, note: state.jot.note.trim(), author: who };
+      const res = income ? await api.addIncome(entry) : await api.addTx(Object.assign(entry, { cat_id: cat.id }));
       const disp = $('#jotDisplay');
       disp.classList.add('saved');
       setTimeout(() => disp.classList.remove('saved'), 900);
-      jotFlash((state.privacy ? 'Added to ' : 'Added ' + fmt(cents) + ' to ') + cat.name + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''), false, res.undo);
+      const amount = state.privacy ? '' : fmt(cents) + ' ';
+      jotFlash('Added ' + amount + (income ? 'income' : 'to ' + cat.name) + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''), false, res.undo);
       state.jot.expr = ''; state.jot.note = ''; state.jot.catId = null; state.jot.date = C.localDateISO();
       $('#jotNote').value = ''; $('#jotDate').value = state.jot.date;
+      setJotIncome(false); // clears the display right away, before the folder is read again
       await reload();
       renderJotDisplay();
     } catch (e) {

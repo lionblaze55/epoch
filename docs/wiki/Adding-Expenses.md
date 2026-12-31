@@ -37,6 +37,22 @@ Then tap **Add expense**. You'll feel a short buzz and see a green flash when it
 
 Start the amount with the **−** key (for example `−24.99`) and the button changes to **Add refund**. A refund takes money off the category's spending, which is handy for returns.
 
+## Extra income
+
+For money that comes in on top of your usual pay, like a gift, a side job or something you sold, tap **Income** next to the amount. Type the amount and tap **Add income**. There's no category to pick.
+
+If you want to remember where it came from, tap **Gift**, **Side job**, **Bonus**, **Sold item**, **Cash back** or **Tax refund**, or write your own note. These only fill in the note, so you can skip them. If you've typed "from Grandma" and tap Gift, the note becomes "Gift from Grandma".
+
+After saving, the switch goes back to **Expense**, ready for the next purchase.
+
+Good to know:
+
+- It isn't counted as spending and doesn't change your budget, what's left in any category or the forecast. If you want to spend some of it, raise a category on the Plan tab.
+- It shows on [Insights](Insights.md#extra-income) and in [Activity](Activity.md), and counts toward what's left over for the month and the year.
+- Your regular pay belongs in the plan ([Planning a month](Planning-a-Month.md)), not here, or it would be counted twice.
+- Got money back for something you bought? Use a [refund](#refunds) instead, so the category gets its money back.
+- If someone else received it, switch to them from the avatar first, the same as for spending.
+
 ## In the browser
 
 You don't need the mouse. With the Quick add panel open, type numbers and `+ − * /` anywhere on the page, press **Backspace** to delete, **Esc** to clear, and **Enter** to save.

@@ -1,18 +1,20 @@
 # Activity
 
-**Activity** lists everything spent this month, newest first, grouped by day with a total for each day. The top shows the month's total and how many entries there are.
+**Activity** lists everything spent this month, newest first, grouped by day with a total for each day. The top shows what was spent this month and how many entries there are.
+
+[Extra income](Adding-Expenses.md#extra-income) is in the same list, in green with a plus sign. It's never mixed into the spending totals: the top shows it on its own line ("+$150.00 came in"), and so do the days it arrived.
 
 ## Finding things
 
 - **Search** matches notes and category names.
 - **Person** chips (Everyone, and one per name) show just what one person added.
-- **Category** chips show just one category.
+- **Category** chips show just one category. In a month with extra income there's an **Income** chip too. In the browser, categories and Income are in a menu.
 
 The filters combine, so you can see, for example, everything Sam spent on dining out.
 
 ## Editing an entry
 
-Tap an entry to edit its amount, category, note or date, or to change who spent it (handy when something was logged under the wrong person). An edited entry is marked **edited**.
+Tap an entry to edit its amount, category, note or date, or to change who spent it (handy when something was logged under the wrong person). An edited entry is marked **edited**. Extra income has no category, so there you change the amount, note, date or who received it.
 
 Changing the date to another month moves the entry to that month. Behind the scenes that's saved as a delete in the old month and a new entry in the new one, because each month has its own files.
 
@@ -22,7 +24,7 @@ Tap the bin icon next to an entry, or **Delete** in the edit screen. Epoch then 
 
 - the entry is removed on **every device** that shares the budget.
 
-Nothing is deleted unless you tap **Delete transaction**. Cancel is always the safe choice.
+Nothing is deleted unless you tap **Delete transaction** (or **Delete income**). Cancel is always the safe choice.
 
 ## Undo
 

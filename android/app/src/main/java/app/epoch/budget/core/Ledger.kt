@@ -87,10 +87,12 @@ data class Tx(
     val updatedTs: String,
     /** Who typed it in, when that isn't the person the spending belongs to ([author]). */
     val loggedBy: String = "",
+    /** Extra income (a gift, a side job) rather than spending. It has no category: [catId] is [Ledger.INCOME_ID]. */
+    val income: Boolean = false,
 )
 
-/** Merged transactions, every id ever added (deleted ones included, so ids are never reused), and how many event lines were invalid. */
-data class MergeResult(val transactions: List<Tx>, val allIds: Set<String>, val invalid: Int)
+/** Merged spending, merged extra income, every id ever added (deleted ones included, so ids are never reused), and how many event lines were invalid. */
+data class MergeResult(val transactions: List<Tx>, val income: List<Tx>, val allIds: Set<String>, val invalid: Int)
 
 /** How a category is doing: OK, AHEAD (spending faster than the month is passing) or OVER (more than its budget). */
 enum class PaceStatus { OK, AHEAD, OVER }
@@ -133,6 +135,8 @@ data class TxView(
     val inPlan: Boolean,
     val catIcon: String = "tag",
     val loggedBy: String = "",
+    /** Extra income rather than spending; see [Tx.income]. */
+    val income: Boolean = false,
 )
 
 /** One person's spending in a category for the month. id is "" for spending outside the plan. */
@@ -144,13 +148,14 @@ data class PersonSpend(val name: String, val spent: Long, val count: Int, val ca
 /** A category offered on the Add screen. */
 data class JotCategory(val id: String, val name: String, val color: String, val icon: String = "tag")
 
-/** The month's totals in cents. unallocated = income − allocated; effective = allocated plus all carry-overs. */
+/** The month's totals in cents. income is the plan's; extraIncome is what was logged on top of it. unallocated = income − allocated; effective = allocated plus all carry-overs. */
 data class Totals(
     val income: Long,
     val allocated: Long,
     val unallocated: Long,
     val effective: Long,
     val spent: Long,
+    val extraIncome: Long = 0,
 )
 
 /**
@@ -180,6 +185,8 @@ data class MonthView(
     val uncategorizedSpent: Long,
     val totals: Totals,
     val transactions: List<TxView>,
+    /** Extra income this month, newest first. Kept apart from [transactions] so it never counts as spending. */
+    val income: List<TxView>,
     val authors: List<String>,
     val allIds: Set<String>,
     val malformedLines: Int,
@@ -203,7 +210,7 @@ data class MonthView(
 /** One month of a [YearView]. state: "past", "current" or "future" (not computed). */
 data class MonthSummary(
     val month: String, val short: String, val state: String, val hasData: Boolean, val hasPlan: Boolean,
-    val spent: Long, val budget: Long, val income: Long,
+    val spent: Long, val budget: Long, val income: Long, val extraIncome: Long = 0,
 )
 
 /**
@@ -219,8 +226,8 @@ data class YearCategory(
 /** One person's spending over the year (one-tap fixed bills left out). */
 data class YearPerson(val name: String, val spent: Long, val count: Int)
 
-/** The year's totals in cents. saved = income − spent. */
-data class YearTotals(val spent: Long, val budget: Long, val income: Long, val saved: Long)
+/** The year's totals in cents. income is from the plans, extraIncome was logged on top. saved = income + extraIncome − spent. */
+data class YearTotals(val spent: Long, val budget: Long, val income: Long, val extraIncome: Long, val saved: Long)
 
 /** A calendar year at a glance; built by [Ledger.computeYearView]. Averages and trends use "complete" months only: finished months that have a plan or spending. */
 data class YearView(
@@ -384,6 +391,15 @@ object Ledger {
     const val UNCATEGORIZED_COLOR = "#6B7280"
     const val UNALLOCATED_COLOR = "#2B3140"
     const val OVER_COLOR = "#EF4444"
+    // Extra income (gifts, side jobs) has no category. Screens show it with these instead; they are never written to a file.
+    const val INCOME_ID = "__income__"
+    const val INCOME_COLOR = "#34D399"
+    const val INCOME_ICON = "piggy"
+    /** One-tap suggestions (label to icon) for where extra income came from. They only fill in the note, so they're optional. */
+    val INCOME_SOURCES = listOf(
+        "Gift" to "gift", "Side job" to "work", "Bonus" to "sparkles",
+        "Sold item" to "tag", "Cash back" to "card", "Tax refund" to "bank",
+    )
     private val MONTH_NAMES = listOf(
         "January", "February", "March", "April", "May", "June", "July",
         "August", "September", "October", "November", "December",
@@ -741,9 +757,10 @@ object Ledger {
     private class MutableTx(
         val id: String, val ts: String, var date: String, val device: String, var author: String,
         var catId: String, var amountCents: Long, var note: String, var edited: Boolean, var updatedTs: String, val loggedBy: String = "",
+        val income: Boolean = false,
     )
 
-    /** Replays every device's events in one agreed order and returns the transactions that are left. Rules: the first "add" for an id wins, edits apply in order, and a delete always wins, whatever order it arrives in. */
+    /** Replays every device's events in one agreed order and returns the entries that are left, with spending and extra income as separate lists. Rules: the first "add" (or "income") for an id wins, edits apply in order, and a delete always wins, whatever order it arrives in. */
     fun mergeEvents(entries: List<RawEvent>): MergeResult {
         // Parse each timestamp once (decorate-sort); order: timestamp, then file name, then line.
         val keyed = entries.map { it to tsMillis(it.obj.opt("ts")) }
@@ -761,9 +778,10 @@ object Ledger {
         for (e in sorted) {
             val ev = e.obj
             when (ev.opt("op")) {
-                "add" -> {
+                "add", "income" -> {
+                    val isIncome = ev.opt("op") == "income"
                     val id = nonEmptyString(ev.opt("id"))
-                    val catId = nonEmptyString(ev.opt("cat_id"))
+                    val catId = if (isIncome) INCOME_ID else nonEmptyString(ev.opt("cat_id"))
                     val amount = finiteNumber(ev.opt("amount"))
                     val date = ev.opt("date")
                     if (id == null || catId == null || amount == null || !isValidDate(date)) { invalid++; continue }
@@ -776,7 +794,7 @@ object Ledger {
                         loggedBy = ev.opt("logged_by") as? String ?: "",
                         catId = catId, amountCents = toCents(amount),
                         note = ev.opt("note") as? String ?: "",
-                        edited = false, updatedTs = ts,
+                        edited = false, updatedTs = ts, income = isIncome,
                     )
                 }
                 "delete" -> {
@@ -799,7 +817,7 @@ object Ledger {
             if (list != null) {
                 val month = monthOfDate(tx.date)
                 for (p in list) {
-                    nonEmptyString(p.opt("cat_id"))?.let { tx.catId = it }
+                    if (!tx.income) nonEmptyString(p.opt("cat_id"))?.let { tx.catId = it }
                     finiteNumber(p.opt("amount"))?.let { tx.amountCents = toCents(it) }
                     (p.opt("note") as? String)?.let { tx.note = it }
                     nonEmptyString(p.opt("author"))?.let { tx.author = it }
@@ -809,7 +827,7 @@ object Ledger {
                     (p.opt("ts") as? String)?.let { tx.updatedTs = it }
                 }
             }
-            out += Tx(tx.id, tx.ts, tx.date, tx.device, tx.author, tx.catId, tx.amountCents, tx.note, tx.edited, tx.updatedTs, tx.loggedBy)
+            out += Tx(tx.id, tx.ts, tx.date, tx.device, tx.author, tx.catId, tx.amountCents, tx.note, tx.edited, tx.updatedTs, tx.loggedBy, tx.income)
         }
         val tsOf = HashMap<String, Long>(out.size * 2)
         for (t in out) tsOf[t.id] = tsMillis(t.ts)
@@ -822,7 +840,8 @@ object Ledger {
                 else -> a.id.compareTo(b.id)
             }
         }
-        return MergeResult(out, adds.keys.toSet(), invalid)
+        val (income, spending) = out.partition { it.income }
+        return MergeResult(spending, income, adds.keys.toSet(), invalid)
     }
 
     /** Builds an "add" event (a new expense or refund). `logged_by` is kept only when someone else entered it. */
@@ -832,6 +851,34 @@ object Ledger {
     ) = OutEvent(
         "add", id, ts, device, date = date, author = author, catId = catId, amountCents = amountCents, note = note,
         // Who typed it in, when that's someone other than the person the spending belongs to.
+        loggedBy = loggedBy.takeIf { it.isNotEmpty() && it != author },
+    )
+
+    /** Which one-tap source a note starts with ("Gift from Grandma" → "Gift"), or "" if none. */
+    fun incomeSource(note: String): String {
+        val n = note.lowercase(Locale.US)
+        return INCOME_SOURCES.map { it.first }.firstOrNull { label ->
+            val l = label.lowercase(Locale.US)
+            n.startsWith(l) && n.getOrNull(l.length)?.let { it in 'a'..'z' || it in '0'..'9' } != true
+        } ?: ""
+    }
+
+    /**
+     * The note after tapping a source: it goes in front of anything typed, replaces another source, and comes
+     * off again if it was already there. What the person typed is never lost.
+     */
+    fun toggleIncomeSource(note: String, label: String): String {
+        val cur = incomeSource(note)
+        val tail = if (cur.isNotEmpty()) note.substring(cur.length) else if (note.isNotBlank()) " " + note.trim() else ""
+        return (if (cur == label) tail.replace(Regex("^[\\s,:-]+"), "") else label + tail).take(200)
+    }
+
+    /** Builds an "income" event: extra money coming in, such as a gift. Like "add", but with no category. [author] is who received it. */
+    fun makeIncomeEvent(
+        date: String, device: String, author: String, amountCents: Long, note: String,
+        id: String = UUID.randomUUID().toString(), ts: String = nowTs(), loggedBy: String = "",
+    ) = OutEvent(
+        "income", id, ts, device, date = date, author = author, amountCents = amountCents, note = note,
         loggedBy = loggedBy.takeIf { it.isNotEmpty() && it != author },
     )
 
@@ -850,7 +897,7 @@ object Ledger {
         val p = ArrayList<String>()
         p += "\"op\":${jsonString(ev.op)}"
         fun s(k: String, v: String?) { if (v != null) p += "${jsonString(k)}:${jsonString(v)}" }
-        if (ev.op == "add") {
+        if (ev.op == "add" || ev.op == "income") {
             s("id", ev.id); s("ts", ev.ts); s("date", ev.date); s("device", ev.device); s("author", ev.author ?: "")
             s("logged_by", ev.loggedBy); s("cat_id", ev.catId)
             p += "\"amount\":${centsToJson(ev.amountCents ?: 0)}"
@@ -1002,13 +1049,25 @@ object Ledger {
         spentTotal += uncategorizedSpent
 
         val authors = ArrayList<String>()
+        fun sawAuthor(t: Tx) { if (t.author.isNotEmpty() && t.author !in authors) authors += t.author }
         val transactions = txs.map { t ->
             val c = nameLookup[t.catId]
-            if (t.author.isNotEmpty() && t.author !in authors) authors += t.author
+            sawAuthor(t)
             TxView(
                 t.id, t.ts, t.date, t.device, t.author, t.catId, t.amountCents, t.note, t.edited,
                 c?.name ?: "Uncategorized", c?.color ?: UNCATEGORIZED_COLOR, t.catId in planIds,
                 c?.icon ?: "tag", t.loggedBy,
+            )
+        }
+
+        // Extra income: listed and totalled on its own. It never touches spending, budgets or the forecast.
+        var extraIncome = 0L
+        val income = cur.merged.income.map { t ->
+            sawAuthor(t)
+            extraIncome += t.amountCents
+            TxView(
+                t.id, t.ts, t.date, t.device, t.author, INCOME_ID, t.amountCents, t.note, t.edited,
+                "Income", INCOME_COLOR, false, INCOME_ICON, t.loggedBy, income = true,
             )
         }
 
@@ -1035,7 +1094,8 @@ object Ledger {
         // Everyone seen recently, so you can log for a partner even before they've spent anything this month.
         val people = ArrayList(authors)
         for (k in 1..PEOPLE_LOOKBACK_MONTHS) {
-            for (t in monthData(shiftMonth(month, -k)).merged.transactions) {
+            val merged = monthData(shiftMonth(month, -k)).merged
+            for (t in merged.transactions + merged.income) {
                 if (t.author.isNotEmpty() && t.author !in people) people += t.author
             }
         }
@@ -1088,7 +1148,7 @@ object Ledger {
         for (i in categories.indices) categories[i] = categories[i].copy(prevSpent = prevByCat[categories[i].id] ?: 0L)
         val compare = Compare(prevAny && cutoffDay > 0, curEveryday, prevTotal, cutoffDay)
 
-        val income = cur.plan?.incomeCents ?: 0L
+        val plannedIncome = cur.plan?.incomeCents ?: 0L
         return MonthView(
             month = month,
             monthLabel = monthLabel(month),
@@ -1101,8 +1161,9 @@ object Ledger {
             jotSourceMonth = jotSource,
             categories = categories,
             uncategorizedSpent = uncategorizedSpent,
-            totals = Totals(income, allocatedTotal, income - allocatedTotal, effectiveTotal, spentTotal),
+            totals = Totals(plannedIncome, allocatedTotal, plannedIncome - allocatedTotal, effectiveTotal, spentTotal, extraIncome),
             transactions = transactions,
+            income = income,
             authors = authors.sorted(),
             allIds = cur.merged.allIds,
             malformedLines = cur.malformed,
@@ -1118,6 +1179,10 @@ object Ledger {
         )
     }
 
+
+    /** A month's spending and extra income as one list, newest first, for Activity. */
+    fun monthEntries(view: MonthView): List<TxView> =
+        (view.transactions + view.income).sortedWith(compareByDescending<TxView> { it.date }.thenByDescending { tsMillis(it.ts) }.thenBy { it.id })
 
     // ───────────────────────── devices ─────────────────────────
     /** One summary per device that has written logs, this device first, then newest activity first. Mirrors core.js. */
@@ -1139,7 +1204,7 @@ object Ledger {
             d.malformed += parsed.malformed + if (parsed.partialTail) 1 else 0
             for (e in parsed.entries) {
                 d.entries++
-                if (e.obj.optString("op") == "add") {
+                if (e.obj.optString("op").let { it == "add" || it == "income" }) {
                     d.adds++
                     val a = e.obj.opt("author")
                     if (a is String && a.isNotEmpty() && a !in d.authors) d.authors += a
@@ -1171,6 +1236,10 @@ object Ledger {
         val out = ArrayList<Pair<String, OutEvent>>()
         fun readd(t: TxView) {
             val month = monthOfDate(t.date)
+            if (t.income) {
+                out += month to makeIncomeEvent(t.date, device, t.author, t.amountCents, t.note, ts = t.ts, loggedBy = t.loggedBy)
+                return
+            }
             val id = if (t.id.startsWith("fixed-")) nextFixedStampId(t.catId, month, allIds) else UUID.randomUUID().toString()
             out += month to makeAddEvent(t.date, device, t.author, t.catId, t.amountCents, t.note, id = id, ts = t.ts, loggedBy = t.loggedBy)
         }
@@ -1178,7 +1247,7 @@ object Ledger {
             is UndoAction.Added -> action.items.forEach { (id, month) -> out += month to makeDeleteEvent(id, device) }
             is UndoAction.Edited -> {
                 val b = action.before
-                out += monthOfDate(b.date) to makeEditEvent(b.id, device, date = b.date, catId = b.catId, amountCents = b.amountCents, note = b.note, author = b.author.takeIf { it.isNotEmpty() })
+                out += monthOfDate(b.date) to makeEditEvent(b.id, device, date = b.date, catId = b.catId.takeIf { !b.income }, amountCents = b.amountCents, note = b.note, author = b.author.takeIf { it.isNotEmpty() })
             }
             is UndoAction.Moved -> {
                 out += action.newMonth to makeDeleteEvent(action.newId, device)
@@ -1258,6 +1327,7 @@ object Ledger {
         }
         val cats = LinkedHashMap<String, Acc>()
         val people = LinkedHashMap<String, LongArray>() // spent, count
+        val tracked = BooleanArray(12)
         var sharedBills = 0L
 
         for (i in 0 until 12) {
@@ -1267,10 +1337,12 @@ object Ledger {
                 continue
             }
             val v = computeMonthView(m, l, today)
-            val hasData = v.plan != null || v.transactions.isNotEmpty()
+            // Averages and trends are about spending, so a month with nothing but extra income isn't "tracked".
+            tracked[i] = v.plan != null || v.transactions.isNotEmpty()
+            val hasData = tracked[i] || v.income.isNotEmpty()
             months += MonthSummary(
                 m, MONTH_SHORT[i], if (m == curMonth) "current" else "past", hasData, v.plan != null,
-                v.totals.spent, if (v.plan != null) v.totals.effective else 0, v.totals.income,
+                v.totals.spent, if (v.plan != null) v.totals.effective else 0, v.totals.income, v.totals.extraIncome,
             )
             for (c in v.categories) {
                 val e = cats.getOrPut(c.id) { Acc(c.id) }
@@ -1289,7 +1361,7 @@ object Ledger {
             sharedBills += v.sharedBills
         }
 
-        val complete = months.indices.filter { months[it].state == "past" && months[it].hasData }
+        val complete = months.indices.filter { months[it].state == "past" && tracked[it] }
         val n = complete.size
         val recentN = minOf(TREND_RECENT_MONTHS, n / 2)
         val earlier = complete.subList(0, n - recentN)
@@ -1318,12 +1390,13 @@ object Ledger {
         val spent = months.sumOf { it.spent }
         val budget = months.sumOf { it.budget }
         val income = months.sumOf { it.income }
+        val extraIncome = months.sumOf { it.extraIncome }
         val completeSpent = complete.sumOf { months[it].spent }
         return YearView(
             year = year,
             isCurrentYear = year.toString() == curMonth.substring(0, 4),
             months = months,
-            totals = YearTotals(spent, budget, income, income - spent),
+            totals = YearTotals(spent, budget, income, extraIncome, income + extraIncome - spent),
             completeMonths = n,
             avgMonthly = if (n > 0) Math.round(completeSpent.toDouble() / n) else null,
             trendRecentMonths = recentN,
@@ -1335,10 +1408,10 @@ object Ledger {
         )
     }
 
-    /** All transactions of the given months (categories and people resolved), oldest first. */
+    /** Every entry of the given months, spending and extra income together (categories and people resolved), oldest first. */
     fun transactionsForMonths(monthList: List<String>, loader: MonthLoader, today: LocalDate = Now.date()): List<TxView> {
         val l = memoLoader(loader)
-        return monthList.flatMap { computeMonthView(it, l, today).transactions }
+        return monthList.flatMap { m -> computeMonthView(m, l, today).let { it.transactions + it.income } }
             .sortedWith(compareBy<TxView> { it.date }.thenBy { tsMillis(it.ts) }.thenBy { it.id })
     }
 
@@ -1367,11 +1440,11 @@ object Ledger {
     /** Rows → CSV text: UTF-8 byte-order mark first, commas between cells, CRLF line endings. */
     private fun csvJoin(rows: List<List<String>>) = CSV_BOM + rows.joinToString("\r\n") { it.joinToString(",") } + "\r\n"
 
-    /** The transactions export: one row per transaction. */
+    /** The transactions export: one row per entry. Extra income has its own last column, so adding up Amount still gives what was spent. */
     fun transactionsCsv(txs: List<TxView>): String {
         val rows = ArrayList<List<String>>()
-        rows += listOf("Date", "Category", "Amount", "Note", "Person", "Logged by", "ID")
-        for (t in txs) rows += listOf(t.date, csvText(t.catName), csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy), csvText(t.id))
+        rows += listOf("Date", "Category", "Amount", "Note", "Person", "Logged by", "ID", "Income")
+        for (t in txs) rows += listOf(t.date, csvText(t.catName), if (t.income) "" else csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy), csvText(t.id), if (t.income) csvAmount(t.amountCents) else "")
         return csvJoin(rows)
     }
 
@@ -1385,6 +1458,7 @@ object Ledger {
         rows += monthRow("Total spent", { it.spent }, y.totals.spent, y.avgMonthly)
         rows += monthRow("Budget", { it.budget }, y.totals.budget, null)
         rows += monthRow("Income", { it.income }, y.totals.income, null)
+        rows += monthRow("Extra income", { it.extraIncome }, y.totals.extraIncome, null)
         return csvJoin(rows)
     }
 }

@@ -40,6 +40,7 @@ const CASES = [
   { name: 'fixture-month-end', dirs: ['fixture'], today: '2026-12-31', months: ['2026-12', '2027-01'] },
   { name: 'gap-in-plans', dirs: ['parity/gap-in-plans'], today: '2026-12-16', months: ['2026-09', '2026-12'] },
   { name: 'people', dirs: ['parity/people'], today: '2026-12-16', months: ['2026-10', '2026-11', '2026-12'] },
+  { name: 'income', dirs: ['parity/people', 'parity/income'], today: '2026-12-16', months: ['2026-08', '2026-11', '2026-12'] },
   { name: 'full-year', dirs: ['parity/full-year'], today: '2026-12-16', months: ['2025-12', '2026-01', '2026-06', '2026-12'] },
   { name: 'full-year-in-march', dirs: ['parity/full-year'], today: '2026-03-02', months: ['2026-01', '2026-03'] },
   { name: 'full-year-next-january', dirs: ['parity/full-year'], today: '2027-01-05', months: ['2026-12', '2027-01'] },
@@ -69,9 +70,11 @@ function dump(dir, todayStr, months) {
     const v = repo.loadMonthView(dir, m, now);
     line(`month=${v.month} elapsed=${v.elapsed.toFixed(6)} malformed=${v.warnings.malformedLines} partial=${v.warnings.partialTail} jot=${v.jotSourceMonth} inh=${v.planInherited} src=${v.planSourceMonth} fc=${v.forecast.state}/${v.forecast.projected}/${v.forecast.budget}/${v.forecast.diff}`);
     const t = v.totals;
-    line(`totals=${t.income},${t.allocated},${t.unallocated},${t.effective},${t.spent} uncat=${v.uncategorizedSpent}`);
+    line(`totals=${t.income},${t.allocated},${t.unallocated},${t.effective},${t.spent} uncat=${v.uncategorizedSpent} extra=${t.extraIncome}`);
     v.categories.forEach((c) => line(`cat ${c.id} a=${c.allocated} c=${c.carry} e=${c.effective} s=${c.spent} st=${c.status} fx=${c.fixedStamped} ic=${c.icon} pj=${c.projected}`));
     v.transactions.forEach((x) => line(`tx ${x.id} ${x.date} ${x.cat_id} ${x.amountCents} ${x.author} lb=${x.loggedBy} ${x.edited} ${x.catIcon} ${J(x.note)}`));
+    v.income.forEach((x) => line(`in ${x.id} ${x.date} ${x.cat_id} ${x.amountCents} ${x.author} lb=${x.loggedBy} ${x.edited} ${x.catName} ${x.catIcon} ${J(x.note)}`));
+    if (v.income.length) line(`entries ${C.monthEntries(v).map((x) => x.id).join(',')}`);
     line(`people ${v.people.join('|')} bills=${v.sharedBills} cmp=${v.compare.has}/${v.compare.current}/${v.compare.previous}/${v.compare.day} prev=${v.categories.map((c) => c.prevSpent).join(',')}`);
     v.byPerson.forEach((p) => line(`person ${p.name} ${p.spent} ${p.count} ${p.categories.map((c) => `${c.id}:${c.name}:${c.icon}:${c.spent}:${c.count}`).join(',')}`));
   }
@@ -81,8 +84,8 @@ function dump(dir, todayStr, months) {
   const years = Array.from(new Set(months.map((m) => Number(m.slice(0, 4))).concat([y]))).sort();
   for (const yr of years) {
     const v = C.computeYearView(yr, loader, now);
-    line(`year ${v.year} cur=${v.isCurrentYear} n=${v.completeMonths} avg=${v.avgMonthly} tr=${v.trendRecentMonths}/${v.trendEarlierMonths} tot=${v.totals.spent},${v.totals.budget},${v.totals.income},${v.totals.saved} bills=${v.sharedBills}`);
-    v.months.forEach((m) => line(`ym ${m.month} ${m.short} ${m.state} ${m.hasData} ${m.hasPlan} ${m.spent} ${m.budget} ${m.income}`));
+    line(`year ${v.year} cur=${v.isCurrentYear} n=${v.completeMonths} avg=${v.avgMonthly} tr=${v.trendRecentMonths}/${v.trendEarlierMonths} tot=${v.totals.spent},${v.totals.budget},${v.totals.income},${v.totals.extraIncome},${v.totals.saved} bills=${v.sharedBills}`);
+    v.months.forEach((m) => line(`ym ${m.month} ${m.short} ${m.state} ${m.hasData} ${m.hasPlan} ${m.spent} ${m.budget} ${m.income} ${m.extraIncome}`));
     v.categories.forEach((c) => line(`yc ${c.id} ${c.name} ${c.color} ${c.icon} ${c.fixed} ${c.monthly.map((x) => (x === null ? 'n' : x)).join(',')} ${c.total} ${c.budget} ${c.avg} ${c.recentAvg} ${c.earlierAvg} ${c.trendPct}`));
     v.people.forEach((p) => line(`yp ${p.name} ${p.spent} ${p.count}`));
     out += C.yearCsv(v);
@@ -102,6 +105,7 @@ function dump(dir, todayStr, months) {
 
   // Writing files: events and plans must come out byte for byte the same.
   line(C.serializeEvent(C.makeAddEvent({ id: 'ID', ts: '2026-12-01T00:00:00.000Z', date: '2026-12-01', device: 'linux-x', author: 'Me "q"', cat_id: 'cat_g', amountCents: 8450, note: 'a\nb\u0001é' })));
+  line(C.serializeEvent(C.makeIncomeEvent({ id: 'ID', ts: '2026-12-01T00:00:00.000Z', date: '2026-12-01', device: 'linux-x', author: 'Sam', logged_by: 'Me', amountCents: 5000, note: 'Gift' })));
   line(C.serializeEvent(C.makeEditEvent({ target_id: 'T', device: 'dev', amountCents: 90000, note: 'n', ts: '2026-12-01T00:00:00.000Z' })).replace(/"id":"[^"]+"/, '"id":"X"'));
   out += C.serializePlan(C.normalizePlan(JSON.parse(read('plan-2026-12.json')), '2026-12'));
   out += C.serializePlan(Object.assign(C.newPlan('2027-02', C.starterCategories(), 650000), { updated_at: 'X' }));
@@ -113,6 +117,8 @@ function dump(dir, todayStr, months) {
   });
   ['Groceries', 'Mortgage', 'Household', 'Credit card', 'Education', 'Holiday gifts', 'Car insurance', 'Personal care', 'Pets', 'Kids', 'Student loan', 'Textbooks', 'Classic car', 'Car loan', 'Random', 'HOA fees', 'Cell phone']
     .forEach((n) => line(`icon ${n} ${C.guessIcon(n)}`));
+  [['', 'Gift'], ['from Grandma', 'Gift'], ['Gift from Grandma', 'Bonus'], ['gift, Bob', 'Gift'], ['Gifted', 'Gift'], ['Side job', 'Side job'], [' x ', 'Cash back']]
+    .forEach(([n, l]) => line(`source '${n}' + ${l} = '${C.toggleIncomeSource(n, l)}' was '${C.incomeSource(n)}'`));
   ['2026-12-14T14:22:00Z', '2026-12-14T14:22:00.5+02:00', 'nope', '2026-12-14T24:00:00Z'].forEach((s) => line(`ts ${s} ${C.tsMillis(s)}`));
   return out;
 }

@@ -355,7 +355,7 @@ try {
   const all = await download('#exportAll');
   const monthRows = month.text.trim().split('\r\n').length - 1;
   const allRows = all.text.trim().split('\r\n').length - 1;
-  if (month.name !== 'epoch-transactions-2026-12.csv' || !month.text.startsWith('\uFEFFDate,Category,Amount,Note,Person,Logged by,ID\r\n')) throw new Error('month export header');
+  if (month.name !== 'epoch-transactions-2026-12.csv' || !month.text.startsWith('\uFEFFDate,Category,Amount,Note,Person,Logged by,ID,Income\r\n')) throw new Error('month export header');
   if (!(allRows > monthRows && monthRows > 5)) throw new Error('export rows: month ' + monthRows + ', all ' + allRows);
   if (!/\r\n2026-01-\d\d,/.test(all.text)) throw new Error('all export misses January');
   await page.waitForSelector('#toast:has-text("epoch-transactions-all.csv")');
@@ -397,6 +397,73 @@ try {
   await page.waitForSelector('#view-activity .tx:has-text("Pho night")');
   if (dec() !== t0) throw new Error('undo edit: ' + t0 + ' → ' + dec());
   console.log('undo: add, delete, edit all restored', t0);
+
+  // ── Extra income: no category, never counted as spending, shown in Insights and Activity ──
+  const extra = (m) => repoMod.loadMonthView(FOLDER, m || '2026-12', TODAY).totals.extraIncome;
+  await page.click('.nav-item[data-view="insights"]');
+  if (await page.locator('#incomeCard').count()) throw new Error('No income yet, so no card');
+  await page.click('#jotIncome');
+  if (await page.locator('.jot-cat:has-text("Groceries")').count()) throw new Error('Income must not offer categories');
+  await page.click('.month-label');
+  await page.keyboard.type('-5');
+  await page.click('#jotSave');
+  await page.waitForSelector('#jotFlash:has-text("more than zero")');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('150');
+  await page.fill('#jotNote', 'from Grandma');
+  await page.click('.jot-cat.source:has-text("Gift")');
+  if (await page.inputValue('#jotNote') !== 'Gift from Grandma') throw new Error('source note: ' + await page.inputValue('#jotNote'));
+  await shot(page, '27-quickadd-income');
+  await page.click('#jotSave');
+  await page.waitForSelector('#jotFlash:has-text("Added $150.00 income")');
+  if (!(await page.locator('#jotExpense.active').count())) throw new Error('Quick add should go back to Expense');
+  await page.waitForSelector('#incomeCard .tx:has-text("Gift from Grandma")');
+  // A second one with no note at all, and undo.
+  await page.click('#jotIncome');
+  await page.click('.month-label');
+  await page.keyboard.type('40');
+  await page.click('#jotSave');
+  await page.waitForSelector('#incomeCard .tx:has-text("No note")');
+  if (extra() !== 19000 || dec() !== t0) throw new Error('income: ' + extra() + ', spending ' + t0 + ' → ' + dec());
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, '12d-insights-extra-income', { height: 1300 });
+  await page.click('#jotUndo');
+  await page.waitForSelector('#incomeCard .tx:has-text("No note")', { state: 'detached' });
+  if (extra() !== 15000) throw new Error('undo income: ' + extra());
+  // Activity: beside spending, and on its own through "See all".
+  await page.click('#incomeCard button:has-text("See all")');
+  await page.waitForSelector('#view-activity .tx');
+  if (await page.locator('#view-activity .tx').count() !== 1) throw new Error('See all should show only income');
+  await shot(page, '53a-activity-income-only');
+  await page.selectOption('#view-activity .filters select', '');
+  await page.waitForSelector('#view-activity .came-in');
+  await shot(page, '53b-activity-with-income');
+  // Editing: no category, and moving it to another month and back keeps it income.
+  await page.locator('#view-activity .tx:has-text("Gift from Grandma")').hover();
+  await page.locator('#view-activity .tx:has-text("Gift from Grandma") button[title="Edit"]').click();
+  await page.waitForSelector('#editDialog[open]');
+  if (await page.locator('#editCatField').isVisible()) throw new Error('Income has no category to edit');
+  await shot(page, '53c-edit-income');
+  await page.fill('#editDate', '2026-11-28');
+  await page.click('#editSave');
+  await page.waitForSelector('#toastUndo');
+  if (extra() !== 0 || extra('2026-11') !== 15000) throw new Error('move income: ' + extra() + ', ' + extra('2026-11'));
+  await page.click('#toastUndo');
+  await page.waitForSelector('#view-activity .tx:has-text("Gift from Grandma")');
+  if (extra() !== 15000 || extra('2026-11') !== 0 || dec() !== t0) throw new Error('undo move income');
+  await page.locator('#view-activity .tx:has-text("Gift from Grandma")').hover();
+  await page.locator('#view-activity .tx:has-text("Gift from Grandma") button[title="Delete"]').click();
+  await page.waitForSelector('#confirmDialog[open]:has-text("Delete this income?")');
+  await page.click('#confirmOk');
+  await page.waitForSelector('#toast:has-text("Income deleted")');
+  await page.click('#toastUndo');
+  await page.waitForSelector('#view-activity .tx:has-text("Gift from Grandma")');
+  await page.click('.nav-item[data-view="insights"]');
+  await page.click('#modeYear');
+  await page.waitForSelector('#yearHero:has-text("extra")');
+  await shot(page, '16e-insights-year-extra-income');
+  await page.click('#modeMonth');
+  console.log('income: added, undone, moved, deleted and restored; spending unchanged', dec());
 
   // ── Backup and restore ──
   await page.click('.nav-item[data-view="settings"]');

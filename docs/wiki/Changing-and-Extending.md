@@ -96,7 +96,7 @@ What older versions do with it: they ignore fields they don't know, so they keep
 
 **A new field in the plan file:** same idea, in `normalizePlan` (read with a default) and `serializePlan` (write). One difference matters: plan files are rewritten whole, so an older version that saves a plan will drop a field it doesn't know. Only add plan fields that are safe to lose, or treat it as a breaking change.
 
-**A new kind of entry** (beyond `add`, `edit`, `delete`): older versions count an unknown kind as an unreadable line and ignore it. If ignoring it would make their totals wrong, that's a breaking change: raise the first version number and say so in the changelog.
+**A new kind of entry** (beyond `add`, `income`, `edit`, `delete`): older versions count an unknown kind as an unreadable line and ignore it. `income` was added this way; search both cores for `isIncome` and `makeIncomeEvent` to see every place it needed. If ignoring it would make their totals wrong, that's a breaking change: raise the first version number and say so in the changelog.
 
 **Never:** rename a field, change what an existing field means, change the file name patterns, or change the order rule in `compareEntries`.
 

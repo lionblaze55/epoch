@@ -1,8 +1,8 @@
 month=2026-09 elapsed=1.000000 malformed=0 partial=false jot=2026-12 inh=false src=null fc=none/0/0/0
-totals=0,0,0,0,0 uncat=0
+totals=0,0,0,0,0 uncat=0 extra=0
 people  bills=0 cmp=false/0/0/31 prev=
 month=2026-12 elapsed=0.516129 malformed=0 partial=true jot=2026-12 inh=false src=2026-12 fc=current/372446/870000/497554
-totals=650000,550000,100000,870000,277327 uncat=0
+totals=650000,550000,100000,870000,277327 uncat=0 extra=0
 cat cat_housing a=210000 c=0 e=210000 s=210000 st=ok fx=true ic=home pj=210000
 cat cat_utilities a=32000 c=0 e=32000 s=0 st=ok fx=false ic=bolt pj=32000
 cat cat_groceries a=90000 c=82000 e=172000 s=27553 st=ok fx=false ic=cart pj=53384
@@ -24,19 +24,19 @@ tx fixed-cat_housing-2026-12 2026-12-01 cat_housing 210000 Wife lb= false home "
 people Me|Wife bills=210000 cmp=true/67327/120000/16 prev=0,0,98000,0,22000,0,0,0,0
 person Wife 34869 4 cat_groceries:Groceries:cart:18420:1,cat_household:Household:sofa:8450:1,cat_kids:Kids:baby:4499:1,cat_fun:Fun Money:sparkles:3500:1
 person Me 32458 4 cat_dining:Dining Out:utensils:18115:2,cat_groceries:Groceries:cart:9133:1,cat_transport:Gas & Transit:fuel:5210:1
-year 2026 cur=true n=2 avg=60000 tr=1/1 tot=397327,2190000,1950000,1552673 bills=210000
-ym 2026-01 Jan past false false 0 0 0
-ym 2026-02 Feb past false false 0 0 0
-ym 2026-03 Mar past false false 0 0 0
-ym 2026-04 Apr past false false 0 0 0
-ym 2026-05 May past false false 0 0 0
-ym 2026-06 Jun past false false 0 0 0
-ym 2026-07 Jul past false false 0 0 0
-ym 2026-08 Aug past false false 0 0 0
-ym 2026-09 Sep past false false 0 0 0
-ym 2026-10 Oct past true true 0 550000 650000
-ym 2026-11 Nov past true true 120000 770000 650000
-ym 2026-12 Dec current true true 277327 870000 650000
+year 2026 cur=true n=2 avg=60000 tr=1/1 tot=397327,2190000,1950000,0,1552673 bills=210000
+ym 2026-01 Jan past false false 0 0 0 0
+ym 2026-02 Feb past false false 0 0 0 0
+ym 2026-03 Mar past false false 0 0 0 0
+ym 2026-04 Apr past false false 0 0 0 0
+ym 2026-05 May past false false 0 0 0 0
+ym 2026-06 Jun past false false 0 0 0 0
+ym 2026-07 Jul past false false 0 0 0 0
+ym 2026-08 Aug past false false 0 0 0 0
+ym 2026-09 Sep past false false 0 0 0 0
+ym 2026-10 Oct past true true 0 550000 650000 0
+ym 2026-11 Nov past true true 120000 770000 650000 0
+ym 2026-12 Dec current true true 277327 870000 650000 0
 yc cat_housing Mortgage #6C7CF0 home true n,n,n,n,n,n,n,n,n,0,0,210000 210000 630000 0 0 0 null
 yc cat_groceries Groceries #34C38F cart false n,n,n,n,n,n,n,n,n,0,98000,27553 125553 442000 49000 98000 0 null
 yc cat_dining Dining Out #EF5DA8 utensils false n,n,n,n,n,n,n,n,n,0,22000,18115 40115 158000 11000 22000 0 null
@@ -61,16 +61,17 @@ Utilities,,,,,,,,,,0.00,0.00,0.00,0.00,0.00,960.00
 Total spent,,,,,,,,,,0.00,1200.00,2773.27,3973.27,600.00,
 Budget,,,,,,,,,,5500.00,7700.00,8700.00,21900.00,,
 Income,,,,,,,,,,6500.00,6500.00,6500.00,19500.00,,
-﻿Date,Category,Amount,Note,Person,Logged by,ID
-2026-12-01,Mortgage,2100.00,Fixed: Mortgage,Wife,,fixed-cat_housing-2026-12
-2026-12-03,Groceries,184.20,Costco,Wife,,1f136492-7dc4-464b-af1e-a2066e59bfc5
-2026-12-06,Dining Out,62.40,Pho night,Me,,e220def8-892b-4680-b78d-177b6e1aaa00
-2026-12-09,Gas & Transit,52.10,Gas,Me,,1253b206-9b09-40be-8bf0-f75567a4c5d2
-2026-12-11,Kids,44.99,Winter boots,Wife,,b4b5bb99-5b01-4a5d-9ffb-44c2c6708c5c
-2026-12-12,Dining Out,118.75,Anniversary dinner,Me,,00553b5d-d6ed-4b9f-9371-9f0d540e2b8e
-2026-12-13,Fun Money,35.00,Movie,Wife,,714d1716-0b98-4398-b8d3-a54a02d393fa
-2026-12-13,Groceries,91.33,Trader Joe's,Me,,7f050d0d-035b-47ea-9dbc-d19ff4ea4167
-2026-12-14,Household,84.50,Aldi - cleaning supplies,Wife,,19a9b73c-11f2-4f4c-bfd6-77805ffd5444
+Extra income,,,,,,,,,,0.00,0.00,0.00,0.00,,
+﻿Date,Category,Amount,Note,Person,Logged by,ID,Income
+2026-12-01,Mortgage,2100.00,Fixed: Mortgage,Wife,,fixed-cat_housing-2026-12,
+2026-12-03,Groceries,184.20,Costco,Wife,,1f136492-7dc4-464b-af1e-a2066e59bfc5,
+2026-12-06,Dining Out,62.40,Pho night,Me,,e220def8-892b-4680-b78d-177b6e1aaa00,
+2026-12-09,Gas & Transit,52.10,Gas,Me,,1253b206-9b09-40be-8bf0-f75567a4c5d2,
+2026-12-11,Kids,44.99,Winter boots,Wife,,b4b5bb99-5b01-4a5d-9ffb-44c2c6708c5c,
+2026-12-12,Dining Out,118.75,Anniversary dinner,Me,,00553b5d-d6ed-4b9f-9371-9f0d540e2b8e,
+2026-12-13,Fun Money,35.00,Movie,Wife,,714d1716-0b98-4398-b8d3-a54a02d393fa,
+2026-12-13,Groceries,91.33,Trader Joe's,Me,,7f050d0d-035b-47ea-9dbc-d19ff4ea4167,
+2026-12-14,Household,84.50,Aldi - cleaning supplies,Wife,,19a9b73c-11f2-4f4c-bfd6-77805ffd5444,
 dev android-a8f3 this=true files=tx-android-a8f3-2026-11.jsonl|tx-android-a8f3-2026-12.jsonl months=2026-11|2026-12 e=6 a=6 bad=1 last=2026-12-14T15:00:00.000Z/1797260400000 by=Wife
 dev linux-3fa1 this=false files=tx-linux-3fa1-2026-11.jsonl|tx-linux-3fa1-2026-12.jsonl months=2026-11|2026-12 e=7 a=6 bad=0 last=2026-12-14T15:26:00.000Z/1797261960000 by=Me
 restore e=6 plans=plan-2026-12.json tx-android-a8f3-2026-11.jsonl:1:["{\"op\":\"add\",\"id\":\"7e8fb0d1-be60-4ba3-8cc9-60599684fafb\",\"ts\":\"2026-11-04T15:00:00.000Z\",\"date\":\"2026-11-04\",\"device\":\"linux-3fa1\",\"author\":\"Me\",\"cat_id\":\"cat_groceries\",\"amount\":980,\"note\":\"Nov groceries total\"}"] tx-android-a8f3-2026-12.jsonl:5:["{\"op\":\"add\",\"id\":\"714d1716-0b98-4398-b8d3-a54a02d393fa\",\"ts\":\"2026-12-13T15:00:00.000Z\",\"date\":\"2026-12-13\",\"device\":\"android-a8f3\",\"author\":\"Wife\",\"cat_id\":\"cat_fun\",\"amount\":35,\"note\":\"Movie\"}"]
@@ -80,6 +81,7 @@ move tx-android-a8f3-2026-12.jsonl 5 ["{\"op\":\"add\",\"id\":\"714d1716-0b98-43
 move tx-linux-3fa1-2026-11.jsonl 1 ["{\"op\":\"add\",\"id\":\"7e8fb0d1-be60-4ba3-8cc9-60599684fafb\",\"ts\":\"2026-11-04T15:00:00.000Z\",\"date\":\"2026-11-04\",\"device\":\"linux-3fa1\",\"author\":\"Me\",\"cat_id\":\"cat_groceries\",\"amount\":980,\"note\":\"Nov groceries total\"}"]
 move tx-linux-3fa1-2026-12.jsonl 6 ["{\"op\":\"edit\",\"id\":\"0328cf39-19f6-497d-9d37-863488650b25\",\"target_id\":\"19a9b73c-11f2-4f4c-bfd6-77805ffd5444\",\"ts\":\"2026-12-14T15:26:00.000Z\",\"device\":\"linux-3fa1\",\"cat_id\":\"cat_household\",\"amount\":84.5,\"note\":\"Aldi - cleaning supplies\"}"]
 {"op":"add","id":"ID","ts":"2026-12-01T00:00:00.000Z","date":"2026-12-01","device":"linux-x","author":"Me \"q\"","cat_id":"cat_g","amount":84.5,"note":"a\nb\u0001é"}
+{"op":"income","id":"ID","ts":"2026-12-01T00:00:00.000Z","date":"2026-12-01","device":"linux-x","author":"Sam","logged_by":"Me","amount":50,"note":"Gift"}
 {"op":"edit","id":"X","target_id":"T","ts":"2026-12-01T00:00:00.000Z","device":"dev","amount":900,"note":"n"}
 {
   "month": "2026-12",
@@ -271,6 +273,13 @@ icon Car loan card
 icon Random tag
 icon HOA fees home
 icon Cell phone phone
+source '' + Gift = 'Gift' was ''
+source 'from Grandma' + Gift = 'Gift from Grandma' was ''
+source 'Gift from Grandma' + Bonus = 'Bonus from Grandma' was 'Gift'
+source 'gift, Bob' + Gift = 'Bob' was 'Gift'
+source 'Gifted' + Gift = 'Gift Gifted' was ''
+source 'Side job' + Side job = '' was 'Side job'
+source ' x ' + Cash back = 'Cash back x' was ''
 ts 2026-12-14T14:22:00Z 1797258120000
 ts 2026-12-14T14:22:00.5+02:00 1797250920500
 ts nope 0

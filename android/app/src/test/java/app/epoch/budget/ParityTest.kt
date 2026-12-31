@@ -40,6 +40,7 @@ class ParityTest {
         Case("fixture-month-end", listOf("fixture"), "2026-12-31", listOf("2026-12", "2027-01")),
         Case("gap-in-plans", listOf("parity/gap-in-plans"), "2026-12-16", listOf("2026-09", "2026-12")),
         Case("people", listOf("parity/people"), "2026-12-16", listOf("2026-10", "2026-11", "2026-12")),
+        Case("income", listOf("parity/people", "parity/income"), "2026-12-16", listOf("2026-08", "2026-11", "2026-12")),
         Case("full-year", listOf("parity/full-year"), "2026-12-16", listOf("2025-12", "2026-01", "2026-06", "2026-12")),
         Case("full-year-in-march", listOf("parity/full-year"), "2026-03-02", listOf("2026-01", "2026-03")),
         Case("full-year-next-january", listOf("parity/full-year"), "2027-01-05", listOf("2026-12", "2027-01")),
@@ -101,9 +102,11 @@ class ParityTest {
         for (m in months) {
             val v = Ledger.computeMonthView(m, loader, today)
             line("month=${v.month} elapsed=${"%.6f".format(java.util.Locale.ROOT, v.elapsed)} malformed=${v.malformedLines} partial=${v.partialTail} jot=${v.jotSourceMonth} inh=${v.planInherited} src=${v.planSourceMonth} fc=${v.forecast.state}/${v.forecast.projected}/${v.forecast.budget}/${v.forecast.diff}")
-            line("totals=${v.totals.income},${v.totals.allocated},${v.totals.unallocated},${v.totals.effective},${v.totals.spent} uncat=${v.uncategorizedSpent}")
+            line("totals=${v.totals.income},${v.totals.allocated},${v.totals.unallocated},${v.totals.effective},${v.totals.spent} uncat=${v.uncategorizedSpent} extra=${v.totals.extraIncome}")
             v.categories.forEach { line("cat ${it.id} a=${it.allocated} c=${it.carry} e=${it.effective} s=${it.spent} st=${it.status.name.lowercase()} fx=${it.fixedStamped} ic=${it.icon} pj=${it.projected}") }
             v.transactions.forEach { line("tx ${it.id} ${it.date} ${it.catId} ${it.amountCents} ${it.author} lb=${it.loggedBy} ${it.edited} ${it.catIcon} ${Ledger.jsonString(it.note)}") }
+            v.income.forEach { line("in ${it.id} ${it.date} ${it.catId} ${it.amountCents} ${it.author} lb=${it.loggedBy} ${it.edited} ${it.catName} ${it.catIcon} ${Ledger.jsonString(it.note)}") }
+            if (v.income.isNotEmpty()) line("entries ${Ledger.monthEntries(v).joinToString(",") { it.id }}")
             line("people ${v.people.joinToString("|")} bills=${v.sharedBills} cmp=${v.compare.has}/${v.compare.current}/${v.compare.previous}/${v.compare.day} prev=${v.categories.joinToString(",") { it.prevSpent.toString() }}")
             v.byPerson.forEach { p -> line("person ${p.name} ${p.spent} ${p.count} ${p.categories.joinToString(",") { "${it.id}:${it.name}:${it.icon}:${it.spent}:${it.count}" }}") }
         }
@@ -112,8 +115,8 @@ class ParityTest {
         val years = (months.map { it.substring(0, 4).toInt() } + today.year).distinct().sorted()
         for (yr in years) {
             val v = Ledger.computeYearView(yr, loader, today)
-            line("year ${v.year} cur=${v.isCurrentYear} n=${v.completeMonths} avg=${v.avgMonthly} tr=${v.trendRecentMonths}/${v.trendEarlierMonths} tot=${v.totals.spent},${v.totals.budget},${v.totals.income},${v.totals.saved} bills=${v.sharedBills}")
-            v.months.forEach { m -> line("ym ${m.month} ${m.short} ${m.state} ${m.hasData} ${m.hasPlan} ${m.spent} ${m.budget} ${m.income}") }
+            line("year ${v.year} cur=${v.isCurrentYear} n=${v.completeMonths} avg=${v.avgMonthly} tr=${v.trendRecentMonths}/${v.trendEarlierMonths} tot=${v.totals.spent},${v.totals.budget},${v.totals.income},${v.totals.extraIncome},${v.totals.saved} bills=${v.sharedBills}")
+            v.months.forEach { m -> line("ym ${m.month} ${m.short} ${m.state} ${m.hasData} ${m.hasPlan} ${m.spent} ${m.budget} ${m.income} ${m.extraIncome}") }
             v.categories.forEach { c -> line("yc ${c.id} ${c.name} ${c.color} ${c.icon} ${c.fixed} ${c.monthly.joinToString(",") { it?.toString() ?: "n" }} ${c.total} ${c.budget} ${c.avg} ${c.recentAvg} ${c.earlierAvg} ${c.trendPct}") }
             v.people.forEach { p -> line("yp ${p.name} ${p.spent} ${p.count}") }
             out.append(Ledger.yearCsv(v))
@@ -134,6 +137,7 @@ class ParityTest {
 
         // Writing files: events and plans must come out byte for byte the same.
         line(Ledger.serializeEvent(Ledger.makeAddEvent("2026-12-01", "linux-x", "Me \"q\"", "cat_g", 8450, "a\nb\u0001é", id = "ID", ts = "2026-12-01T00:00:00.000Z")))
+        line(Ledger.serializeEvent(Ledger.makeIncomeEvent("2026-12-01", "linux-x", "Sam", 5000, "Gift", id = "ID", ts = "2026-12-01T00:00:00.000Z", loggedBy = "Me")))
         line(Ledger.serializeEvent(Ledger.makeEditEvent("T", "dev", amountCents = 90000, note = "n", ts = "2026-12-01T00:00:00.000Z")).replace(Regex("\"id\":\"[^\"]+\""), "\"id\":\"X\""))
         out.append(Ledger.serializePlan(Ledger.normalizePlan(JSONObject(File(dir, "plan-2026-12.json").readText()), "2026-12")!!))
         out.append(Ledger.serializePlan(Ledger.newPlan("2027-02", Ledger.starterCategories(), 650000).copy(updatedAt = "X")))
@@ -144,6 +148,8 @@ class ParityTest {
         }
         listOf("Groceries", "Mortgage", "Household", "Credit card", "Education", "Holiday gifts", "Car insurance", "Personal care", "Pets", "Kids", "Student loan", "Textbooks", "Classic car", "Car loan", "Random", "HOA fees", "Cell phone")
             .forEach { line("icon $it ${Ledger.guessIcon(it)}") }
+        listOf("" to "Gift", "from Grandma" to "Gift", "Gift from Grandma" to "Bonus", "gift, Bob" to "Gift", "Gifted" to "Gift", "Side job" to "Side job", " x " to "Cash back")
+            .forEach { (n, l) -> line("source '$n' + $l = '${Ledger.toggleIncomeSource(n, l)}' was '${Ledger.incomeSource(n)}'") }
         listOf("2026-12-14T14:22:00Z", "2026-12-14T14:22:00.5+02:00", "nope", "2026-12-14T24:00:00Z").forEach { line("ts $it ${Ledger.tsMillis(it)}") }
         return out.toString()
     }

@@ -256,8 +256,9 @@ fun MoneyText(
     color: Color = Color.Unspecified,
     fontWeight: FontWeight? = null,
     short: Boolean = false,
+    plus: Boolean = false,
 ) {
-    val text = if (privacy) "$•••••" else if (short) fmtShort(cents) else fmt(cents)
+    val text = (if (plus) "+" else "") + if (privacy) "$•••••" else if (short) fmtShort(cents) else fmt(cents)
     Text(
         text = text,
         modifier = if (privacy && Build.VERSION.SDK_INT >= 31) modifier.blur(6.dp) else modifier,

@@ -109,11 +109,11 @@
 
     <dialog id="editDialog" class="dialog">
       <form method="dialog" id="editForm">
-        <div class="dialog-head"><span class="dialog-ic" data-ic="edit"></span><h3>Edit transaction</h3></div>
+        <div class="dialog-head"><span class="dialog-ic" data-ic="edit"></span><h3 id="editTitle">Edit transaction</h3></div>
         <label class="field"><span>Amount</span>
           <div class="money-input"><span>$</span><input id="editAmount" autocomplete="off" /></div></label>
-        <div class="field"><span>Category</span><div id="editCats" class="cat-pick"></div></div>
-        <div class="field" id="editWhoField"><span>Who spent it</span><div id="editWho"></div></div>
+        <div class="field" id="editCatField"><span>Category</span><div id="editCats" class="cat-pick"></div></div>
+        <div class="field" id="editWhoField"><span id="editWhoLabel">Who spent it</span><div id="editWho"></div></div>
         <div class="field-row">
           <label class="field grow"><span>Note</span><input id="editNote" class="input" maxlength="200" /></label>
           <label class="field"><span>Date</span><input id="editDate" type="date" class="input" /></label>

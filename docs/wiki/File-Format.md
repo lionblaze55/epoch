@@ -51,25 +51,28 @@ Each line is one complete JSON object. Lines are never changed or removed.
 
 ```json
 {"op":"add","id":"5d0c…","ts":"2026-12-14T14:22:00.000Z","date":"2026-12-14","device":"android-a8f3","author":"Sam","cat_id":"cat_groceries","amount":84.5,"note":"Aldi"}
+{"op":"income","id":"c3e8…","ts":"2026-12-14T17:10:00.000Z","date":"2026-12-14","device":"android-a8f3","author":"Sam","amount":150,"note":"Gift from Grandma"}
 {"op":"edit","id":"91b2…","target_id":"5d0c…","ts":"2026-12-14T18:03:11.000Z","device":"linux-3fa1","cat_id":"cat_household","note":"Aldi - cleaning supplies"}
 {"op":"delete","id":"77aa…","target_id":"5d0c…","ts":"2026-12-15T08:40:00.000Z","device":"linux-3fa1"}
 ```
 
 | Field | Used by | Meaning |
 |---|---|---|
-| `op` | all | `add`, `edit` or `delete` |
-| `id` | all | Unique id of this line (for adds, also the transaction's id) |
+| `op` | all | `add` (spending or a refund), `income` (extra income), `edit` or `delete` |
+| `id` | all | Unique id of this line (for `add` and `income`, also the entry's id) |
 | `ts` | all | When the line was written, ISO-8601 in UTC. Decides the order lines are applied in |
 | `device` | all | The device that wrote it |
-| `target_id` | edit, delete | The transaction being changed |
-| `date` | add, edit | The day of the purchase, `YYYY-MM-DD` |
-| `author` | add, edit | Whose spending it is |
-| `logged_by` | add | Who typed it in. Only written when that's someone other than `author` |
-| `cat_id` | add, edit | Category id from the plan |
-| `amount` | add, edit | Dollars. Negative for a refund |
-| `note` | add, edit | Free text, up to 200 characters |
+| `target_id` | edit, delete | The entry being changed |
+| `date` | add, income, edit | The day of the purchase, or the day the income came in, `YYYY-MM-DD` |
+| `author` | add, income, edit | Whose spending it is, or who received the income |
+| `logged_by` | add, income | Who typed it in. Only written when that's someone other than `author` |
+| `cat_id` | add, edit | Category id from the plan. Extra income has none |
+| `amount` | add, income, edit | Dollars. Negative for a refund. Always more than zero for income |
+| `note` | add, income, edit | Free text, up to 200 characters |
 
 An edit only includes the fields that changed.
+
+`income` lines are new in version 1.6.0. Older versions ignore them, so their spending totals stay right, but they show a banner about unreadable lines until they're updated.
 
 ## Money
 

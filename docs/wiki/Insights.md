@@ -17,6 +17,16 @@ Fixed bills count at their planned amount (or what you actually paid, if that wa
 
 If you move money into savings once a month, mark the savings category as a [fixed bill](Rollover-and-Fixed-Bills.md#fixed-bills), so the forecast counts the full amount even before you've logged it. The exact formula is on [Budget maths](Budget-Maths.md#month-end-forecast).
 
+## Extra income
+
+In a month where you've added [extra income](Adding-Expenses.md#extra-income), a card shows:
+
+- **Came in:** the total, on top of the income in your plan.
+- **Left over so far:** all income (planned and extra) minus everything spent. If you've spent more than came in, it says **Short**.
+- The latest entries. **See all** opens Activity with just the income.
+
+The rest of Insights is about spending against your budget, so extra income doesn't change it. In a person's view, the card shows only what they received. Months without extra income don't have the card.
+
 ## Each person's spending
 
 When more than one person has spending in the month, Insights shows a **Who spent what** card: each person's total, how many purchases, what they mostly spent on, and their share.
@@ -78,7 +88,7 @@ Spending in a category that no longer exists in the plan shows on an **Uncategor
 
 **Year** shows the whole calendar year. Use the arrows next to the year to look at earlier ones.
 
-- **The top card:** what you've spent this year against what was budgeted, your average month, your biggest month, income from the year's plans, and what's left over (income minus spending).
+- **The top card:** what you've spent this year against what was budgeted, your average month, your biggest month, income (from the year's plans, plus any extra income), and what's left over (income minus spending).
 - **Month by month:** a bar for each month's spending, with a line for that month's budget. Months over budget are red. Hover over a month (or tap it on a phone) to see its numbers; click it (or tap it again) to open that month.
 - **Trends:** the everyday categories that are changing the most, for example "Dining Out: about $469 a month now, up from $281". It compares your last three finished months with the finished months before them, so it needs at least two finished months. Fixed bills are left out, and so are small changes (under 10% or under $5 a month).
 - **Who spent what:** each person's spending for the year, when more than one person has logged something.

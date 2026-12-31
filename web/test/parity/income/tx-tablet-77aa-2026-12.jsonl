@@ -1,0 +1,8 @@
+{"op":"income","id":"in-1","ts":"2026-12-05T12:00:00.000Z","date":"2026-12-05","device":"tablet-77aa","author":"Wife","logged_by":"Me","amount":200,"note":"Gift from Grandma"}
+{"op":"income","id":"in-2","ts":"2026-12-08T12:00:00.000Z","date":"2026-12-08","device":"tablet-77aa","author":"Me","amount":75.5,"note":""}
+{"op":"edit","id":"in-e1","target_id":"in-2","ts":"2026-12-08T13:00:00.000Z","device":"tablet-77aa","date":"2026-12-09","cat_id":"cat_dining","amount":80.25,"note":"Side job, \"fence\"","author":"Robin"}
+{"op":"income","id":"in-3","ts":"2026-12-10T12:00:00.000Z","date":"2026-12-10","device":"tablet-77aa","author":"Me","amount":40,"note":"Deleted later"}
+{"op":"delete","id":"in-d1","target_id":"in-3","ts":"2026-12-10T12:05:00.000Z","device":"tablet-77aa"}
+{"op":"income","id":"in-1","ts":"2026-12-11T12:00:00.000Z","date":"2026-12-11","device":"tablet-77aa","author":"Me","amount":999,"note":"Same id, so the first one wins"}
+{"op":"income","id":"in-bad","ts":"2026-12-11T12:00:00.000Z","date":"2026-12-11","device":"tablet-77aa","author":"Me","note":"No amount"}
+{"op":"income","id":"in-4","ts":"2026-12-12T12:00:00.000Z","date":"2026-12-12","device":"tablet-77aa","author":"Me","cat_id":"cat_groceries","amount":15,"note":"A category here is ignored"}

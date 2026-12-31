@@ -199,7 +199,7 @@ private fun TopBar(state: UiState, vm: BudgetViewModel) {
                 Avatar(acting, 30.dp)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = EpochColors.Surface2) {
-                Text("LOG SPENDING FOR", color = EpochColors.Faint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+                Text("LOGGING FOR", color = EpochColors.Faint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                 state.people.forEach { n ->
                     DropdownMenuItem(

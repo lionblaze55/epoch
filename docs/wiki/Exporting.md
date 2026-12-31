@@ -15,21 +15,24 @@ On Android, Epoch asks where to save the file. In the browser, it goes to your d
 
 ## Transactions file
 
-One row per transaction, oldest first.
+One row per entry, oldest first.
 
 | Column | What's in it |
 |---|---|
 | Date | The day it was spent, `YYYY-MM-DD` |
-| Category | The category's name |
-| Amount | A plain number like `84.50`. Refunds are negative |
+| Category | The category's name, or `Income` for extra income |
+| Amount | A plain number like `84.50`. Refunds are negative. Empty for extra income |
 | Note | The note, if any |
-| Person | Whose spending it is |
+| Person | Whose spending it is, or who received the income |
 | Logged by | Who entered it, if that was someone else |
 | ID | Epoch's id for the entry; fixed bills start with `fixed-` |
+| Income | The amount of an [extra income](Adding-Expenses.md#extra-income) entry. Empty for spending |
+
+Income has its own column so that adding up **Amount** always gives what you spent.
 
 ## Year summary file
 
-One row per category, with a column for each month, then **Total**, **Monthly average** and **Budget** (the year's budget for that category). The last three rows are **Total spent**, **Budget** and **Income** for each month. Months that haven't happened yet, or have nothing logged, are left empty.
+One row per category, with a column for each month, then **Total**, **Monthly average** and **Budget** (the year's budget for that category). The last four rows are **Total spent**, **Budget**, **Income** (from the plans) and **Extra income** for each month. Months that haven't happened yet, or have nothing logged, are left empty.
 
 ## Details
 

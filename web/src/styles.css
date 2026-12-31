@@ -244,6 +244,10 @@ button.chip-ic:hover { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(i
 .tx .edited { font-size: 10.5px; color: var(--faint); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 5px; }
 .tx .amt { font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; min-width: 96px; letter-spacing: -.01em; }
 .tx .amt.refund { color: var(--green); }
+.money.income { color: var(--green); }
+.money.income::before { content: '+'; }
+.day-sums { display: inline-flex; gap: 10px; }
+.activity-total .came-in { font-weight: 650; color: var(--muted); }
 .tx .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
 .tx:hover .acts, .tx:focus-within .acts { opacity: 1; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
@@ -325,6 +329,9 @@ button.chip-ic:hover { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(i
 .jot-head h3 .ic { color: var(--accent); }
 .jot-display { position: relative; background: var(--surface); border-radius: 18px; padding: 14px 16px 12px; text-align: right; border: 1px solid var(--border); transition: border-color .2s, box-shadow .2s; }
 .jot-display.saved { border-color: var(--green); box-shadow: 0 0 0 4px rgba(52, 211, 153, .15); }
+.jot-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.jot-top .seg { flex: 0 0 auto; }
+.jot-top .jot-expr { min-width: 0; }
 .jot-expr { font-family: var(--mono); color: var(--muted); font-size: 13px; min-height: 17px; word-break: break-all; }
 .jot-result { font-size: 40px; font-weight: 800; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .jot-result.dim { color: var(--faint); }
@@ -344,6 +351,8 @@ button.chip-ic:hover { transform: scale(1.06); box-shadow: 0 0 0 2px color-mix(i
 .jot-cat.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--surface)); box-shadow: 0 0 0 1px var(--c) inset; }
 .jot-cat:active { transform: scale(.97); }
 .jot-cat { position: relative; padding-bottom: 11px; }
+.jot-cat.source { padding-bottom: 7px; }
+.jot-note { grid-column: 1 / -1; margin: 4px 2px 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .jot-cat .mini { position: absolute; left: 9px; right: 9px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .jot-cat .mini > i { display: block; height: 100%; background: var(--c); border-radius: 2px; }
 .jot-cat .mini > i.over { background: var(--red); }
@@ -567,3 +576,9 @@ svg.spark { width: 130px; height: 30px; display: block; }
 .toast-undo .ic { color: var(--accent); }
 .toast-undo:hover, .flash-undo:hover { text-decoration: underline; }
 .flash-undo { margin-left: 6px; }
+
+/* ───────── extra income card (Insights) ───────── */
+.income-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+.income-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.income-list { min-width: 0; }
+@media (max-width: 760px) { .income-body { grid-template-columns: 1fr; } }

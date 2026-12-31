@@ -32,6 +32,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.graphics.Insets
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
@@ -449,7 +450,7 @@ class WalkthroughTest {
         assertTrue(summary.startsWith("\uFEFFCategory,Jan 2026,"))
         assertTrue(summary.contains("\r\nDining Out,"))
         val all = export("all", "2026-12")
-        assertTrue(all.startsWith("\uFEFFDate,Category,Amount,Note,Person,Logged by,ID\r\n"))
+        assertTrue(all.startsWith("\uFEFFDate,Category,Amount,Note,Person,Logged by,ID,Income\r\n"))
         assertTrue(all.contains("\r\n2026-01-"))
         assertTrue(all.trim().split("\r\n").size > 200)
 
@@ -570,6 +571,96 @@ class WalkthroughTest {
         val tx = vm.state.value.view!!.transactions.first { it.note == "Farmers market" }
         assertEquals("Me", tx.author)
         assertEquals(1250L, tx.amountCents)
+    }
+
+    /** On a small phone the keypad shrinks a little so two rows of categories still fit above it. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h680dp-xhdpi")
+    fun smallPhone() {
+        startApp(clean = true)
+        compose.onNodeWithText("Groceries").assertIsDisplayed()
+        compose.onNodeWithText("Household").assertIsDisplayed() // first tile of the second row
+        shot("19e-add-small-phone")
+        tap("Income")
+        tapKeys("1250.75+20")
+        shot("19f-add-income-small-phone")
+    }
+
+    /** Extra income (a gift, a side job): no category, never spending, shown in Insights, Activity and the year. */
+    @Test
+    fun extraIncome() {
+        val (vm, dir) = startApp(clean = true)
+        fun view() = vm.state.value.view!!
+        fun spending() = Triple(view().totals.spent, view().transactions.size, view().forecast)
+        val t0 = spending()
+
+        // Income replaces the categories with optional sources; a source goes in front of what's typed.
+        tap("Income")
+        compose.onNodeWithText("Groceries").assertDoesNotExist()
+        shot("19b-add-income-empty")
+        tap("−"); tapKeys("5")
+        tap("Add income")
+        compose.onNodeWithText("Income has to be more than zero").assertExists()
+        repeat(2) { compose.onNodeWithContentDescription("Backspace (hold to clear)").performClick() }
+        compose.onNodeWithText("Income has to be more than zero").assertDoesNotExist() // gone once the amount changes
+        tapKeys("150")
+        compose.onNodeWithTag("jot-note").performTextReplacement("from Grandma")
+        compose.onNodeWithTag("source-Gift").performClick()
+        compose.onNodeWithText("Gift from Grandma").assertExists()
+        shot("19c-add-income")
+        tap("Add income")
+        waitFor("income added") { view().totals.extraIncome == 15000L }
+        compose.onNodeWithText("Add expense").assertExists() // back to normal for the next purchase
+        assertEquals(t0, spending())
+        val line = File(dir, "tx-android-a8f3-2026-12.jsonl").readLines().last()
+        assertTrue(line, line.startsWith("{\"op\":\"income\"") && !line.contains("cat_id"))
+
+        // No category and no note is fine too, and it can be taken back.
+        tap("Income")
+        tapKeys("40")
+        tap("Add income")
+        waitFor("second added") { view().totals.extraIncome == 19000L }
+        shot("19d-add-income-saved")
+        compose.onNodeWithTag("jot-undo").performClick()
+        waitFor("second undone") { view().totals.extraIncome == 15000L }
+        settle()
+
+        // Insights shows it as its own card, and "See all" opens just the income.
+        nav("Insights")
+        list().performScrollToKey("income")
+        shot("28-insights-extra-income")
+        compose.onNodeWithTag("income-all").performClick()
+        compose.onNodeWithText("1 transaction (filtered)").assertExists()
+        shot("55-activity-income-only")
+        nav("Insights")
+        nav("Activity")
+        compose.onNodeWithTag("came-in").assertExists()
+        shot("56-activity-with-income")
+
+        // Editing offers no category; moving it to another month and back keeps it income.
+        tap("Gift from Grandma")
+        compose.onNodeWithText("Edit income").assertExists()
+        compose.onNodeWithText("Who received it").assertExists()
+        shot("57-edit-income")
+        tap("Cancel")
+        val gift = view().income.single()
+        vm.editTransaction(gift, "2026-11-28", "ignored", 15000, gift.note)
+        waitFor("moved") { view().income.isEmpty() }
+        tap("Undo")
+        waitFor("move undone") { view().totals.extraIncome == 15000L }
+        settle()
+        vm.deleteTransaction(view().income.single())
+        waitFor("deleted") { view().income.isEmpty() }
+        tap("Undo")
+        waitFor("delete undone") { view().income.singleOrNull()?.note == "Gift from Grandma" }
+        assertEquals(t0, spending())
+        settle()
+
+        nav("Insights")
+        compose.onNodeWithTag("mode-year").performClick()
+        waitFor("year") { vm.state.value.yearView?.totals?.extraIncome == 15000L }
+        shot("29-year-extra-income")
+        vm.setInsightYear(false)
     }
 
     @Test

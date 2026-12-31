@@ -143,7 +143,7 @@ Tests in `android/app/src/test/java/app/epoch/budget/`:
 ### Adding an expense on Android
 
 1. `ui/JotScreen.kt`: the keypad edits a string using the rules in `JotInput.apply`. Save calls `save()`, which evaluates the sum with `Ledger.evalExpression` and calls `vm.addTransaction(...)`.
-2. `ui/BudgetViewModel.kt`, `addTransaction`: builds the event with `Ledger.makeAddEvent`, then `write { repo.append(month, event) }`.
+2. `ui/BudgetViewModel.kt`, `addTransaction`: builds the event with `Ledger.makeAddEvent` (or `makeIncomeEvent` when there's no category), then `write { repo.append(month, event) }`.
 3. `data/BudgetRepository.kt`, `append`: turns the event into one line with `Ledger.serializeEvent` and calls `folder.appendLine` on this device's log for that month.
 4. `data/SyncFolder.kt`, `appendLine`: creates the file if needed, checks the last byte so a torn line is healed, and appends.
 5. Back in the view model, `reloadNow()` reads the month again through `repo.reload`, which calls `Ledger.computeMonthView`. The new `MonthView` goes into `UiState`, and Compose redraws.

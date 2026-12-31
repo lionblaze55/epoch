@@ -1,5 +1,5 @@
 month=2026-01 elapsed=1.000000 malformed=0 partial=false jot=2026-01 inh=false src=2026-01 fc=closed/183333/210000/26667
-totals=400000,210000,190000,210000,183333 uncat=0
+totals=400000,210000,190000,210000,183333 uncat=0 extra=0
 cat cat_g a=50000 c=0 e=50000 s=33333 st=ok fx=false ic=cart pj=33333
 cat cat_r a=150000 c=0 e=150000 s=150000 st=ok fx=true ic=home pj=150000
 cat cat_f a=10000 c=0 e=10000 s=0 st=ok fx=false ic=sparkles pj=0
@@ -8,7 +8,7 @@ tx fixed-cat_r-2026-01 2026-01-01 cat_r 150000 Me lb= false home ""
 people Me bills=150000 cmp=true/33333/12345/31 prev=12345,0,0
 person Me 33333 1 cat_g:Groceries:cart:33333:1
 month=2026-03 elapsed=0.064516 malformed=0 partial=false jot=2026-03 inh=true src=2026-01 fc=current/415848/240001/-175847
-totals=400000,210000,190000,240001,189999 uncat=0
+totals=400000,210000,190000,240001,189999 uncat=0 extra=0
 cat cat_g a=50000 c=30001 e=80001 s=39999 st=ahead fx=false ic=cart pj=259166
 cat cat_r a=150000 c=0 e=150000 s=150000 st=ok fx=true ic=home pj=150000
 cat cat_f a=10000 c=0 e=10000 s=0 st=ok fx=false ic=sparkles pj=6682
@@ -16,19 +16,19 @@ tx t6 2026-03-04 cat_g 39999 Alex lb= false cart "shop, \"big\""
 tx fixed-cat_r-2026-03 2026-03-01 cat_r 150000 Me lb= false home ""
 people Alex|Me bills=150000 cmp=true/39999/0/2 prev=0,0,0
 person Alex 39999 1 cat_g:Groceries:cart:39999:1
-year 2026 cur=true n=2 avg=185000 tr=1/1 tot=559998,676668,1200000,640002 bills=450000
-ym 2026-01 Jan past true true 183333 210000 400000
-ym 2026-02 Feb past true true 186666 226667 400000
-ym 2026-03 Mar current true true 189999 240001 400000
-ym 2026-04 Apr future false false 0 0 0
-ym 2026-05 May future false false 0 0 0
-ym 2026-06 Jun future false false 0 0 0
-ym 2026-07 Jul future false false 0 0 0
-ym 2026-08 Aug future false false 0 0 0
-ym 2026-09 Sep future false false 0 0 0
-ym 2026-10 Oct future false false 0 0 0
-ym 2026-11 Nov future false false 0 0 0
-ym 2026-12 Dec future false false 0 0 0
+year 2026 cur=true n=2 avg=185000 tr=1/1 tot=559998,676668,1200000,0,640002 bills=450000
+ym 2026-01 Jan past true true 183333 210000 400000 0
+ym 2026-02 Feb past true true 186666 226667 400000 0
+ym 2026-03 Mar current true true 189999 240001 400000 0
+ym 2026-04 Apr future false false 0 0 0 0
+ym 2026-05 May future false false 0 0 0 0
+ym 2026-06 Jun future false false 0 0 0 0
+ym 2026-07 Jul future false false 0 0 0 0
+ym 2026-08 Aug future false false 0 0 0 0
+ym 2026-09 Sep future false false 0 0 0 0
+ym 2026-10 Oct future false false 0 0 0 0
+ym 2026-11 Nov future false false 0 0 0 0
+ym 2026-12 Dec future false false 0 0 0 0
 yc cat_r Rent #5C6BC0 home true 150000,150000,150000,n,n,n,n,n,n,n,n,n 450000 450000 150000 150000 150000 0
 yc cat_g Groceries #4CAF50 cart false 33333,36666,39999,n,n,n,n,n,n,n,n,n 109998 196668 35000 36666 33333 10
 yc cat_f Fun, "misc" #FF7043 sparkles false 0,0,0,n,n,n,n,n,n,n,n,n 0 30000 0 0 0 null
@@ -41,11 +41,12 @@ Groceries,333.33,366.66,399.99,,,,,,,,,,1099.98,350.00,1966.68
 Total spent,1833.33,1866.66,1899.99,,,,,,,,,,5599.98,1850.00,
 Budget,2100.00,2266.67,2400.01,,,,,,,,,,6766.68,,
 Income,4000.00,4000.00,4000.00,,,,,,,,,,12000.00,,
-﻿Date,Category,Amount,Note,Person,Logged by,ID
-2026-01-01,Rent,1500.00,,Me,,fixed-cat_r-2026-01
-2026-01-02,Groceries,333.33,"shop, ""big""",Me,,t2
-2026-03-01,Rent,1500.00,,Me,,fixed-cat_r-2026-03
-2026-03-04,Groceries,399.99,"shop, ""big""",Alex,,t6
+Extra income,0.00,0.00,0.00,,,,,,,,,,0.00,,
+﻿Date,Category,Amount,Note,Person,Logged by,ID,Income
+2026-01-01,Rent,1500.00,,Me,,fixed-cat_r-2026-01,
+2026-01-02,Groceries,333.33,"shop, ""big""",Me,,t2,
+2026-03-01,Rent,1500.00,,Me,,fixed-cat_r-2026-03,
+2026-03-04,Groceries,399.99,"shop, ""big""",Alex,,t6,
 dev android-a8f3 this=true files= months= e=0 a=0 bad=0 last=null/0 by=
 dev android-b this=false files=tx-android-b-2026-01.jsonl|tx-android-b-2026-02.jsonl|tx-android-b-2026-03.jsonl|tx-android-b-2026-04.jsonl|tx-android-b-2026-05.jsonl|tx-android-b-2026-06.jsonl|tx-android-b-2026-07.jsonl|tx-android-b-2026-08.jsonl|tx-android-b-2026-09.jsonl|tx-android-b-2026-10.jsonl|tx-android-b-2026-11.jsonl|tx-android-b-2026-12.jsonl months=2026-01|2026-02|2026-03|2026-04|2026-05|2026-06|2026-07|2026-08|2026-09|2026-10|2026-11|2026-12 e=14 a=14 bad=0 last=2026-12-15T18:00:00.000Z/1797357600000 by=Alex|Me|Sam
 dev linux-a this=false files=tx-linux-a-2025-12.jsonl|tx-linux-a-2026-01.jsonl|tx-linux-a-2026-02.jsonl|tx-linux-a-2026-03.jsonl|tx-linux-a-2026-04.jsonl|tx-linux-a-2026-05.jsonl|tx-linux-a-2026-06.jsonl|tx-linux-a-2026-07.jsonl|tx-linux-a-2026-08.jsonl|tx-linux-a-2026-09.jsonl|tx-linux-a-2026-10.jsonl|tx-linux-a-2026-11.jsonl|tx-linux-a-2026-12.jsonl months=2025-12|2026-01|2026-02|2026-03|2026-04|2026-05|2026-06|2026-07|2026-08|2026-09|2026-10|2026-11|2026-12 e=15 a=15 bad=0 last=2026-12-04T17:00:00.000Z/1796403600000 by=Alex|Me
@@ -77,6 +78,7 @@ move tx-linux-a-2026-10.jsonl 1 ["{\"op\":\"add\",\"id\":\"t23\",\"ts\":\"2026-1
 move tx-linux-a-2026-11.jsonl 1 ["{\"op\":\"add\",\"id\":\"t25\",\"ts\":\"2026-11-03T15:00:00.000Z\",\"date\":\"2026-11-03\",\"device\":\"x\",\"author\":\"Me\",\"cat_id\":\"cat_g\",\"amount\":666.63,\"note\":\"shop, \\\"big\\\"\"}"]
 move tx-linux-a-2026-12.jsonl 1 ["{\"op\":\"add\",\"id\":\"t27\",\"ts\":\"2026-12-04T17:00:00.000Z\",\"date\":\"2026-12-04\",\"device\":\"x\",\"author\":\"Alex\",\"cat_id\":\"cat_g\",\"amount\":699.96,\"note\":\"shop, \\\"big\\\"\"}"]
 {"op":"add","id":"ID","ts":"2026-12-01T00:00:00.000Z","date":"2026-12-01","device":"linux-x","author":"Me \"q\"","cat_id":"cat_g","amount":84.5,"note":"a\nb\u0001é"}
+{"op":"income","id":"ID","ts":"2026-12-01T00:00:00.000Z","date":"2026-12-01","device":"linux-x","author":"Sam","logged_by":"Me","amount":50,"note":"Gift"}
 {"op":"edit","id":"X","target_id":"T","ts":"2026-12-01T00:00:00.000Z","device":"dev","amount":900,"note":"n"}
 {
   "month": "2026-12",
@@ -209,6 +211,13 @@ icon Car loan card
 icon Random tag
 icon HOA fees home
 icon Cell phone phone
+source '' + Gift = 'Gift' was ''
+source 'from Grandma' + Gift = 'Gift from Grandma' was ''
+source 'Gift from Grandma' + Bonus = 'Bonus from Grandma' was 'Gift'
+source 'gift, Bob' + Gift = 'Bob' was 'Gift'
+source 'Gifted' + Gift = 'Gift Gifted' was ''
+source 'Side job' + Side job = '' was 'Side job'
+source ' x ' + Cash back = 'Cash back x' was ''
 ts 2026-12-14T14:22:00Z 1797258120000
 ts 2026-12-14T14:22:00.5+02:00 1797250920500
 ts nope 0

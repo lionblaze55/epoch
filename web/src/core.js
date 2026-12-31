@@ -120,6 +120,15 @@
   const UNCATEGORIZED_COLOR = '#6B7280';
   const UNALLOCATED_COLOR = '#2B3140';
   const OVER_COLOR = '#EF4444';
+  // Extra income (gifts, side jobs) has no category. Screens show it with these instead; they are never written to a file.
+  const INCOME_ID = '__income__';
+  const INCOME_COLOR = '#34D399';
+  const INCOME_ICON = 'piggy';
+  /** One-tap suggestions for where extra income came from. They only fill in the note, so they're optional. */
+  const INCOME_SOURCES = [
+    { label: 'Gift', icon: 'gift' }, { label: 'Side job', icon: 'work' }, { label: 'Bonus', icon: 'sparkles' },
+    { label: 'Sold item', icon: 'tag' }, { label: 'Cash back', icon: 'card' }, { label: 'Tax refund', icon: 'bank' }
+  ];
 
   // ───────────────────────── file names ─────────────────────────
   function isConflictFile(name) { return name.indexOf('.sync-conflict-') !== -1; }
@@ -464,14 +473,21 @@
       typeof ev.cat_id === 'string' && ev.cat_id.length > 0 &&
       typeof ev.amount === 'number' && Number.isFinite(ev.amount);
   }
+  /** True if an "income" line has everything it needs. Like validAdd, but there is no category. */
+  function validIncome(ev) {
+    return typeof ev.id === 'string' && ev.id.length > 0 && isValidDate(ev.date) &&
+      typeof ev.amount === 'number' && Number.isFinite(ev.amount);
+  }
   /** True if an "edit" or "delete" line says which entry it's about. */
   function validTarget(ev) { return typeof ev.target_id === 'string' && ev.target_id.length > 0; }
 
   /**
-   * Replays every device's events in one agreed order (see compareEntries) and returns the transactions
-   * that are left. The rules: the first "add" for an id wins, edits apply in order, and a delete always
-   * wins, whatever order it arrives in.
-   * Returns { transactions, allIds:Set (every add id ever seen, deleted or not), invalid }.
+   * Replays every device's events in one agreed order (see compareEntries) and returns the entries that
+   * are left. The rules: the first "add" (or "income") for an id wins, edits apply in order, and a delete
+   * always wins, whatever order it arrives in.
+   * Spending and extra income come back as separate lists, so nothing that adds up spending can count
+   * income by accident.
+   * Returns { transactions, income, allIds:Set (every id ever added, deleted or not), invalid }.
    */
   function mergeEvents(entries) {
     const sorted = entries.slice().sort(compareEntries);
@@ -481,8 +497,9 @@
     let invalid = 0;
     for (let k = 0; k < sorted.length; k++) {
       const e = sorted[k]; const ev = e.ev;
-      if (ev.op === 'add') {
-        if (!validAdd(ev)) { invalid++; continue; }
+      if (ev.op === 'add' || ev.op === 'income') {
+        const isIncome = ev.op === 'income';
+        if (!(isIncome ? validIncome(ev) : validAdd(ev))) { invalid++; continue; }
         if (adds.has(ev.id)) continue; // first by (ts,file,line) wins
         const fileDevice = parseTxFileName(e.file);
         adds.set(ev.id, {
@@ -492,7 +509,8 @@
           device: typeof ev.device === 'string' ? ev.device : (fileDevice ? fileDevice.device : ''),
           author: typeof ev.author === 'string' ? ev.author : '',
           logged_by: typeof ev.logged_by === 'string' ? ev.logged_by : '',
-          cat_id: ev.cat_id,
+          income: isIncome,
+          cat_id: isIncome ? INCOME_ID : ev.cat_id,
           amountCents: toCents(ev.amount),
           note: typeof ev.note === 'string' ? ev.note : '',
           edited: false,
@@ -509,7 +527,7 @@
         invalid++;
       }
     }
-    const transactions = [];
+    const left = [];
     adds.forEach(function (tx, id) {
       if (deleted.has(id)) return;
       const list = edits.get(id);
@@ -517,7 +535,7 @@
         const month = monthOfDate(tx.date);
         for (let k = 0; k < list.length; k++) {
           const p = list[k];
-          if (typeof p.cat_id === 'string' && p.cat_id.length) tx.cat_id = p.cat_id;
+          if (!tx.income && typeof p.cat_id === 'string' && p.cat_id.length) tx.cat_id = p.cat_id;
           if (typeof p.amount === 'number' && Number.isFinite(p.amount)) tx.amountCents = toCents(p.amount);
           if (typeof p.note === 'string') tx.note = p.note;
           if (typeof p.author === 'string' && p.author.length) tx.author = p.author;
@@ -526,15 +544,19 @@
           if (typeof p.ts === 'string') tx.updated_ts = p.ts;
         }
       }
-      transactions.push(tx);
+      left.push(tx);
     });
-    transactions.sort(function (a, b) {
+    left.sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       const ta = tsMillis(a.ts); const tb = tsMillis(b.ts);
       if (ta !== tb) return ta < tb ? 1 : -1;
       return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
     });
-    return { transactions: transactions, allIds: new Set(adds.keys()), invalid: invalid };
+    return {
+      transactions: left.filter(function (t) { return !t.income; }),
+      income: left.filter(function (t) { return t.income; }),
+      allIds: new Set(adds.keys()), invalid: invalid
+    };
   }
 
   /** Builds an "add" event (a new expense or refund). `logged_by` is kept only when someone else entered it. */
@@ -544,6 +566,35 @@
       author: o.author || '', cat_id: o.cat_id, amountCents: o.amountCents, note: o.note || ''
     };
     // Who typed it in, when that's someone other than the person the spending belongs to.
+    if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
+    return ev;
+  }
+  /** Which one-tap source a note starts with ("Gift from Grandma" → "Gift"), or '' if none. */
+  function incomeSource(note) {
+    const n = String(note || '').toLowerCase();
+    const hit = INCOME_SOURCES.find(function (s) {
+      const l = s.label.toLowerCase();
+      return n.indexOf(l) === 0 && !/[a-z0-9]/.test(n.charAt(l.length));
+    });
+    return hit ? hit.label : '';
+  }
+  /**
+   * The note after tapping a source: it goes in front of anything typed, replaces another source, and comes
+   * off again if it was already there. What the person typed is never lost.
+   */
+  function toggleIncomeSource(note, label) {
+    const text = String(note || '');
+    const cur = incomeSource(text);
+    const tail = cur ? text.slice(cur.length) : (text.trim() ? ' ' + text.trim() : '');
+    return (cur === label ? tail.replace(/^[\s,:-]+/, '') : label + tail).slice(0, 200);
+  }
+
+  /** Builds an "income" event: extra money coming in, such as a gift. Like "add", but with no category. `author` is who received it. */
+  function makeIncomeEvent(o) {
+    const ev = {
+      op: 'income', id: o.id || uuidv4(), ts: o.ts || nowTs(), date: o.date, device: o.device,
+      author: o.author || '', amountCents: o.amountCents, note: o.note || ''
+    };
     if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
     return ev;
   }
@@ -566,7 +617,7 @@
   function serializeEvent(ev) {
     const parts = ['"op":' + jsonString(ev.op)];
     function s(k) { if (ev[k] !== undefined) parts.push(jsonString(k) + ':' + jsonString(ev[k])); }
-    if (ev.op === 'add') {
+    if (ev.op === 'add' || ev.op === 'income') {
       s('id'); s('ts'); s('date'); s('device'); s('author'); s('logged_by'); s('cat_id');
       parts.push('"amount":' + centsToJson(ev.amountCents));
       s('note');
@@ -728,14 +779,27 @@
     spentTotal += uncategorizedSpent;
 
     const authors = [];
+    function sawAuthor(t) { if (t.author && authors.indexOf(t.author) === -1) authors.push(t.author); }
     const transactions = txs.map(function (t) {
       const c = nameLookup.get(t.cat_id);
-      if (t.author && authors.indexOf(t.author) === -1) authors.push(t.author);
+      sawAuthor(t);
       return {
         id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, loggedBy: t.logged_by, cat_id: t.cat_id,
         amountCents: t.amountCents, note: t.note, edited: t.edited,
         catName: c ? c.name : 'Uncategorized', catColor: c ? c.color : UNCATEGORIZED_COLOR, catIcon: c ? resolveIcon(c) : 'tag',
-        inPlan: planIds.has(t.cat_id)
+        inPlan: planIds.has(t.cat_id), income: false
+      };
+    });
+
+    // Extra income: listed and totalled on its own. It never touches spending, budgets or the forecast.
+    let extraIncome = 0;
+    const income = cur.merged.income.map(function (t) {
+      sawAuthor(t);
+      extraIncome += t.amountCents;
+      return {
+        id: t.id, ts: t.ts, date: t.date, device: t.device, author: t.author, loggedBy: t.logged_by, cat_id: INCOME_ID,
+        amountCents: t.amountCents, note: t.note, edited: t.edited,
+        catName: 'Income', catColor: INCOME_COLOR, catIcon: INCOME_ICON, inPlan: false, income: true
       };
     });
 
@@ -764,7 +828,8 @@
     // Everyone seen recently, so you can log for a partner even before they've spent anything this month.
     const people = authors.slice();
     for (let k = 1; k <= PEOPLE_LOOKBACK_MONTHS; k++) {
-      monthData(shiftMonth(month, -k)).merged.transactions.forEach(function (t) {
+      const merged = monthData(shiftMonth(month, -k)).merged;
+      merged.transactions.concat(merged.income).forEach(function (t) {
         if (t.author && people.indexOf(t.author) === -1) people.push(t.author);
       });
     }
@@ -820,7 +885,7 @@
     categories.forEach(function (c) { c.prevSpent = prevByCat.get(c.id) || 0; });
     const compare = { has: prevAny && cutoffDay > 0, current: curEveryday, previous: prevTotal, day: cutoffDay };
 
-    const income = cur.plan ? cur.plan.incomeCents : 0;
+    const plannedIncome = cur.plan ? cur.plan.incomeCents : 0;
     return {
       month: month,
       monthLabel: monthLabel(month),
@@ -836,12 +901,13 @@
       categories: categories,
       uncategorizedSpent: uncategorizedSpent,
       totals: {
-        income: income, allocated: allocatedTotal, unallocated: income - allocatedTotal,
-        effective: effectiveTotal, spent: spentTotal
+        income: plannedIncome, allocated: allocatedTotal, unallocated: plannedIncome - allocatedTotal,
+        effective: effectiveTotal, spent: spentTotal, extraIncome: extraIncome
       },
       forecast: forecast,
       compare: compare,
       transactions: transactions,
+      income: income,
       authors: authors.sort(),
       people: people,
       byPerson: byPerson,
@@ -850,6 +916,14 @@
       warnings: { malformedLines: cur.malformed, partialTail: cur.partialTail },
       files: cur.files
     };
+  }
+
+  /** A month's spending and extra income as one list, newest first, for Activity. */
+  function monthEntries(view) {
+    return view.transactions.concat(view.income).sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (tsMillis(b.ts) - tsMillis(a.ts)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
+    });
   }
 
   // ───────────────────────── devices ─────────────────────────
@@ -876,7 +950,7 @@
       d.malformed += parsed.malformed + (parsed.partialTail ? 1 : 0);
       parsed.entries.forEach(function (e) {
         d.entries++;
-        if (e.ev.op === 'add') {
+        if (e.ev.op === 'add' || e.ev.op === 'income') {
           d.adds++;
           if (typeof e.ev.author === 'string' && e.ev.author && d.authors.indexOf(e.ev.author) === -1) d.authors.push(e.ev.author);
         }
@@ -916,6 +990,12 @@
     const out = [];
     function readd(t) {
       const month = monthOfDate(t.date);
+      if (t.income) {
+        out.push({ month: month, ev: makeIncomeEvent({
+          ts: t.ts, date: t.date, device: device, author: t.author, logged_by: t.loggedBy || t.logged_by || '', amountCents: t.amountCents, note: t.note
+        }) });
+        return;
+      }
       const fixed = String(t.id).indexOf('fixed-') === 0;
       out.push({ month: month, ev: makeAddEvent({
         id: fixed ? nextFixedStampId(t.cat_id, month, allIds || new Set()) : undefined, ts: t.ts, date: t.date, device: device,
@@ -926,7 +1006,7 @@
       action.items.forEach(function (it) { out.push({ month: it.month, ev: makeDeleteEvent({ target_id: it.id, device: device }) }); });
     } else if (action.kind === 'edit') {
       const b = action.before;
-      out.push({ month: monthOfDate(b.date), ev: makeEditEvent({ target_id: b.id, device: device, date: b.date, cat_id: b.cat_id, amountCents: b.amountCents, note: b.note, author: b.author || undefined }) });
+      out.push({ month: monthOfDate(b.date), ev: makeEditEvent({ target_id: b.id, device: device, date: b.date, cat_id: b.income ? undefined : b.cat_id, amountCents: b.amountCents, note: b.note, author: b.author || undefined }) });
     } else if (action.kind === 'move') {
       out.push({ month: action.newMonth, ev: makeDeleteEvent({ target_id: action.newId, device: device }) });
       readd(action.before);
@@ -1094,6 +1174,7 @@
     const months = [];
     const cats = new Map();
     const people = new Map();
+    const tracked = new Array(12).fill(false);
     let sharedBills = 0;
 
     function catEntry(id) {
@@ -1104,14 +1185,16 @@
     for (let i = 0; i < 12; i++) {
       const m = String(year) + '-' + pad(i + 1, 2);
       if (m > curMonth) {
-        months.push({ month: m, short: MONTH_SHORT[i], state: 'future', hasData: false, hasPlan: false, spent: 0, budget: 0, income: 0 });
+        months.push({ month: m, short: MONTH_SHORT[i], state: 'future', hasData: false, hasPlan: false, spent: 0, budget: 0, income: 0, extraIncome: 0 });
         continue;
       }
       const v = computeMonthView(m, L, now);
-      const hasData = !!v.plan || v.transactions.length > 0;
+      // Averages and trends are about spending, so a month with nothing but extra income isn't "tracked".
+      tracked[i] = !!v.plan || v.transactions.length > 0;
+      const hasData = tracked[i] || v.income.length > 0;
       months.push({
         month: m, short: MONTH_SHORT[i], state: m === curMonth ? 'current' : 'past', hasData: hasData, hasPlan: !!v.plan,
-        spent: v.totals.spent, budget: v.plan ? v.totals.effective : 0, income: v.totals.income
+        spent: v.totals.spent, budget: v.plan ? v.totals.effective : 0, income: v.totals.income, extraIncome: v.totals.extraIncome
       });
       v.categories.forEach(function (c) {
         const e = catEntry(c.id);
@@ -1132,7 +1215,7 @@
     }
 
     const complete = [];
-    months.forEach(function (mo, i) { if (mo.state === 'past' && mo.hasData) complete.push(i); });
+    months.forEach(function (mo, i) { if (mo.state === 'past' && tracked[i]) complete.push(i); });
     const n = complete.length;
     const recentN = Math.min(TREND_RECENT_MONTHS, Math.floor(n / 2));
     const earlier = complete.slice(0, n - recentN), recent = complete.slice(n - recentN);
@@ -1159,15 +1242,15 @@
     }).filter(function (c) { return c.total !== 0 || c.budget !== 0; })
       .sort(function (a, b) { return b.total - a.total || cmpStr(a.id, b.id); });
 
-    let spent = 0, budget = 0, income = 0, completeSpent = 0;
-    months.forEach(function (mo) { spent += mo.spent; budget += mo.budget; income += mo.income; });
+    let spent = 0, budget = 0, income = 0, extraIncome = 0, completeSpent = 0;
+    months.forEach(function (mo) { spent += mo.spent; budget += mo.budget; income += mo.income; extraIncome += mo.extraIncome; });
     complete.forEach(function (i) { completeSpent += months[i].spent; });
 
     return {
       year: Number(year),
       isCurrentYear: String(year) === curMonth.slice(0, 4),
       months: months,
-      totals: { spent: spent, budget: budget, income: income, saved: income - spent },
+      totals: { spent: spent, budget: budget, income: income, extraIncome: extraIncome, saved: income + extraIncome - spent },
       completeMonths: n,
       avgMonthly: n > 0 ? Math.round(completeSpent / n) : null,
       trendRecentMonths: recentN,
@@ -1178,11 +1261,11 @@
     };
   }
 
-  /** All transactions of the given months (month views, so categories and people are resolved), oldest first. */
+  /** Every entry of the given months, spending and extra income together (month views, so categories and people are resolved), oldest first. */
   function transactionsForMonths(monthList, loader, now) {
     const L = memoLoader(loader);
     const out = [];
-    monthList.forEach(function (m) { computeMonthView(m, L, now).transactions.forEach(function (t) { out.push(t); }); });
+    monthList.forEach(function (m) { const v = computeMonthView(m, L, now); v.transactions.concat(v.income).forEach(function (t) { out.push(t); }); });
     return out.sort(function (a, b) {
       return a.date < b.date ? -1 : (a.date > b.date ? 1 : (tsMillis(a.ts) - tsMillis(b.ts)) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
     });
@@ -1209,11 +1292,11 @@
   /** Rows → CSV text: UTF-8 byte-order mark first, commas between cells, CRLF line endings. */
   function csvJoin(rows) { return CSV_BOM + rows.map(function (r) { return r.join(','); }).join('\r\n') + '\r\n'; }
 
-  /** The transactions export: one row per transaction. */
+  /** The transactions export: one row per entry. Extra income has its own last column, so adding up Amount still gives what was spent. */
   function transactionsCsv(txs) {
-    const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID']];
+    const rows = [['Date', 'Category', 'Amount', 'Note', 'Person', 'Logged by', 'ID', 'Income']];
     txs.forEach(function (t) {
-      rows.push([t.date, csvText(t.catName), csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy || ''), csvText(t.id)]);
+      rows.push([t.date, csvText(t.catName), t.income ? '' : csvAmount(t.amountCents), csvText(t.note), csvText(t.author), csvText(t.loggedBy || ''), csvText(t.id), t.income ? csvAmount(t.amountCents) : '']);
     });
     return csvJoin(rows);
   }
@@ -1231,6 +1314,7 @@
     rows.push(monthRow('Total spent', 'spent', y.totals.spent, y.avgMonthly));
     rows.push(monthRow('Budget', 'budget', y.totals.budget, null));
     rows.push(monthRow('Income', 'income', y.totals.income, null));
+    rows.push(monthRow('Extra income', 'extraIncome', y.totals.extraIncome, null));
     return csvJoin(rows);
   }
 
@@ -1238,6 +1322,8 @@
     TX_FILE_RE: TX_FILE_RE, PLAN_FILE_RE: PLAN_FILE_RE, PALETTE: PALETTE,
     ICON_KEYS: ICON_KEYS, guessIcon: guessIcon, resolveIcon: resolveIcon,
     UNCATEGORIZED_ID: UNCATEGORIZED_ID, UNCATEGORIZED_COLOR: UNCATEGORIZED_COLOR,
+    INCOME_ID: INCOME_ID, INCOME_COLOR: INCOME_COLOR, INCOME_ICON: INCOME_ICON,
+    INCOME_SOURCES: INCOME_SOURCES, incomeSource: incomeSource, toggleIncomeSource: toggleIncomeSource, monthEntries: monthEntries,
     UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
     INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan,
     isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,
@@ -1251,7 +1337,7 @@
     normalizePlan: normalizePlan, serializePlan: serializePlan, newCategoryId: newCategoryId,
     starterCategories: starterCategories, newPlan: newPlan,
     uuidv4: uuidv4, parseJsonl: parseJsonl, mergeEvents: mergeEvents,
-    makeAddEvent: makeAddEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
+    makeAddEvent: makeAddEvent, makeIncomeEvent: makeIncomeEvent, makeEditEvent: makeEditEvent, makeDeleteEvent: makeDeleteEvent,
     serializeEvent: serializeEvent, nextFixedStampId: nextFixedStampId, computeMonthView: computeMonthView,
     summarizeDevices: summarizeDevices, moveLines: moveLines, undoEvents: undoEvents,
     planRestore: planRestore, isBackupFile: isBackupFile, zipFiles: zipFiles, unzipFiles: unzipFiles, crc32: crc32,
