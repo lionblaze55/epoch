@@ -185,9 +185,7 @@
 <h2 id="spent">Spent<a class="headerlink" href="#spent" title="Link to this section">#</a></h2>
 <p>The sum of all transactions in the category this month, after <a href="How-Sync-Works.html#the-merge-rules">merging</a>. Refunds are negative and reduce it. Transactions whose category isn't in the plan count as <strong>Uncategorized</strong>.</p>
 <h2 id="extra-income">Extra income<a class="headerlink" href="#extra-income" title="Link to this section">#</a></h2>
-<p>The sum of the month's <code>income</code> entries. It's kept apart from spending from the moment the logs are merged, so it has no effect on spent, available, pace, the forecast, the comparison with last month or anyone's spending. It's used in one place:</p>
-<pre><code>left over = income in the plan + extra income − total spent
-</code></pre>
+<p>The sum of the month's <code>income</code> entries. It's kept apart from spending from the moment the logs are merged, so it has no effect on spent, available, pace, the forecast, the comparison with last month or anyone's spending. It only counts toward <a href="#the-year">the year's</a> income and left over.</p>
 <h2 id="how-far-through-the-month">How far through the month<a class="headerlink" href="#how-far-through-the-month" title="Link to this section">#</a></h2>
 <pre><code>elapsed = today's day of the month / days in the month
 </code></pre>
