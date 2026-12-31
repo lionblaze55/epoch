@@ -148,8 +148,6 @@ class ParityTest {
         }
         listOf("Groceries", "Mortgage", "Household", "Credit card", "Education", "Holiday gifts", "Car insurance", "Personal care", "Pets", "Kids", "Student loan", "Textbooks", "Classic car", "Car loan", "Random", "HOA fees", "Cell phone")
             .forEach { line("icon $it ${Ledger.guessIcon(it)}") }
-        listOf("" to "Gift", "from Grandma" to "Gift", "Gift from Grandma" to "Bonus", "gift, Bob" to "Gift", "Gifted" to "Gift", "Side job" to "Side job", " x " to "Cash back")
-            .forEach { (n, l) -> line("source '$n' + $l = '${Ledger.toggleIncomeSource(n, l)}' was '${Ledger.incomeSource(n)}'") }
         listOf("2026-12-14T14:22:00Z", "2026-12-14T14:22:00.5+02:00", "nope", "2026-12-14T24:00:00Z").forEach { line("ts $it ${Ledger.tsMillis(it)}") }
         return out.toString()
     }

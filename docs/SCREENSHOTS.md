@@ -328,25 +328,13 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Add note first](screenshots/android-19a-add-note-first.webp)
 
-### Add income empty
-
-![Add income empty](screenshots/android-19b-add-income-empty.webp)
-
 ### Add income
 
 ![Add income](screenshots/android-19c-add-income.webp)
 
-### Add income saved
-
-![Add income saved](screenshots/android-19d-add-income-saved.webp)
-
 ### Add small phone
 
 ![Add small phone](screenshots/android-19e-add-small-phone.webp)
-
-### Add income small phone
-
-![Add income small phone](screenshots/android-19f-add-income-small-phone.webp)
 
 ### Insights
 

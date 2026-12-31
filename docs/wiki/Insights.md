@@ -19,13 +19,7 @@ If you move money into savings once a month, mark the savings category as a [fix
 
 ## Extra income
 
-In a month where you've added [extra income](Adding-Expenses.md#extra-income), a card shows:
-
-- **Came in:** the total, on top of the income in your plan.
-- **Left over so far:** all income (planned and extra) minus everything spent. If you've spent more than came in, it says **Short**.
-- The latest entries. **See all** opens Activity with just the income.
-
-The rest of Insights is about spending against your budget, so extra income doesn't change it. In a person's view, the card shows only what they received. Months without extra income don't have the card.
+If you've added any [extra income](Adding-Expenses.md#extra-income) this month, one line shows the total. Tap it to see the entries. It doesn't change anything else on the page. In a person's view, it's what they received.
 
 ## Each person's spending
 

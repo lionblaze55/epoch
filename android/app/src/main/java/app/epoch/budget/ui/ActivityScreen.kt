@@ -80,7 +80,7 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
         (filterCat == null || it.catId == filterCat) && (filterAuthor == null || it.author == filterAuthor) &&
             (q.isEmpty() || it.note.lowercase().contains(q) || it.catName.lowercase().contains(q))
     }
-    // Spending and income are never added together: the big number is spending, with income beside it.
+    // Totals are spending only. With nothing but income in the list (the Income filter), the top shows that instead.
     val days = list.groupBy { it.date }
     val got = list.filter { it.income }.sumOf { it.amountCents }
     val onlyIncome = list.isNotEmpty() && list.all { it.income }
@@ -96,10 +96,6 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
                         Spacer(Modifier.width(10.dp))
                         Text(plural(list.size, "transaction") + if (list.size != all.size) " (filtered)" else "",
                             color = EpochColors.Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 5.dp))
-                    }
-                    if (got != 0L && !onlyIncome) Row(Modifier.testTag("came-in"), verticalAlignment = Alignment.CenterVertically) {
-                        MoneyText(got, privacy, color = EpochColors.Green, fontWeight = FontWeight.SemiBold, plus = true)
-                        Text(" came in", color = EpochColors.Muted, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -145,9 +141,7 @@ fun ActivityScreen(state: UiState, vm: BudgetViewModel) {
                         Row(Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(label.uppercase(), fontSize = 11.sp, color = EpochColors.Faint, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                             Spacer(Modifier.weight(1f))
-                            val (came, spent) = days.getValue(t.date).partition { it.income }
-                            if (came.isNotEmpty()) MoneyText(came.sumOf { it.amountCents }, privacy, color = EpochColors.Green, style = MaterialTheme.typography.labelSmall, plus = true)
-                            if (came.isNotEmpty() && spent.isNotEmpty()) Spacer(Modifier.width(8.dp))
+                            val spent = days.getValue(t.date).filter { !it.income }
                             if (spent.isNotEmpty()) MoneyText(spent.sumOf { it.amountCents }, privacy, color = EpochColors.Faint, style = MaterialTheme.typography.labelSmall)
                         }
                     }

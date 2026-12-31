@@ -2,7 +2,7 @@
 
 **Activity** lists everything spent this month, newest first, grouped by day with a total for each day. The top shows what was spent this month and how many entries there are.
 
-[Extra income](Adding-Expenses.md#extra-income) is in the same list, in green with a plus sign. It's never mixed into the spending totals: the top shows it on its own line ("+$150.00 came in"), and so do the days it arrived.
+[Extra income](Adding-Expenses.md#extra-income) is in the same list, in green with a plus sign. The totals are spending only.
 
 ## Finding things
 

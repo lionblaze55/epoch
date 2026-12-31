@@ -50,19 +50,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.epoch.budget.core.CategoryView
 import app.epoch.budget.core.Ledger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,13 +121,13 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
     var pulse by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     var showBills by rememberSaveable { mutableStateOf(false) }
-    // The Expense / Income switch. Income (a gift, a side job) has no category; saving goes back to Expense.
-    var income by rememberSaveable { mutableStateOf(false) }
 
     val mv = state.view
     val cats = mv?.jotCategories.orEmpty()
     val byId = mv?.categories?.associateBy { it.id }.orEmpty()
-    if (catId != null && cats.none { it.id == catId }) catId = null
+    // The Income tile sits with the categories but isn't one: it saves the entry as extra income.
+    val income = catId == Ledger.INCOME_ID
+    if (catId != null && !income && cats.none { it.id == catId }) catId = null
     val selected = cats.firstOrNull { it.id == catId }
 
     var canUndo by remember { mutableStateOf(false) }
@@ -165,7 +165,8 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
             !income && selected == null -> "Pick a category"
             else -> null
         }
-        if (err != null) { focus.clearFocus(); Haptics.reject(view); canUndo = false; flash = err to true; return }
+        focus.clearFocus()
+        if (err != null) { Haptics.reject(view); canUndo = false; flash = err to true; return }
         val cents = Ledger.toCents(v!!)
         val cat = if (income) null else selected
         saving = true
@@ -180,8 +181,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 flash = ("Added " + (if (state.privacy) "" else fmt(cents) + " ") + (if (cat == null) "income" else "to " + cat.name) + (if (who != null) " for $who" else "") +
                     (if (m != state.month) " (${Ledger.monthLabel(m)})" else "")) to false
                 canUndo = true
-                expr = ""; note = ""; catId = null; date = Ledger.localDateIso(); income = false
-                focus.clearFocus()
+                expr = ""; note = ""; catId = null; date = Ledger.localDateIso()
             } else {
                 Haptics.reject(view)
                 canUndo = false
@@ -206,20 +206,13 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            // The top line: the Expense / Income switch, and the sum being typed. While the keyboard hides the
-            // keypad, and there's no amount yet, it says how to get back instead.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Segmented(listOf("Expense", "Income"), if (income) 1 else 0, tall = true) { focus.clearFocus(); Haptics.tap(view); clearError(); income = it == 1 }
-                Spacer(Modifier.width(10.dp))
-                if (writingNote && expr.isEmpty()) Text(
-                    "Tap to enter the amount", Modifier.weight(1f), textAlign = TextAlign.End,
-                    color = EpochColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                )
-                else Text(
-                    if (JotInput.hasOperator(expr)) expr else " ", Modifier.weight(1f), textAlign = TextAlign.End,
-                    color = EpochColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            // The top line shows the sum being typed. While the keyboard hides the keypad, and there's no
+            // amount yet, it says how to get back.
+            if (writingNote && expr.isEmpty()) Text("Tap to enter the amount", color = EpochColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            else Text(
+                if (JotInput.hasOperator(expr)) expr else " ",
+                color = EpochColors.Muted, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             val main = when {
                 expr.isEmpty() -> "$0.00"
                 value == null -> expr
@@ -250,7 +243,6 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                     CatChip(Ledger.INCOME_ICON, EpochColors.Green, size = 22.dp)
                     Spacer(Modifier.width(6.dp))
                     Text("Income", color = EpochColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(" · no category needed", color = EpochColors.Faint, fontSize = 13.sp)
                 } else if (selected != null) {
                     CatChip(selected.icon, hexColor(selected.color), size = 22.dp)
                     Spacer(Modifier.width(6.dp))
@@ -276,8 +268,8 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
         val bills = cats.filter { it.id in fixedIds }
         val foldable = everyday.isNotEmpty() && bills.isNotEmpty()
         val billsOpen = !foldable || showBills || catId in fixedIds
-        SectionLabel(if (income) "Where from? (optional)" else "Category") {
-            if (foldable && !income) {
+        SectionLabel("Category") {
+            if (foldable) {
                 Text(
                     if (billsOpen) "HIDE BILLS" else "SHOW ${plural(bills.size, "bill").uppercase()}",
                     color = EpochColors.Accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
@@ -288,9 +280,7 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 )
             }
         }
-        if (income) {
-            IncomeSources(note, Modifier.weight(1f)) { focus.clearFocus(); Haptics.tap(view); note = it }
-        } else if (cats.isEmpty()) {
+        if (cats.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 EmptyState("pie", "No categories yet", "Make a plan to get one-tap category tiles here.") {
                     SoftButton("Make a plan", icon = "pie") { vm.selectTab(Tab.PLAN) }
@@ -304,29 +294,13 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(if (billsOpen) everyday + bills else everyday, key = { it.id }) { c ->
-                    val sel = c.id == catId
-                    val color = hexColor(c.color)
-                    val v = byId[c.id]
-                    Box(
-                        Modifier
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) color.copy(alpha = 0.16f) else EpochColors.Surface)
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) color else EpochColors.Border, RoundedCornerShape(12.dp))
-                            .clickable { focus.clearFocus(); Haptics.tap(view); clearError(); catId = if (sel) null else c.id },
-                    ) {
-                        Row(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = if (v != null) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CatChip(c.icon, color, size = 24.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        // How much of the category is used: its colour, or red once it's over.
-                        if (v != null) {
-                            val frac = if (v.effective > 0) (v.spent.toDouble() / v.effective).coerceIn(0.0, 1.0) else if (v.spent > 0) 1.0 else 0.0
-                            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(EpochColors.Surface3)) {
-                                Box(Modifier.fillMaxWidth(frac.toFloat()).height(3.dp).background(if (v.remaining < 0) EpochColors.Red else color))
-                            }
-                        }
+                    JotTile(c.name, c.icon, hexColor(c.color), c.id == catId, byId[c.id]) {
+                        focus.clearFocus(); Haptics.tap(view); clearError(); catId = if (c.id == catId) null else c.id
+                    }
+                }
+                item(key = Ledger.INCOME_ID) {
+                    JotTile("Income", Ledger.INCOME_ICON, EpochColors.Green, income, null) {
+                        focus.clearFocus(); Haptics.tap(view); clearError(); catId = if (income) null else Ledger.INCOME_ID
                     }
                 }
             }
@@ -418,32 +392,28 @@ fun JotScreen(state: UiState, vm: BudgetViewModel) {
     }
 }
 
-/** With Income on: optional one-tap sources where the categories would be. Tapping one only fills in the note ([onNote] gets the new text). */
+/** One tile in the Add tab's grid: a category, or Income. [used] draws how much of the category's budget is gone, if it has one. */
 @Composable
-private fun IncomeSources(note: String, modifier: Modifier, onNote: (String) -> Unit) {
-    val current = Ledger.incomeSource(note)
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Ledger.INCOME_SOURCES.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { (label, icon) ->
-                    val sel = label == current
-                    Row(
-                        Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp))
-                            .background(if (sel) EpochColors.Green.copy(alpha = 0.16f) else EpochColors.Surface)
-                            .border(if (sel) 1.5.dp else 1.dp, if (sel) EpochColors.Green else EpochColors.Border, RoundedCornerShape(12.dp))
-                            .clickable { onNote(Ledger.toggleIncomeSource(note, label)) }.testTag("source-$label").padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CatChip(icon, EpochColors.Green, size = 24.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
+private fun JotTile(name: String, icon: String, color: Color, selected: Boolean, used: CategoryView?, onTap: () -> Unit) {
+    Box(
+        Modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) color.copy(alpha = 0.16f) else EpochColors.Surface)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) color else EpochColors.Border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onTap),
+    ) {
+        Row(Modifier.fillMaxSize().padding(start = 6.dp, end = 6.dp, bottom = if (used != null) 4.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            CatChip(icon, color, size = 24.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(name, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        // How much of the category is used: its colour, or red once it's over.
+        if (used != null) {
+            val frac = if (used.effective > 0) (used.spent.toDouble() / used.effective).coerceIn(0.0, 1.0) else if (used.spent > 0) 1.0 else 0.0
+            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(EpochColors.Surface3)) {
+                Box(Modifier.fillMaxWidth(frac.toFloat()).height(3.dp).background(if (used.remaining < 0) EpochColors.Red else color))
             }
         }
-        Text(
-            "Extra money on top of your planned income. It doesn't change your budget, and shows up in Insights and Activity.",
-            Modifier.padding(horizontal = 2.dp, vertical = 4.dp), color = EpochColors.Muted, fontSize = 12.5.sp, lineHeight = 18.sp,
-        )
     }
 }

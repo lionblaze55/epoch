@@ -395,11 +395,6 @@ object Ledger {
     const val INCOME_ID = "__income__"
     const val INCOME_COLOR = "#34D399"
     const val INCOME_ICON = "piggy"
-    /** One-tap suggestions (label to icon) for where extra income came from. They only fill in the note, so they're optional. */
-    val INCOME_SOURCES = listOf(
-        "Gift" to "gift", "Side job" to "work", "Bonus" to "sparkles",
-        "Sold item" to "tag", "Cash back" to "card", "Tax refund" to "bank",
-    )
     private val MONTH_NAMES = listOf(
         "January", "February", "March", "April", "May", "June", "July",
         "August", "September", "October", "November", "December",
@@ -853,25 +848,6 @@ object Ledger {
         // Who typed it in, when that's someone other than the person the spending belongs to.
         loggedBy = loggedBy.takeIf { it.isNotEmpty() && it != author },
     )
-
-    /** Which one-tap source a note starts with ("Gift from Grandma" → "Gift"), or "" if none. */
-    fun incomeSource(note: String): String {
-        val n = note.lowercase(Locale.US)
-        return INCOME_SOURCES.map { it.first }.firstOrNull { label ->
-            val l = label.lowercase(Locale.US)
-            n.startsWith(l) && n.getOrNull(l.length)?.let { it in 'a'..'z' || it in '0'..'9' } != true
-        } ?: ""
-    }
-
-    /**
-     * The note after tapping a source: it goes in front of anything typed, replaces another source, and comes
-     * off again if it was already there. What the person typed is never lost.
-     */
-    fun toggleIncomeSource(note: String, label: String): String {
-        val cur = incomeSource(note)
-        val tail = if (cur.isNotEmpty()) note.substring(cur.length) else if (note.isNotBlank()) " " + note.trim() else ""
-        return (if (cur == label) tail.replace(Regex("^[\\s,:-]+"), "") else label + tail).take(200)
-    }
 
     /** Builds an "income" event: extra money coming in, such as a gift. Like "add", but with no category. [author] is who received it. */
     fun makeIncomeEvent(

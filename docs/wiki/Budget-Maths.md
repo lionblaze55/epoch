@@ -28,11 +28,7 @@ The sum of all transactions in the category this month, after [merging](How-Sync
 
 ## Extra income
 
-The sum of the month's `income` entries. It's kept apart from spending from the moment the logs are merged, so it has no effect on spent, available, pace, the forecast, the comparison with last month or anyone's spending. It's used in one place:
-
-```
-left over = income in the plan + extra income − total spent
-```
+The sum of the month's `income` entries. It's kept apart from spending from the moment the logs are merged, so it has no effect on spent, available, pace, the forecast, the comparison with last month or anyone's spending. It only counts toward [the year's](#the-year) income and left over.
 
 ## How far through the month
 

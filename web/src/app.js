@@ -57,7 +57,7 @@
     rowEls: new Map(),
     privacy: false,
     chartMode: 'side',
-    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false, income: false },
+    jot: { expr: '', catId: null, note: '', date: C.localDateISO(), saving: false, showBills: false },
     actingAs: '', // who new spending is logged for, switched from the avatar on Quick add ('' = you)
     whoMenu: false,
     catSort: (function () { try { return localStorage.getItem('epoch.catSort') || 'plan'; } catch (e) { return 'plan'; } })(),
@@ -304,7 +304,7 @@
   /** Switches between Insights, Plan, Activity and Settings (saving any unsaved plan edits first). */
   async function setView(v) {
     if (state.view === 'plan' && v !== 'plan') await flushSave();
-    // "See all" on the extra income card is a one-off look: next time Activity shows everything again.
+    // The extra income line on Insights is a one-off look: next time Activity shows everything again.
     if (state.view === 'activity' && v !== 'activity' && state.filters.cat === C.INCOME_ID) state.filters.cat = '';
     state.view = v;
     document.querySelectorAll('.nav-item').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
@@ -402,7 +402,7 @@
     if (state.person) { personView(root, snap, state.person); return; }
 
     root.append(heroCard(snap));
-    if (snap.income.length) root.append(incomeCard(snap, ''));
+    if (snap.income.length) root.append(incomeRow(snap, ''));
     root.append(h('div', { class: 'grid-2 split' }, chartsCard(snap), attentionCard(snap)));
     if (persons.length >= 2) root.append(peopleCard(snap, persons));
 
@@ -525,7 +525,7 @@
         stat('Biggest purchase', 'up', biggest ? money(biggest.amountCents) : h('span', null, '—'), '', biggest ? (biggest.note || biggest.catName) : ''),
         stat('Most spent on', top ? top.icon : 'tag', h('span', null, top ? top.name : '—'), '', top ? (state.privacy ? '' : fmt(top.spent)) : ''),
         stat('Not included', 'pin', h('span', null, 'Fixed bills'), '', 'those are shared by the household'))));
-    if (snap.income.some((t) => t.author === name)) root.append(incomeCard(snap, name));
+    if (snap.income.some((t) => t.author === name)) root.append(incomeRow(snap, name));
     if (!p.count) return;
 
     const segs = p.categories.filter((c) => c.spent > 0).map((c) => ({ id: c.id, label: c.name, value: c.spent, color: c.color }));
@@ -551,24 +551,12 @@
       txs.slice(0, 8).map((t) => txRow(t))));
   }
 
-  /**
-   * Extra income this month: gifts, side jobs and anything else added as income. Only shown when there is
-   * some. name: '' for the household, or a person to show just what they received.
-   */
-  function incomeCard(snap, name) {
-    const list = snap.income.filter((t) => !name || t.author === name);
-    const extra = list.reduce((a, t) => a + t.amountCents, 0);
-    const planned = snap.totals.income;
-    const left = planned + snap.totals.extraIncome - snap.totals.spent;
-    const seeAll = () => { state.filters.cat = C.INCOME_ID; state.filters.author = name; state.filters.q = ''; setView('activity'); };
-    return h('div', { class: 'card', id: 'incomeCard' },
-      h('div', { class: 'card-head' }, h('h3', null, ic(C.INCOME_ICON, 16), name ? 'Extra income for ' + name : 'Extra income'), h('span', { class: 'spacer' }),
-        h('button', { class: 'btn ghost small', onclick: seeAll }, 'See all ' + list.length, ic('right', 14))),
-      h('div', { class: 'income-body' },
-        h('div', { class: 'income-stats' },
-          stat(name ? 'Received' : 'Came in', 'plus', moneyIn(extra), '', name || !planned ? 'in ' + snap.monthLabel : h('span', null, 'on top of ', money(planned), ' planned')),
-          !name && planned > 0 ? stat(left >= 0 ? 'Left over' + (snap.isCurrentMonth ? ' so far' : '') : 'Short', 'wallet', money(Math.abs(left)), left >= 0 ? 'good' : 'bad', 'all income minus spending') : null),
-        h('div', { class: 'income-list' }, list.slice(0, 4).map((t) => txRow(t)))));
+  /** One line with the month's extra income, shown only when there is some. Clicking it opens the entries in Activity. name: '' for everyone, or one person. */
+  function incomeRow(snap, name) {
+    const total = snap.income.reduce((a, t) => a + (!name || t.author === name ? t.amountCents : 0), 0);
+    return h('button', { type: 'button', class: 'card income-row', id: 'incomeRow',
+      onclick: () => { state.filters.cat = C.INCOME_ID; state.filters.author = name; state.filters.q = ''; setView('activity'); }
+    }, chip(C.INCOME_ICON, C.INCOME_COLOR), h('span', { class: 'nm' }, 'Extra income'), moneyIn(total), ic('right', 16));
   }
 
   /** The Insights top card for a month: spent against budget, the forecast and the comparison with last month. */
@@ -612,7 +600,7 @@
         compareStat(snap),
         t.unallocated < 0
           ? stat('Over-allocated', 'pie', money(-t.unallocated), 'bad', 'the plan spends more than you earn')
-          : stat('Planned income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
+          : stat('Income', 'piggy', money(t.income), '', t.unallocated > 0 ? fmt(t.unallocated) + ' not assigned yet' : 'all of it assigned')));
   }
 
   /** Everyday spending so far against the same point last month. */
@@ -858,7 +846,7 @@
         stat('Average month', 'calendar', y.avgMonthly !== null ? money(y.avgMonthly) : h('span', null, '—'), '',
           y.avgMonthly !== null ? 'over ' + plural(y.completeMonths, 'finished month') : 'once a month is finished'),
         stat('Biggest month', 'up', biggest ? money(biggest.spent) : h('span', null, '—'), '', biggest ? C.monthLabel(biggest.month) : ''),
-        stat('Income', 'piggy', money(t.income + t.extraIncome), '', t.extraIncome ? h('span', null, 'including ', money(t.extraIncome), ' extra')
+        stat('Income', 'piggy', money(t.income + t.extraIncome), '', t.extraIncome ? 'planned plus extra'
           : (t.income > 0 ? 'from this year’s plans' : 'no income in the plans')),
         t.income > 0
           ? stat(t.saved >= 0 ? 'Left over' : 'Short', 'wallet', money(Math.abs(t.saved)), t.saved >= 0 ? 'good' : 'bad', 'income minus spending')
@@ -879,7 +867,6 @@
         const d = m.budget - m.spent;
         parts.push(' of ', money(m.budget), ' · ', h('span', { class: d >= 0 ? 'good' : 'bad' }, money(Math.abs(d)), d >= 0 ? ' under' : ' over'));
       }
-      if (m.extraIncome) parts.push(' · ', moneyIn(m.extraIncome), ' extra income');
       if (m.state === 'current') parts.push(' (so far)');
       return parts;
     }
@@ -1034,7 +1021,7 @@
     const q = f.q.trim().toLowerCase();
     const list = all.filter((t) => (!f.cat || t.cat_id === f.cat) && (!f.author || t.author === f.author) &&
       (!q || (t.note || '').toLowerCase().includes(q) || t.catName.toLowerCase().includes(q)));
-    // Spending and income are never added together: the big number is spending, with income beside it.
+    // Totals are spending only. With nothing but income in the list (the Income filter), the top shows that instead.
     const sum = (l, income) => l.reduce((a, t) => a + (t.income === income ? t.amountCents : 0), 0);
     const total = sum(list, false), got = sum(list, true);
     const onlyIncome = list.length > 0 && list.every((t) => t.income);
@@ -1061,8 +1048,7 @@
           const dt = new Date(t.date + 'T12:00:00');
           const label = t.date === snap.today ? 'Today' : dt.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
           const day = list.filter((x) => x.date === t.date);
-          body.append(h('div', { class: 'tx-day' }, h('span', null, label), h('span', { class: 'day-sums' },
-            day.some((x) => x.income) ? moneyIn(sum(day, true)) : null, day.some((x) => !x.income) ? money(sum(day, false)) : null)));
+          body.append(h('div', { class: 'tx-day' }, h('span', null, label), day.some((x) => !x.income) ? money(sum(day, false)) : null));
           dayBox = h('div'); body.append(dayBox);
         }
         dayBox.append(txRow(t, true));
@@ -1071,7 +1057,6 @@
     root.append(h('div', { class: 'card' },
       h('div', { class: 'card-head' },
         h('div', { class: 'activity-total' }, onlyIncome ? moneyIn(got, 'big') : h('span', { class: 'big money' }, fmt(total)),
-          got && !onlyIncome ? h('span', { class: 'came-in' }, moneyIn(got), ' came in') : null,
           h('span', { class: 'muted' }, plural(list.length, 'transaction') + (list.length !== all.length ? ' (filtered)' : '') + ' in ' + snap.monthLabel))),
       h('div', { class: 'filters' }, search, catSel, people), body));
     if (focused) { const n = $('#activitySearch'); n.focus(); n.setSelectionRange(caret, caret); }
@@ -1731,17 +1716,13 @@
     j.replaceChildren(
       h('div', { class: 'jot-head' }, h('h3', null, ic('zap', 18), 'Quick add'), h('span', { class: 'spacer' }), h('div', { class: 'who-wrap', id: 'jotWho' })),
       h('div', { class: 'jot-display', id: 'jotDisplay', title: 'Type numbers and + − × ÷, Enter to save' },
-        h('div', { class: 'jot-top' },
-          h('div', { class: 'seg', id: 'jotKind', title: 'Income is money that came in, like a gift or a side job. It needs no category.' },
-            h('button', { type: 'button', id: 'jotExpense', onclick: () => setJotIncome(false) }, 'Expense'),
-            h('button', { type: 'button', id: 'jotIncome', onclick: () => setJotIncome(true) }, 'Income')),
-          h('div', { class: 'jot-expr', id: 'jotExpr' })),
+        h('div', { class: 'jot-expr', id: 'jotExpr' }),
         h('div', { class: 'jot-result', id: 'jotResult' }),
         h('div', { class: 'jot-cat-line', id: 'jotCatLine' })),
-      h('div', { class: 'jot-section' }, h('span', { id: 'jotSection' }, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
+      h('div', { class: 'jot-section' }, h('span', null, 'Category'), h('button', { class: 'link', id: 'jotBills', hidden: true })),
       h('div', { class: 'jot-cats', id: 'jotCats' }),
       h('div', { class: 'jot-row' },
-        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; if (state.jot.income) renderJotCats(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
+        h('input', { class: 'input', id: 'jotNote', placeholder: 'Note (optional)', maxlength: '200', value: state.jot.note, oninput: (e) => { state.jot.note = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); saveJot(); } } }),
         h('input', { class: 'input', id: 'jotDate', type: 'date', value: state.jot.date, oninput: (e) => { state.jot.date = e.target.value; } })),
       h('div', { class: 'keypad' },
         ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '.', '0', '⌫', '+', 'C', '(', ')', '00'].map((k) =>
@@ -1753,13 +1734,6 @@
     renderJotDisplay();
     renderJotCats();
     renderJotWho();
-  }
-
-  /** Switches Quick add between Expense and Income. The amount, note and date stay as they are. */
-  function setJotIncome(on) {
-    state.jot.income = on;
-    clearJotError();
-    renderJotDisplay(); renderJotCats();
   }
 
   /**
@@ -1802,9 +1776,7 @@
     const e = state.jot.expr;
     const v = C.evalExpression(e);
     const hasOp = /[+−×÷()]/.test(e.replace(/^−/, ''));
-    const income = state.jot.income;
-    $('#jotExpense').classList.toggle('active', !income);
-    $('#jotIncome').classList.toggle('active', income);
+    const income = state.jot.catId === C.INCOME_ID;
     $('#jotExpr').textContent = hasOp ? e : '';
     const res = $('#jotResult');
     res.className = 'jot-result num' + (!e || v === null ? ' dim' : '') + (v !== null && (v < 0) !== income ? ' refund' : '');
@@ -1813,7 +1785,7 @@
     const line = $('#jotCatLine');
     line.replaceChildren();
     if (income) {
-      line.append(chip(C.INCOME_ICON, C.INCOME_COLOR, 'sm'), 'Income', h('span', { class: 'left' }, '· no category needed'));
+      line.append(chip(C.INCOME_ICON, C.INCOME_COLOR, 'sm'), 'Income');
       $('#jotSaveLabel').textContent = 'Add income' + (state.actingAs ? ' for ' + state.actingAs : '');
       return;
     }
@@ -1832,14 +1804,12 @@
     const cats = snap.jotCategories;
     box.replaceChildren();
     const bills = $('#jotBills');
-    $('#jotSection').textContent = state.jot.income ? 'Where from? (optional)' : 'Category';
-    if (state.jot.income) { bills.hidden = true; renderJotSources(box); return; }
     if (!cats.length) {
       if (bills) bills.hidden = true;
       box.append(h('div', { class: 'jot-empty' }, 'No categories yet. ', h('button', { class: 'btn small', onclick: () => setView('plan') }, 'Make a plan')));
       return;
     }
-    if (state.jot.catId && !cats.some((c) => c.id === state.jot.catId)) state.jot.catId = null;
+    if (state.jot.catId && state.jot.catId !== C.INCOME_ID && !cats.some((c) => c.id === state.jot.catId)) state.jot.catId = null;
     // Everyday categories come first. Fixed bills are normally logged from Plan or Insights with one tap,
     // so they stay folded away here unless asked for (or one is already picked).
     const fixedIds = new Set(snap.plan ? snap.categories.filter((c) => c.fixed_recurring).map((c) => c.id) : []);
@@ -1860,24 +1830,14 @@
       const frac = v.effective > 0 ? Math.min(1, Math.max(0, v.spent / v.effective)) : (v.spent > 0 ? 1 : 0);
       return h('span', { class: 'mini' }, h('i', { class: v.remaining < 0 ? 'over' : '', style: { width: (frac * 100) + '%' } }));
     };
-    (open ? everyday.concat(fixed) : everyday).forEach((c) => {
+    // The Income tile sits with the categories but isn't one: it saves the entry as extra income.
+    const income = { id: C.INCOME_ID, name: 'Income', icon: C.INCOME_ICON, color: C.INCOME_COLOR };
+    (open ? everyday.concat(fixed) : everyday).concat(income).forEach((c) => {
       box.append(h('button', {
         class: 'jot-cat' + (state.jot.catId === c.id ? ' sel' : ''), style: { '--c': c.color }, title: c.name,
         onclick: () => { state.jot.catId = state.jot.catId === c.id ? null : c.id; clearJotError(); renderJotCats(); renderJotDisplay(); }
       }, chip(c.icon, c.color, 'sm'), h('span', { class: 'nm' }, c.name), usedBar(c.id)));
     });
-  }
-
-  /** With Income on: optional one-tap sources in place of the categories. Tapping one just fills in the note. */
-  function renderJotSources(box) {
-    const cur = C.incomeSource(state.jot.note);
-    C.INCOME_SOURCES.forEach((src) => {
-      const on = cur === src.label;
-      box.append(h('button', { type: 'button', class: 'jot-cat source' + (on ? ' sel' : ''), 'aria-pressed': String(on), style: { '--c': C.INCOME_COLOR },
-        onclick: () => { state.jot.note = C.toggleIncomeSource(state.jot.note, src.label); $('#jotNote').value = state.jot.note; renderJotCats(); }
-      }, chip(src.icon, C.INCOME_COLOR, 'sm'), h('span', { class: 'nm' }, src.label)));
-    });
-    box.append(h('p', { class: 'jot-note' }, 'Extra money on top of your planned income. It doesn’t change your budget, and shows up in Insights and Activity.'));
   }
 
   /** Handles one keypad key for Quick add, applying the typing rules (no two operators in a row, one decimal point per number, and so on). */
@@ -1924,12 +1884,12 @@
   /** Takes an error message ("Pick a category") down once the person does something about it. */
   function clearJotError() { if ($('#jotFlash').classList.contains('err')) jotFlash(''); }
 
-  /** Saves what's in Quick add as a new expense, refund or income. Afterwards Quick add goes back to Expense. */
+  /** Saves what's in Quick add as a new expense, refund or income. */
   async function saveJot() {
     if (state.jot.saving) return;
     const v = C.evalExpression(state.jot.expr);
     if (v === null || C.toCents(v) === 0) { jotFlash('Enter an amount', true); return; }
-    const income = state.jot.income;
+    const income = state.jot.catId === C.INCOME_ID;
     if (income && v < 0) { jotFlash('Income has to be more than zero', true); return; }
     const cat = income ? null : state.snap && state.snap.jotCategories.find((c) => c.id === state.jot.catId);
     if (!income && !cat) { jotFlash('Pick a category', true); return; }
@@ -1947,7 +1907,7 @@
       jotFlash('Added ' + amount + (income ? 'income' : 'to ' + cat.name) + (who ? ' for ' + who : '') + (res.month !== state.month ? ' (' + C.monthLabel(res.month) + ')' : ''), false, res.undo);
       state.jot.expr = ''; state.jot.note = ''; state.jot.catId = null; state.jot.date = C.localDateISO();
       $('#jotNote').value = ''; $('#jotDate').value = state.jot.date;
-      setJotIncome(false); // clears the display right away, before the folder is read again
+      renderJotDisplay(); renderJotCats(); // clears the display right away, before the folder is read again
       await reload();
       renderJotDisplay();
     } catch (e) {

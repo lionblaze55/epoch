@@ -211,13 +211,6 @@ icon Car loan card
 icon Random tag
 icon HOA fees home
 icon Cell phone phone
-source '' + Gift = 'Gift' was ''
-source 'from Grandma' + Gift = 'Gift from Grandma' was ''
-source 'Gift from Grandma' + Bonus = 'Bonus from Grandma' was 'Gift'
-source 'gift, Bob' + Gift = 'Bob' was 'Gift'
-source 'Gifted' + Gift = 'Gift Gifted' was ''
-source 'Side job' + Side job = '' was 'Side job'
-source ' x ' + Cash back = 'Cash back x' was ''
 ts 2026-12-14T14:22:00Z 1797258120000
 ts 2026-12-14T14:22:00.5+02:00 1797250920500
 ts nope 0

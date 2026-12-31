@@ -191,8 +191,7 @@ private fun YearHero(y: YearView, privacy: Boolean) {
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val extra = if (privacy) "$•••" else fmt(t.extraIncome)
-            StatBox("Income", "piggy", Modifier.weight(1f), sub = if (t.extraIncome != 0L) "including $extra extra" else if (t.income > 0) "from this year's plans" else "no income in the plans") {
+            StatBox("Income", "piggy", Modifier.weight(1f), sub = if (t.extraIncome != 0L) "planned plus extra" else if (t.income > 0) "from this year's plans" else "no income in the plans") {
                 MoneyText(t.income + t.extraIncome, privacy, style = MaterialTheme.typography.titleLarge)
             }
             if (t.income > 0) {
@@ -281,7 +280,6 @@ private fun describeMonth(m: MonthSummary, privacy: Boolean): String {
                 val d = m.budget - m.spent
                 append(" of ${f(m.budget)}, ${f(kotlin.math.abs(d))} ${if (d >= 0) "under" else "over"}")
             }
-            if (m.extraIncome != 0L) append(", ${f(m.extraIncome)} extra income")
             if (m.state == "current") append(" (so far)")
             append(". Tap again to open it.")
         }

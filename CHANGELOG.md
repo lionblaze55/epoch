@@ -5,7 +5,7 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 ## [Unreleased]
 
 ### Added
-- **Extra income.** Gifts, side jobs and other money that comes in now have their own place: tap **Income** on the Add screen, type the amount, done. There's no category to pick. One-tap suggestions (Gift, Side job, Bonus and so on) fill in the note if you want one. It never counts as spending or changes your budget. Insights shows what came in and what's left over, for the month, the year and each person, and Activity lists it in green with its own filter. Undo, editing, moving between months and backups all work with it.
+- **Extra income.** For a gift, a side job or other money that comes in, type the amount and tap the new **Income** tile. No category, and it doesn't count as spending or change your budget. Insights shows the month's total, and Activity lists the entries in green.
 - Spreadsheet exports include extra income: a last column, **Income**, in the transactions file, and an **Extra income** row in the year summary.
 
 ### Changed

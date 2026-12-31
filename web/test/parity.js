@@ -117,8 +117,6 @@ function dump(dir, todayStr, months) {
   });
   ['Groceries', 'Mortgage', 'Household', 'Credit card', 'Education', 'Holiday gifts', 'Car insurance', 'Personal care', 'Pets', 'Kids', 'Student loan', 'Textbooks', 'Classic car', 'Car loan', 'Random', 'HOA fees', 'Cell phone']
     .forEach((n) => line(`icon ${n} ${C.guessIcon(n)}`));
-  [['', 'Gift'], ['from Grandma', 'Gift'], ['Gift from Grandma', 'Bonus'], ['gift, Bob', 'Gift'], ['Gifted', 'Gift'], ['Side job', 'Side job'], [' x ', 'Cash back']]
-    .forEach(([n, l]) => line(`source '${n}' + ${l} = '${C.toggleIncomeSource(n, l)}' was '${C.incomeSource(n)}'`));
   ['2026-12-14T14:22:00Z', '2026-12-14T14:22:00.5+02:00', 'nope', '2026-12-14T24:00:00Z'].forEach((s) => line(`ts ${s} ${C.tsMillis(s)}`));
   return out;
 }

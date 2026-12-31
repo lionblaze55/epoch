@@ -404,7 +404,7 @@ class BudgetViewModel @JvmOverloads constructor(
     /** Switches tab, saving any unsaved plan edits first. */
     fun selectTab(tab: Tab) {
         if (_state.value.tab == Tab.PLAN && tab != Tab.PLAN) viewModelScope.launch { flushSave() }
-        // "See all" on the extra income card is a one-off look: next time Activity shows everything again.
+        // The extra income line on Insights is a one-off look: next time Activity shows everything again.
         if (_state.value.tab == Tab.ACTIVITY && tab != Tab.ACTIVITY && _state.value.activityCat == Ledger.INCOME_ID) setActivityCat("")
         _state.update { it.copy(tab = tab) }
         if (tab == Tab.SETTINGS) loadDevices()
@@ -576,7 +576,7 @@ class BudgetViewModel @JvmOverloads constructor(
     /** Sets the category filter on Activity ("" for all, Ledger.INCOME_ID for extra income). */
     fun setActivityCat(id: String) = _state.update { it.copy(activityCat = id) }
 
-    /** "See all" on Insights' extra income card: opens Activity showing only income, for one person or everyone (""). */
+    /** The extra income line on Insights: opens Activity showing only income, for one person or everyone (""). */
     fun showIncome(person: String) {
         _state.update { it.copy(activityCat = Ledger.INCOME_ID, activityPerson = person) }
         selectTab(Tab.ACTIVITY)

@@ -581,9 +581,6 @@ class WalkthroughTest {
         compose.onNodeWithText("Groceries").assertIsDisplayed()
         compose.onNodeWithText("Household").assertIsDisplayed() // first tile of the second row
         shot("19e-add-small-phone")
-        tap("Income")
-        tapKeys("1250.75+20")
-        shot("19f-add-income-small-phone")
     }
 
     /** Extra income (a gift, a side job): no category, never spending, shown in Insights, Activity and the year. */
@@ -594,19 +591,15 @@ class WalkthroughTest {
         fun spending() = Triple(view().totals.spent, view().transactions.size, view().forecast)
         val t0 = spending()
 
-        // Income replaces the categories with optional sources; a source goes in front of what's typed.
+        // Income is a tile next to the categories.
         tap("Income")
-        compose.onNodeWithText("Groceries").assertDoesNotExist()
-        shot("19b-add-income-empty")
         tap("−"); tapKeys("5")
         tap("Add income")
         compose.onNodeWithText("Income has to be more than zero").assertExists()
         repeat(2) { compose.onNodeWithContentDescription("Backspace (hold to clear)").performClick() }
         compose.onNodeWithText("Income has to be more than zero").assertDoesNotExist() // gone once the amount changes
         tapKeys("150")
-        compose.onNodeWithTag("jot-note").performTextReplacement("from Grandma")
-        compose.onNodeWithTag("source-Gift").performClick()
-        compose.onNodeWithText("Gift from Grandma").assertExists()
+        compose.onNodeWithTag("jot-note").performTextReplacement("Gift from Grandma")
         shot("19c-add-income")
         tap("Add income")
         waitFor("income added") { view().totals.extraIncome == 15000L }
@@ -620,21 +613,20 @@ class WalkthroughTest {
         tapKeys("40")
         tap("Add income")
         waitFor("second added") { view().totals.extraIncome == 19000L }
-        shot("19d-add-income-saved")
         compose.onNodeWithTag("jot-undo").performClick()
         waitFor("second undone") { view().totals.extraIncome == 15000L }
         settle()
 
-        // Insights shows it as its own card, and "See all" opens just the income.
+        // Insights shows it as one line, which opens just the income.
         nav("Insights")
         list().performScrollToKey("income")
         shot("28-insights-extra-income")
-        compose.onNodeWithTag("income-all").performClick()
+        compose.onNodeWithTag("income-row").performClick()
         compose.onNodeWithText("1 transaction (filtered)").assertExists()
         shot("55-activity-income-only")
         nav("Insights")
         nav("Activity")
-        compose.onNodeWithTag("came-in").assertExists()
+        compose.onNodeWithText("Gift from Grandma").assertExists()
         shot("56-activity-with-income")
 
         // Editing offers no category; moving it to another month and back keeps it income.

@@ -124,11 +124,6 @@
   const INCOME_ID = '__income__';
   const INCOME_COLOR = '#34D399';
   const INCOME_ICON = 'piggy';
-  /** One-tap suggestions for where extra income came from. They only fill in the note, so they're optional. */
-  const INCOME_SOURCES = [
-    { label: 'Gift', icon: 'gift' }, { label: 'Side job', icon: 'work' }, { label: 'Bonus', icon: 'sparkles' },
-    { label: 'Sold item', icon: 'tag' }, { label: 'Cash back', icon: 'card' }, { label: 'Tax refund', icon: 'bank' }
-  ];
 
   // ───────────────────────── file names ─────────────────────────
   function isConflictFile(name) { return name.indexOf('.sync-conflict-') !== -1; }
@@ -569,26 +564,6 @@
     if (o.logged_by && o.logged_by !== ev.author) ev.logged_by = o.logged_by;
     return ev;
   }
-  /** Which one-tap source a note starts with ("Gift from Grandma" → "Gift"), or '' if none. */
-  function incomeSource(note) {
-    const n = String(note || '').toLowerCase();
-    const hit = INCOME_SOURCES.find(function (s) {
-      const l = s.label.toLowerCase();
-      return n.indexOf(l) === 0 && !/[a-z0-9]/.test(n.charAt(l.length));
-    });
-    return hit ? hit.label : '';
-  }
-  /**
-   * The note after tapping a source: it goes in front of anything typed, replaces another source, and comes
-   * off again if it was already there. What the person typed is never lost.
-   */
-  function toggleIncomeSource(note, label) {
-    const text = String(note || '');
-    const cur = incomeSource(text);
-    const tail = cur ? text.slice(cur.length) : (text.trim() ? ' ' + text.trim() : '');
-    return (cur === label ? tail.replace(/^[\s,:-]+/, '') : label + tail).slice(0, 200);
-  }
-
   /** Builds an "income" event: extra money coming in, such as a gift. Like "add", but with no category. `author` is who received it. */
   function makeIncomeEvent(o) {
     const ev = {
@@ -1323,7 +1298,7 @@
     ICON_KEYS: ICON_KEYS, guessIcon: guessIcon, resolveIcon: resolveIcon,
     UNCATEGORIZED_ID: UNCATEGORIZED_ID, UNCATEGORIZED_COLOR: UNCATEGORIZED_COLOR,
     INCOME_ID: INCOME_ID, INCOME_COLOR: INCOME_COLOR, INCOME_ICON: INCOME_ICON,
-    INCOME_SOURCES: INCOME_SOURCES, incomeSource: incomeSource, toggleIncomeSource: toggleIncomeSource, monthEntries: monthEntries,
+    monthEntries: monthEntries,
     UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
     INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan,
     isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,

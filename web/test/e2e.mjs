@@ -401,42 +401,39 @@ try {
   // ── Extra income: no category, never counted as spending, shown in Insights and Activity ──
   const extra = (m) => repoMod.loadMonthView(FOLDER, m || '2026-12', TODAY).totals.extraIncome;
   await page.click('.nav-item[data-view="insights"]');
-  if (await page.locator('#incomeCard').count()) throw new Error('No income yet, so no card');
-  await page.click('#jotIncome');
-  if (await page.locator('.jot-cat:has-text("Groceries")').count()) throw new Error('Income must not offer categories');
+  if (await page.locator('#incomeRow').count()) throw new Error('No income yet, so no line');
+  await page.click('.jot-cat:has-text("Income")');
   await page.click('.month-label');
   await page.keyboard.type('-5');
   await page.click('#jotSave');
   await page.waitForSelector('#jotFlash:has-text("more than zero")');
   await page.keyboard.press('Escape');
   await page.keyboard.type('150');
-  await page.fill('#jotNote', 'from Grandma');
-  await page.click('.jot-cat.source:has-text("Gift")');
-  if (await page.inputValue('#jotNote') !== 'Gift from Grandma') throw new Error('source note: ' + await page.inputValue('#jotNote'));
+  await page.fill('#jotNote', 'Gift from Grandma');
   await shot(page, '27-quickadd-income');
   await page.click('#jotSave');
   await page.waitForSelector('#jotFlash:has-text("Added $150.00 income")');
-  if (!(await page.locator('#jotExpense.active').count())) throw new Error('Quick add should go back to Expense');
-  await page.waitForSelector('#incomeCard .tx:has-text("Gift from Grandma")');
+  if (await page.locator('.jot-cat.sel').count()) throw new Error('Income should not stay picked');
+  await page.waitForSelector('#incomeRow:has-text("$150.00")');
   // A second one with no note at all, and undo.
-  await page.click('#jotIncome');
+  await page.click('.jot-cat:has-text("Income")');
   await page.click('.month-label');
   await page.keyboard.type('40');
   await page.click('#jotSave');
-  await page.waitForSelector('#incomeCard .tx:has-text("No note")');
+  await page.waitForSelector('#incomeRow:has-text("$190.00")');
   if (extra() !== 19000 || dec() !== t0) throw new Error('income: ' + extra() + ', spending ' + t0 + ' → ' + dec());
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, '12d-insights-extra-income', { height: 1300 });
   await page.click('#jotUndo');
-  await page.waitForSelector('#incomeCard .tx:has-text("No note")', { state: 'detached' });
+  await page.waitForSelector('#incomeRow:has-text("$150.00")');
   if (extra() !== 15000) throw new Error('undo income: ' + extra());
-  // Activity: beside spending, and on its own through "See all".
-  await page.click('#incomeCard button:has-text("See all")');
+  // Activity: beside spending, and on its own from the line on Insights.
+  await page.click('#incomeRow');
   await page.waitForSelector('#view-activity .tx');
-  if (await page.locator('#view-activity .tx').count() !== 1) throw new Error('See all should show only income');
+  if (await page.locator('#view-activity .tx').count() !== 1) throw new Error('The line should open only income');
   await shot(page, '53a-activity-income-only');
   await page.selectOption('#view-activity .filters select', '');
-  await page.waitForSelector('#view-activity .came-in');
+  await page.waitForSelector('#view-activity .tx >> nth=1');
   await shot(page, '53b-activity-with-income');
   // Editing: no category, and moving it to another month and back keeps it income.
   await page.locator('#view-activity .tx:has-text("Gift from Grandma")').hover();
@@ -460,7 +457,7 @@ try {
   await page.waitForSelector('#view-activity .tx:has-text("Gift from Grandma")');
   await page.click('.nav-item[data-view="insights"]');
   await page.click('#modeYear');
-  await page.waitForSelector('#yearHero:has-text("extra")');
+  await page.waitForSelector('#yearHero:has-text("planned plus extra")');
   await shot(page, '16e-insights-year-extra-income');
   await page.click('#modeMonth');
   console.log('income: added, undone, moved, deleted and restored; spending unchanged', dec());

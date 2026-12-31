@@ -39,19 +39,9 @@ Start the amount with the **−** key (for example `−24.99`) and the button ch
 
 ## Extra income
 
-For money that comes in on top of your usual pay, like a gift, a side job or something you sold, tap **Income** next to the amount. Type the amount and tap **Add income**. There's no category to pick.
+For a gift, a side job or anything else on top of your usual pay: type the amount, tap **Income** (the last tile) and save. A note is optional.
 
-If you want to remember where it came from, tap **Gift**, **Side job**, **Bonus**, **Sold item**, **Cash back** or **Tax refund**, or write your own note. These only fill in the note, so you can skip them. If you've typed "from Grandma" and tap Gift, the note becomes "Gift from Grandma".
-
-After saving, the switch goes back to **Expense**, ready for the next purchase.
-
-Good to know:
-
-- It isn't counted as spending and doesn't change your budget, what's left in any category or the forecast. If you want to spend some of it, raise a category on the Plan tab.
-- It shows on [Insights](Insights.md#extra-income) and in [Activity](Activity.md), and counts toward what's left over for the month and the year.
-- Your regular pay belongs in the plan ([Planning a month](Planning-a-Month.md)), not here, or it would be counted twice.
-- Got money back for something you bought? Use a [refund](#refunds) instead, so the category gets its money back.
-- If someone else received it, switch to them from the avatar first, the same as for spending.
+It isn't spending and doesn't change your budget. It shows on [Insights](Insights.md#extra-income) and in [Activity](Activity.md). Your regular pay goes in the [plan](Planning-a-Month.md), not here.
 
 ## In the browser
 
