@@ -47,6 +47,17 @@ You only touch the plan when something changes. Open the month, change what you 
 
 A month that's still using an earlier plan says so at the top of the Plan tab ("Using your plan from November"). For example, if your plan last changed in October, then November, December and January all use October's plan. If you raise the groceries amount while looking at January, January and every month after it use the new amount, and November and December stay as they were.
 
+### Missing categories
+
+Once a month has its own version of the plan, it doesn't pick up categories you add to an earlier month afterwards. This can happen if someone changes January's plan early and then adds a category to December.
+
+When that happens, the top of the Plan tab lists the categories that last month has and this month doesn't:
+
+- **Add them** brings them in exactly as they were, with their amounts, icons and switches. Rollover and history stay connected.
+- **Leave out** keeps them out of this month, and Epoch won't ask about them again.
+
+A category you remove yourself isn't offered back. Don't make a missing category again by hand: Epoch would treat it as a new one, without the old one's rollover or history.
+
 Use the arrows next to the month name to move between months, including months ahead. Tap the month name to jump back to the current month.
 
 The very first time, before there's any plan, the Plan tab offers **Starter categories** (a common household set to adjust) or a **Blank plan**.

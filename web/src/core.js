@@ -342,11 +342,16 @@
         fixed_recurring: c.fixed_recurring === true
       });
     }
+    // Categories taken out of this month on purpose, so they aren't offered back (see missingCategories).
+    const removed = (Array.isArray(raw.removed) ? raw.removed : []).filter(function (id, k, all) {
+      return typeof id === 'string' && id && !seen[id] && all.indexOf(id) === k;
+    });
     return {
       month: isValidMonth(raw.month) ? raw.month : month,
       incomeCents: Math.max(0, toCents(raw.income)),
       updated_at: str(raw.updated_at, ''),
-      categories: cats
+      categories: cats,
+      removed: removed
     };
   }
 
@@ -376,6 +381,10 @@
         lines.push('    }' + (idx < plan.categories.length - 1 ? ',' : ''));
       });
       lines.push('  ]');
+    }
+    if (plan.removed && plan.removed.length) {
+      lines[lines.length - 1] += ',';
+      lines.push('  "removed": [' + plan.removed.map(jsonString).join(', ') + ']');
     }
     lines.push('}');
     return lines.join('\n') + '\n';
@@ -417,7 +426,7 @@
 
   /** An empty plan for a month, stamped with the current time. */
   function newPlan(month, categories, incomeCents, now) {
-    return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [] };
+    return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [], removed: [] };
   }
 
   // ───────────────────────── events ─────────────────────────
@@ -621,8 +630,20 @@
   function inheritPlan(src, month) {
     return {
       month: month, incomeCents: src.incomeCents, updatedAt: src.updatedAt,
-      categories: src.categories.map(function (c) { return Object.assign({}, c); })
+      categories: src.categories.map(function (c) { return Object.assign({}, c); }), removed: []
     };
+  }
+
+  /**
+   * Categories in `earlier` (a list, normally last month's) that `plan` doesn't have. A month with its own
+   * plan doesn't pick up categories added to the month before it, so the Plan screen offers them. Leaves
+   * out any removed on purpose, and any whose name is already in the plan (added again by hand).
+   */
+  function missingCategories(plan, earlier) {
+    const key = function (c) { return c.name.trim().toLowerCase(); };
+    const ids = new Set(plan.categories.map(function (c) { return c.id; }).concat(plan.removed || []));
+    const names = new Set(plan.categories.map(key));
+    return earlier.filter(function (c) { return !ids.has(c.id) && !names.has(key(c)); });
   }
 
   /**
@@ -860,6 +881,10 @@
     categories.forEach(function (c) { c.prevSpent = prevByCat.get(c.id) || 0; });
     const compare = { has: prevAny && cutoffDay > 0, current: curEveryday, previous: prevTotal, day: cutoffDay };
 
+    // Only this month and later ones: an old month without a newer category is just history.
+    const lastMonth = cur.planSource === month && month >= localMonth(now) ? resolvePlan(shiftMonth(month, -1)) : null;
+    const missing = lastMonth ? missingCategories(cur.plan, lastMonth.plan.categories) : [];
+
     const plannedIncome = cur.plan ? cur.plan.incomeCents : 0;
     return {
       month: month,
@@ -871,6 +896,7 @@
       planError: cur.planError,
       planInherited: !!cur.plan && cur.planSource !== month,
       planSourceMonth: cur.planSource,
+      missing: missing,
       jotCategories: jotCategories,
       jotSourceMonth: jotSource,
       categories: categories,
@@ -1300,7 +1326,7 @@
     INCOME_ID: INCOME_ID, INCOME_COLOR: INCOME_COLOR, INCOME_ICON: INCOME_ICON,
     monthEntries: monthEntries,
     UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
-    INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan,
+    INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan, missingCategories: missingCategories,
     isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,
     planFileName: planFileName, txFileName: txFileName, sanitizeDeviceId: sanitizeDeviceId,
     isValidMonth: isValidMonth, isValidDate: isValidDate, daysInMonth: daysInMonth,

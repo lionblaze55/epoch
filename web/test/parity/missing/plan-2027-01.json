@@ -1,0 +1,10 @@
+{
+  "month": "2027-01",
+  "income": 6000,
+  "updated_at": "2026-12-20T10:00:00.000Z",
+  "categories": [
+    { "id": "cat_housing", "name": "Mortgage", "color": "#7C8CFF", "allocated": 2100, "rollover": false, "fixed_recurring": true },
+    { "id": "cat_dining_new", "name": " dining OUT", "color": "#F472B6", "allocated": 250, "rollover": false, "fixed_recurring": false }
+  ],
+  "removed": ["cat_kids"]
+}

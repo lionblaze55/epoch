@@ -425,7 +425,8 @@
         categories: (plan.categories || []).map((c) => ({
           id: c.id, name: c.name, color: c.color, icon: c.icon || '', allocated: (Number(c.allocatedCents) || 0) / 100,
           rollover: !!c.rollover, fixed_recurring: !!c.fixed_recurring
-        }))
+        })),
+        removed: plan.removed || []
       };
       const normalized = C.normalizePlan(raw, plan.month);
       normalized.updated_at = C.nowTs();

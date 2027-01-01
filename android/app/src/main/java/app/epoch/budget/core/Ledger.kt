@@ -65,6 +65,8 @@ data class Plan(
     val incomeCents: Long,
     val updatedAt: String,
     val categories: List<Category>,
+    /** Ids of categories taken out of this month on purpose, so they aren't offered back (see [Ledger.missingCategories]). */
+    val removed: List<String> = emptyList(),
 )
 
 /** One readable line from a device log, with the file and line number it came from (used for ordering). */
@@ -197,6 +199,8 @@ data class MonthView(
     val planInherited: Boolean = false,
     /** The month whose plan file is in effect (this month, or the one it carries forward from). */
     val planSourceMonth: String? = null,
+    /** Last month's categories that this month's own plan doesn't have; see [Ledger.missingCategories]. */
+    val missing: List<Category> = emptyList(),
     val forecast: Forecast = Forecast("none", 0, 0, 0),
     /** Everyone who logged anything this month or in the two before it. */
     val people: List<String> = emptyList(),
@@ -624,12 +628,17 @@ object Ledger {
                 )
             }
         }
+        val gone = ArrayList<String>()
+        (raw.opt("removed") as? JSONArray)?.let { a ->
+            for (k in 0 until a.length()) (a.opt(k) as? String)?.let { if (it.isNotEmpty() && it !in seen && it !in gone) gone += it }
+        }
         val m = str(raw, "month")
         return Plan(
             month = if (isValidMonth(m)) m!! else month,
             incomeCents = maxOf(0L, toCents(numberish(raw.opt("income")))),
             updatedAt = str(raw, "updated_at") ?: "",
             categories = cats,
+            removed = gone,
         )
     }
 
@@ -676,6 +685,10 @@ object Ledger {
                 l += "    }" + if (idx < plan.categories.size - 1) "," else ""
             }
             l += "  ]"
+        }
+        if (plan.removed.isNotEmpty()) {
+            l[l.size - 1] += ","
+            l += "  \"removed\": [${plan.removed.joinToString(", ") { jsonString(it) }}]"
         }
         l += "}"
         return l.joinToString("\n") + "\n"
@@ -911,7 +924,19 @@ object Ledger {
     )
 
     /** A copy of a plan, used as-is for a later month that has no plan of its own. */
-    fun inheritPlan(src: Plan, month: String): Plan = src.copy(month = month)
+    fun inheritPlan(src: Plan, month: String): Plan = src.copy(month = month, removed = emptyList())
+
+    /**
+     * Categories in [earlier] (normally last month's) that [plan] doesn't have. A month with its own plan
+     * doesn't pick up categories added to the month before it, so the Plan screen offers them. Leaves out
+     * any removed on purpose, and any whose name is already in the plan (added again by hand).
+     */
+    fun missingCategories(plan: Plan, earlier: List<Category>): List<Category> {
+        fun key(c: Category) = c.name.trim().lowercase(Locale.ROOT)
+        val ids = plan.categories.map { it.id }.toSet() + plan.removed
+        val names = plan.categories.map { key(it) }.toSet()
+        return earlier.filter { it.id !in ids && key(it) !in names }
+    }
 
     /** A category's numbers for one month while carry-overs are being worked out. */
     private data class Envelope(val allocated: Long, val carry: Long, val effective: Long, val spent: Long)
@@ -1124,6 +1149,10 @@ object Ledger {
         for (i in categories.indices) categories[i] = categories[i].copy(prevSpent = prevByCat[categories[i].id] ?: 0L)
         val compare = Compare(prevAny && cutoffDay > 0, curEveryday, prevTotal, cutoffDay)
 
+        // Only this month and later ones: an old month without a newer category is just history.
+        val lastMonth = if (cur.plan != null && cur.planSource == month && month >= localMonth(today)) resolvePlan(shiftMonth(month, -1)) else null
+        val missing = if (cur.plan != null && lastMonth != null) missingCategories(cur.plan, lastMonth.first.categories) else emptyList()
+
         val plannedIncome = cur.plan?.incomeCents ?: 0L
         return MonthView(
             month = month,
@@ -1147,6 +1176,7 @@ object Ledger {
             files = cur.files,
             planInherited = cur.plan != null && cur.planSource != month,
             planSourceMonth = cur.planSource,
+            missing = missing,
             forecast = forecast,
             people = people,
             byPerson = byPerson,

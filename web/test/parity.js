@@ -41,6 +41,7 @@ const CASES = [
   { name: 'gap-in-plans', dirs: ['parity/gap-in-plans'], today: '2026-12-16', months: ['2026-09', '2026-12'] },
   { name: 'people', dirs: ['parity/people'], today: '2026-12-16', months: ['2026-10', '2026-11', '2026-12'] },
   { name: 'income', dirs: ['parity/people', 'parity/income'], today: '2026-12-16', months: ['2026-08', '2026-11', '2026-12'] },
+  { name: 'missing-categories', dirs: ['fixture', 'parity/missing'], today: '2027-01-01', months: ['2026-12', '2027-01', '2027-02'] },
   { name: 'full-year', dirs: ['parity/full-year'], today: '2026-12-16', months: ['2025-12', '2026-01', '2026-06', '2026-12'] },
   { name: 'full-year-in-march', dirs: ['parity/full-year'], today: '2026-03-02', months: ['2026-01', '2026-03'] },
   { name: 'full-year-next-january', dirs: ['parity/full-year'], today: '2027-01-05', months: ['2026-12', '2027-01'] },
@@ -69,6 +70,7 @@ function dump(dir, todayStr, months) {
   for (const m of months) {
     const v = repo.loadMonthView(dir, m, now);
     line(`month=${v.month} elapsed=${v.elapsed.toFixed(6)} malformed=${v.warnings.malformedLines} partial=${v.warnings.partialTail} jot=${v.jotSourceMonth} inh=${v.planInherited} src=${v.planSourceMonth} fc=${v.forecast.state}/${v.forecast.projected}/${v.forecast.budget}/${v.forecast.diff}`);
+    if (v.missing.length) line(`missing ${v.missing.map((c) => c.id + ':' + c.name + ':' + c.allocatedCents).join('|')}`);
     const t = v.totals;
     line(`totals=${t.income},${t.allocated},${t.unallocated},${t.effective},${t.spent} uncat=${v.uncategorizedSpent} extra=${t.extraIncome}`);
     v.categories.forEach((c) => line(`cat ${c.id} a=${c.allocated} c=${c.carry} e=${c.effective} s=${c.spent} st=${c.status} fx=${c.fixedStamped} ic=${c.icon} pj=${c.projected}`));
@@ -108,6 +110,7 @@ function dump(dir, todayStr, months) {
   line(C.serializeEvent(C.makeIncomeEvent({ id: 'ID', ts: '2026-12-01T00:00:00.000Z', date: '2026-12-01', device: 'linux-x', author: 'Sam', logged_by: 'Me', amountCents: 5000, note: 'Gift' })));
   line(C.serializeEvent(C.makeEditEvent({ target_id: 'T', device: 'dev', amountCents: 90000, note: 'n', ts: '2026-12-01T00:00:00.000Z' })).replace(/"id":"[^"]+"/, '"id":"X"'));
   out += C.serializePlan(C.normalizePlan(JSON.parse(read('plan-2026-12.json')), '2026-12'));
+  out += C.serializePlan(C.normalizePlan({ month: '2027-01', income: 1, categories: [{ id: 'a', name: 'A', allocated: 2 }], removed: ['x', 'a', 'x', 5, '', 'y"'] }, '2027-01'));
   out += C.serializePlan(Object.assign(C.newPlan('2027-02', C.starterCategories(), 650000), { updated_at: 'X' }));
 
   // The keypad calculator, icon guessing and timestamp parsing.

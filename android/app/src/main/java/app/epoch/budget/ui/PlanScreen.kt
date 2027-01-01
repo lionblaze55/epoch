@@ -103,6 +103,12 @@ fun PlanScreen(state: UiState, vm: BudgetViewModel) {
         if (view.planInherited && view.planSourceMonth != null) {
             item(key = "inherited") { InheritedNote(view.planSourceMonth, view.monthLabel) }
         }
+        val missing = Ledger.missingCategories(d, view.missing)
+        if (missing.isNotEmpty()) {
+            item(key = "missing") {
+                MissingNote(missing.map { it.name }, view.month, onAdd = { vm.addMissing(missing) }, onLeave = { vm.leaveOutMissing(missing) })
+            }
+        }
         item(key = "pie") { PieCard(d, state.privacy, selected, vm) { selected = it } }
         item(key = "head") {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -425,6 +431,29 @@ fun LookDialog(cat: Category, onDismiss: () -> Unit, onChange: (color: String, i
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = { onChange(cat.color, "") }) { Text("Auto icon", color = EpochColors.Muted) } },
     )
+}
+
+/** Shown when last month has categories this month's own plan doesn't, with a button to bring them in. */
+@Composable
+private fun MissingNote(names: List<String>, month: String, onAdd: () -> Unit, onLeave: () -> Unit) {
+    val last = Ledger.monthLabel(Ledger.prevMonth(month)).substringBefore(' ')
+    val now = Ledger.monthLabel(month).substringBefore(' ')
+    val one = names.size == 1
+    Column(
+        Modifier.fillMaxWidth().testTag("plan-missing").clip(RoundedCornerShape(14.dp))
+            .background(EpochColors.Amber.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Text(
+            if (one) "1 category from $last isn't in $now" else "${names.size} categories from $last aren't in $now",
+            fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        )
+        Text(names.joinToString(", "), Modifier.padding(top = 2.dp, bottom = 8.dp), color = EpochColors.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SoftButton(if (one) "Add it" else "Add them", icon = "plus") { onAdd() }
+            Spacer(Modifier.width(6.dp))
+            TextButton(onClick = onLeave) { Text("Leave out", color = EpochColors.Muted) }
+        }
+    }
 }
 
 /** Explains a month that runs on an earlier month's plan, which is how new months work. */

@@ -4,6 +4,9 @@ All notable changes to Epoch. Each release's section becomes its release notes o
 
 ## [Unreleased]
 
+### Added
+- **Missing categories are easy to bring back.** If a month already has its own version of the plan, categories you add to the month before don't reach it. The Plan tab now lists the ones that are missing. **Add them** brings them in exactly as they were, with their amounts, rollover and history. **Leave out** keeps them out of that month. Categories you remove yourself aren't offered back.
+
 ## [1.6.0] - 2026-12-31
 
 ### Added

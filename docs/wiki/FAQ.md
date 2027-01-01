@@ -42,6 +42,9 @@ For a few seconds, yes: the message after a delete (or an add or edit) has an Un
 **Can I get my spending into a spreadsheet?**
 Yes. Settings → Export saves a month, a year, or everything as a CSV file that opens in Excel, Google Sheets or Numbers. There's also a year summary with a column per month. See [Exporting to a spreadsheet](Exporting.md).
 
+**Some of my categories are missing this month. Where did they go?**
+This month has its own version of the plan, made before you added them to last month's. Open the Plan tab and tap **Add them**. See [Missing categories](Planning-a-Month.md#missing-categories).
+
 **I got a gift or did a side job. Where does it go?**
 Tap **Income** on the Add tab. It needs no category, isn't counted as spending, and shows on Insights. See [Extra income](Adding-Expenses.md#extra-income).
 

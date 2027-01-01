@@ -260,7 +260,7 @@
 
   // ───────────────────────── loading ─────────────────────────
   const isDirty = () => state.draftVersion !== state.savedVersion;
-  const planKey = (p) => (p ? JSON.stringify({ m: p.month, i: p.incomeCents, c: p.categories }) : null);
+  const planKey = (p) => (p ? JSON.stringify({ m: p.month, i: p.incomeCents, c: p.categories, r: p.removed }) : null);
 
   /** Reads the month from the folder again and redraws. Called after every save, when the store reports a change, and when the tab becomes visible. */
   async function reload() {
@@ -1084,6 +1084,8 @@
       return;
     }
     if (snap.planInherited) root.append(inheritedNote(snap));
+    root.append(h('div', { id: 'planMissing' }));
+    renderMissing();
     const d = state.draft;
 
     const incomeInput = h('input', {
@@ -1234,6 +1236,7 @@
 
   /** Refreshes the carry-over and fixed-bill parts of every Plan row after new data arrives. */
   function updatePlanFromSnap() {
+    renderMissing();
     state.rowEls.forEach((r, id) => {
       renderCarry(id, state.snap.categories.find((x) => x.id === id));
       renderStamp(id);
@@ -1334,6 +1337,25 @@
         ' Change anything here and ' + name + ' keeps its own version, which later months then follow. Leave it alone and nothing changes.'));
   }
 
+  /** Shown when last month has categories this month's own plan doesn't, with a button to bring them in. */
+  function renderMissing() {
+    const box = $('#planMissing');
+    if (!box) return;
+    box.replaceChildren();
+    const list = state.draft ? C.missingCategories(state.draft, state.snap.missing) : [];
+    if (!list.length) return;
+    const last = C.monthLabel(C.shiftMonth(state.month, -1)).split(' ')[0];
+    const now = state.snap.monthLabel.split(' ')[0];
+    const one = list.length === 1;
+    const done = () => { markDirty(); renderPlan(); };
+    box.append(h('div', { class: 'plan-note missing' }, ic('alert', 16),
+      h('div', { class: 'grow' }, h('b', null, one ? '1 category from ' + last + ' isn’t in ' + now : list.length + ' categories from ' + last + ' aren’t in ' + now),
+        h('div', null, list.map((c) => c.name).join(', '))),
+      // Added exactly as they were, ids included, so rollover and history stay connected.
+      h('button', { class: 'btn small', onclick: () => { state.draft.categories.push(...clone(list)); done(); } }, ic('plus', 14), one ? 'Add it' : 'Add them'),
+      h('button', { class: 'btn ghost small', onclick: () => { state.draft.removed = (state.draft.removed || []).concat(list.map((c) => c.id)); done(); } }, 'Leave out')));
+  }
+
   /** Starts a plan for a month that has none: from the starter categories or empty. */
   async function createPlan(mode) {
     try {
@@ -1375,6 +1397,7 @@
     const msg = used ? plural(used, 'transaction') + ' this month use “' + cat.name + '”. They’ll stay, shown as Uncategorized.' : '“' + cat.name + '” has no spending this month.';
     if (!(await confirmBox('Remove ' + cat.name + '?', msg, 'Remove', true, 'trash'))) return;
     state.draft.categories.splice(i, 1);
+    state.draft.removed = (state.draft.removed || []).concat(cat.id); // on purpose, so it isn't offered back
     markDirty();
     renderPlan();
   }

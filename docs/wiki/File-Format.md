@@ -44,6 +44,7 @@ Anything else in the folder is ignored, including Syncthing's `.sync-conflict-` 
 | `categories[].allocated` | Planned amount, in dollars |
 | `categories[].rollover` | Carry leftovers into next month ([Rollover](Rollover-and-Fixed-Bills.md#rollover)) |
 | `categories[].fixed_recurring` | A fixed monthly bill ([Fixed bills](Rollover-and-Fixed-Bills.md#fixed-bills)) |
+| `removed` | Optional. Ids of categories taken out of this month on purpose, so the Plan tab doesn't offer them back ([Missing categories](Planning-a-Month.md#missing-categories)) |
 
 ## Transaction log lines
 

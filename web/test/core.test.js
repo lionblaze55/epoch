@@ -443,6 +443,27 @@ test('undo: add, edit, move and delete are taken back with more events', () => {
   assert.throws(() => C.undoEvents({ kind: 'nope' }, 'x', new Set()));
 });
 
+test('a month with its own plan offers last month\'s missing categories, but not ones removed on purpose', () => {
+  const dir = tmpDir();
+  const now = new Date(2027, 0, 1, 12);
+  const cat = (id, name) => ({ id, name, color: '#5B8DEF', icon: '', allocatedCents: 5000, rollover: true, fixed_recurring: false });
+  const A = cat('a', 'Groceries'), B = cat('b', 'Pets'), D = cat('d', 'Travel');
+  const names = (m) => repo.loadMonthView(dir, m, now).missing.map((c) => c.id);
+  repo.writePlan(dir, C.newPlan('2026-12', [A, B, D], 100));
+  assert.deepStrictEqual(names('2027-01'), []); // runs on December's plan, so nothing is missing
+  repo.writePlan(dir, C.newPlan('2027-01', [A], 100));
+  assert.deepStrictEqual(names('2027-01'), ['b', 'd']);
+  // Removed on purpose: remembered in the file. Added again by hand under the same name: not offered twice.
+  repo.writePlan(dir, Object.assign(C.newPlan('2027-01', [A], 100), { removed: ['b'] }));
+  assert.deepStrictEqual(names('2027-01'), ['d']);
+  repo.writePlan(dir, C.newPlan('2027-01', [A, cat('p2', 'pets '), D], 100));
+  assert.deepStrictEqual(names('2027-01'), []);
+  // A removed id stops counting once the category is back, and old months never ask.
+  assert.deepStrictEqual(C.normalizePlan({ categories: [{ id: 'b', name: 'Pets' }], removed: ['b', 'd'] }, '2027-01').removed, ['d']);
+  repo.writePlan(dir, C.newPlan('2026-11', [A, cat('old', 'Camp')], 100));
+  assert.deepStrictEqual(names('2026-12'), []);
+});
+
 test('extra income: no category, never spending, shown on its own', () => {
   const dir = tmpDir();
   const now = new Date(2026, 11, 16, 12);

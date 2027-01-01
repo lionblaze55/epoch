@@ -41,6 +41,7 @@ class ParityTest {
         Case("gap-in-plans", listOf("parity/gap-in-plans"), "2026-12-16", listOf("2026-09", "2026-12")),
         Case("people", listOf("parity/people"), "2026-12-16", listOf("2026-10", "2026-11", "2026-12")),
         Case("income", listOf("parity/people", "parity/income"), "2026-12-16", listOf("2026-08", "2026-11", "2026-12")),
+        Case("missing-categories", listOf("fixture", "parity/missing"), "2027-01-01", listOf("2026-12", "2027-01", "2027-02")),
         Case("full-year", listOf("parity/full-year"), "2026-12-16", listOf("2025-12", "2026-01", "2026-06", "2026-12")),
         Case("full-year-in-march", listOf("parity/full-year"), "2026-03-02", listOf("2026-01", "2026-03")),
         Case("full-year-next-january", listOf("parity/full-year"), "2027-01-05", listOf("2026-12", "2027-01")),
@@ -102,6 +103,7 @@ class ParityTest {
         for (m in months) {
             val v = Ledger.computeMonthView(m, loader, today)
             line("month=${v.month} elapsed=${"%.6f".format(java.util.Locale.ROOT, v.elapsed)} malformed=${v.malformedLines} partial=${v.partialTail} jot=${v.jotSourceMonth} inh=${v.planInherited} src=${v.planSourceMonth} fc=${v.forecast.state}/${v.forecast.projected}/${v.forecast.budget}/${v.forecast.diff}")
+            if (v.missing.isNotEmpty()) line("missing ${v.missing.joinToString("|") { it.id + ":" + it.name + ":" + it.allocatedCents }}")
             line("totals=${v.totals.income},${v.totals.allocated},${v.totals.unallocated},${v.totals.effective},${v.totals.spent} uncat=${v.uncategorizedSpent} extra=${v.totals.extraIncome}")
             v.categories.forEach { line("cat ${it.id} a=${it.allocated} c=${it.carry} e=${it.effective} s=${it.spent} st=${it.status.name.lowercase()} fx=${it.fixedStamped} ic=${it.icon} pj=${it.projected}") }
             v.transactions.forEach { line("tx ${it.id} ${it.date} ${it.catId} ${it.amountCents} ${it.author} lb=${it.loggedBy} ${it.edited} ${it.catIcon} ${Ledger.jsonString(it.note)}") }
@@ -140,6 +142,7 @@ class ParityTest {
         line(Ledger.serializeEvent(Ledger.makeIncomeEvent("2026-12-01", "linux-x", "Sam", 5000, "Gift", id = "ID", ts = "2026-12-01T00:00:00.000Z", loggedBy = "Me")))
         line(Ledger.serializeEvent(Ledger.makeEditEvent("T", "dev", amountCents = 90000, note = "n", ts = "2026-12-01T00:00:00.000Z")).replace(Regex("\"id\":\"[^\"]+\""), "\"id\":\"X\""))
         out.append(Ledger.serializePlan(Ledger.normalizePlan(JSONObject(File(dir, "plan-2026-12.json").readText()), "2026-12")!!))
+        out.append(Ledger.serializePlan(Ledger.normalizePlan(JSONObject("""{"month":"2027-01","income":1,"categories":[{"id":"a","name":"A","allocated":2}],"removed":["x","a","x",5,"","y\""]}"""), "2027-01")!!))
         out.append(Ledger.serializePlan(Ledger.newPlan("2027-02", Ledger.starterCategories(), 650000).copy(updatedAt = "X")))
 
         // The keypad calculator, icon guessing and timestamp parsing.

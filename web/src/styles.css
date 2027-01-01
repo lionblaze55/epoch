@@ -448,6 +448,10 @@ a.btn { text-decoration: none; color: inherit; }
   background: rgba(124, 140, 255, .08); border: 1px solid rgba(124, 140, 255, .22); color: #C9CFF5; font-size: 13.5px; line-height: 1.55; }
 .plan-note .ic { color: var(--accent); flex: none; margin-top: 2px; }
 .plan-note b { color: var(--text); }
+.plan-note.missing { align-items: center; flex-wrap: wrap; background: rgba(251, 191, 36, .08); border-color: rgba(251, 191, 36, .25); color: var(--muted); }
+.plan-note.missing .ic { margin-top: 0; }
+.plan-note.missing > .ic { color: var(--amber); }
+.plan-note.missing .grow { flex: 1; min-width: 200px; }
 
 /* people */
 .people.wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

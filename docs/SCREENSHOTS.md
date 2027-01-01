@@ -154,6 +154,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 
 ![Plan own version](screenshots/web-39-plan-own-version.webp)
 
+### Plan missing categories
+
+![Plan missing categories](screenshots/web-39a-plan-missing-categories.webp)
+
 ### Insights upcoming month
 
 ![Insights upcoming month](screenshots/web-40-insights-upcoming-month.webp)
@@ -451,6 +455,10 @@ Most screens use a test folder that deliberately contains a Syncthing conflict c
 ### Plan own version
 
 ![Plan own version](screenshots/android-40-plan-own-version.webp)
+
+### Plan missing categories
+
+![Plan missing categories](screenshots/android-40a-plan-missing-categories.webp)
 
 ### Insights upcoming month
 

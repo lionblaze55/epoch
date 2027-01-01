@@ -219,6 +219,32 @@ try {
   await page.waitForSelector('#planNote', { state: 'detached', timeout: 8000 });
   if (!fs.existsSync(path.join(FOLDER, 'plan-2027-01.json'))) throw new Error('Editing January should create its plan file');
   await shot(page, '39-plan-own-version', { height: 1650 });
+  {
+    // Categories added to December later don't reach a January that has its own plan, so the Plan screen offers them.
+    const decPlan = path.join(FOLDER, 'plan-2026-12.json'), janPlan = path.join(FOLDER, 'plan-2027-01.json');
+    const decText = fs.readFileSync(decPlan, 'utf8');
+    const jan = () => JSON.parse(fs.readFileSync(janPlan, 'utf8'));
+    const addToDecember = (...cats) => {
+      const p = JSON.parse(decText);
+      cats.forEach(([id, name]) => p.categories.push({ id, name, color: '#F59E0B', icon: '', allocated: 80, rollover: true, fixed_recurring: false }));
+      fs.writeFileSync(decPlan, JSON.stringify(p, null, 2));
+    };
+    addToDecember(['cat_pets', 'Pets'], ['cat_travel', 'Travel']);
+    await page.waitForSelector('#planMissing:has-text("2 categories from December aren’t in January")', { timeout: 15000 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot(page, '39a-plan-missing-categories');
+    await page.click('#planMissing button:has-text("Add them")');
+    await page.waitForSelector('#planMissing .missing', { state: 'detached' });
+    await sleep(1300);
+    const pets = jan().categories.find((c) => c.id === 'cat_pets');
+    if (!pets || pets.allocated !== 80 || pets.rollover !== true) throw new Error('Pets should be back as it was: ' + JSON.stringify(pets));
+    addToDecember(['cat_pets', 'Pets'], ['cat_travel', 'Travel'], ['cat_camp', 'Camp']);
+    await page.waitForSelector('#planMissing:has-text("1 category from December isn’t in January")', { timeout: 15000 });
+    await page.click('#planMissing button:has-text("Leave out")');
+    await sleep(1300);
+    if (await page.locator('#planMissing .missing').count() || jan().removed.join() !== 'cat_camp') throw new Error('Leave out should be remembered: ' + jan().removed);
+    fs.writeFileSync(decPlan, decText);
+  }
   await page.click('.nav-item[data-view="insights"]');
   await page.waitForSelector('text=Month-end forecast');
   await shot(page, '40-insights-upcoming-month');

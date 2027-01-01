@@ -583,6 +583,32 @@ class WalkthroughTest {
         shot("19e-add-small-phone")
     }
 
+    /** January has its own plan, so categories added to December later are offered on the Plan tab: add them back, or leave them out. */
+    @Test
+    fun missingCategories() {
+        val (vm, dir) = startApp(clean = true)
+        val jan = File(dir, "plan-2027-01.json")
+        val dec = Ledger.normalizePlan(JSONObject(File(dir, "plan-2026-12.json").readText()), "2026-12")!!
+        jan.writeText(Ledger.serializePlan(dec.copy(month = "2027-01", categories = dec.categories.filterNot { it.id == "cat_kids" || it.id == "cat_fun" })))
+        compose.onNodeWithContentDescription("Next month").performClick()
+        waitFor("january") { vm.state.value.view?.month == "2027-01" }
+        nav("Plan")
+        compose.onNodeWithText("2 categories from December aren't in January").assertExists()
+        shot("40a-plan-missing-categories")
+        tap("Add them")
+        compose.onNodeWithTag("plan-missing").assertDoesNotExist()
+        passDebounce()
+        waitFor("saved") { vm.state.value.view?.plan?.categories?.size == dec.categories.size }
+        assertEquals(dec.categories.toSet(), vm.state.value.view!!.plan!!.categories.toSet()) // exactly as they were, ids included
+
+        // Removing one on purpose is remembered, so it isn't offered back.
+        vm.removeCategory("cat_kids")
+        passDebounce()
+        waitFor("removed") { vm.state.value.view?.plan?.removed == listOf("cat_kids") }
+        compose.onNodeWithTag("plan-missing").assertDoesNotExist()
+        assertTrue(jan.readText().contains("\"removed\": [\"cat_kids\"]"))
+    }
+
     /** Extra income (a gift, a side job): no category, never spending, shown in Insights, Activity and the year. */
     @Test
     fun extraIncome() {

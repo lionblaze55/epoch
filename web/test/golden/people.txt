@@ -194,6 +194,22 @@ move tx-linux-3fa1-2026-12.jsonl 9 ["{\"op\":\"add\",\"id\":\"p-3\",\"ts\":\"202
   ]
 }
 {
+  "month": "2027-01",
+  "income": 1,
+  "updated_at": "",
+  "categories": [
+    {
+      "id": "a",
+      "name": "A",
+      "color": "#5B8DEF",
+      "allocated": 2,
+      "rollover": false,
+      "fixed_recurring": false
+    }
+  ],
+  "removed": ["x", "y\""]
+}
+{
   "month": "2027-02",
   "income": 6500,
   "updated_at": "X",

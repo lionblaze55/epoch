@@ -942,8 +942,14 @@ class BudgetViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Removes a category from the plan. Its past spending shows as "not in the plan". */
-    fun removeCategory(id: String) = updateDraft { p -> p.copy(categories = p.categories.filterNot { it.id == id }) }
+    /** Removes a category from the plan. Its past spending shows as "not in the plan". Remembered, so it isn't offered back. */
+    fun removeCategory(id: String) = updateDraft { p -> p.copy(categories = p.categories.filterNot { it.id == id }, removed = (p.removed + id).distinct()) }
+
+    /** Adds last month's missing categories to this month exactly as they were, so rollover and history stay connected. */
+    fun addMissing(cats: List<Category>) = updateDraft { p -> p.copy(categories = p.categories + Ledger.missingCategories(p, cats)) }
+
+    /** "Leave out": stops offering these categories for this month. */
+    fun leaveOutMissing(cats: List<Category>) = updateDraft { p -> p.copy(removed = (p.removed + cats.map { it.id }).distinct()) }
 
     /** Saves the Plan screen's working copy now, if it has unsaved changes. */
     suspend fun flushSave() {
