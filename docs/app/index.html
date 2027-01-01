@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <!-- connect-src 'none': the page cannot make any network request. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; script-src 'sha256-XZlkGehLrBWaQd9TOaRl7F3FjJJQhX0R/ruYKq/zleg=' 'sha256-3es0lswJB23WxmOX8whGUMLSBrGyeRIRMUl4kXL8NE4=' 'sha256-bffYgbPd1b6A+AfC6VVlVM4DvY1gN2Nvj7vS3yzbsvw=' 'sha256-PxrxDtLG+wPQ1Zup+zL9N5Jv62BlUIjk48BscNoKO10='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
+        content="default-src 'none'; script-src 'sha256-CTOfvTt0lRAFj0QkdANN6nr48I/z7Dlq6XrFlR0TeTA=' 'sha256-3es0lswJB23WxmOX8whGUMLSBrGyeRIRMUl4kXL8NE4=' 'sha256-tHCMcedq9j+3EjeRsovz3eT9fde6hW3WZjUotWgaCiU=' 'sha256-tTFjiQs7ppwsSvFEADeN9KDwdRotkrM/2iRyNJJ+sOA='; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <title>Epoch</title>
@@ -460,6 +460,10 @@ a.btn { text-decoration: none; color: inherit; }
   background: rgba(124, 140, 255, .08); border: 1px solid rgba(124, 140, 255, .22); color: #C9CFF5; font-size: 13.5px; line-height: 1.55; }
 .plan-note .ic { color: var(--accent); flex: none; margin-top: 2px; }
 .plan-note b { color: var(--text); }
+.plan-note.missing { align-items: center; flex-wrap: wrap; background: rgba(251, 191, 36, .08); border-color: rgba(251, 191, 36, .25); color: var(--muted); }
+.plan-note.missing .ic { margin-top: 0; }
+.plan-note.missing > .ic { color: var(--amber); }
+.plan-note.missing .grow { flex: 1; min-width: 200px; }
 
 /* people */
 .people.wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -1075,11 +1079,16 @@ svg.spark { width: 130px; height: 30px; display: block; }
         fixed_recurring: c.fixed_recurring === true
       });
     }
+    // Categories taken out of this month on purpose, so they aren't offered back (see missingCategories).
+    const removed = (Array.isArray(raw.removed) ? raw.removed : []).filter(function (id, k, all) {
+      return typeof id === 'string' && id && !seen[id] && all.indexOf(id) === k;
+    });
     return {
       month: isValidMonth(raw.month) ? raw.month : month,
       incomeCents: Math.max(0, toCents(raw.income)),
       updated_at: str(raw.updated_at, ''),
-      categories: cats
+      categories: cats,
+      removed: removed
     };
   }
 
@@ -1109,6 +1118,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
         lines.push('    }' + (idx < plan.categories.length - 1 ? ',' : ''));
       });
       lines.push('  ]');
+    }
+    if (plan.removed && plan.removed.length) {
+      lines[lines.length - 1] += ',';
+      lines.push('  "removed": [' + plan.removed.map(jsonString).join(', ') + ']');
     }
     lines.push('}');
     return lines.join('\n') + '\n';
@@ -1150,7 +1163,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   /** An empty plan for a month, stamped with the current time. */
   function newPlan(month, categories, incomeCents, now) {
-    return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [] };
+    return { month: month, incomeCents: incomeCents || 0, updated_at: nowTs(now), categories: categories || [], removed: [] };
   }
 
   // ───────────────────────── events ─────────────────────────
@@ -1354,8 +1367,20 @@ svg.spark { width: 130px; height: 30px; display: block; }
   function inheritPlan(src, month) {
     return {
       month: month, incomeCents: src.incomeCents, updatedAt: src.updatedAt,
-      categories: src.categories.map(function (c) { return Object.assign({}, c); })
+      categories: src.categories.map(function (c) { return Object.assign({}, c); }), removed: []
     };
+  }
+
+  /**
+   * Categories in `earlier` (a list, normally last month's) that `plan` doesn't have. A month with its own
+   * plan doesn't pick up categories added to the month before it, so the Plan screen offers them. Leaves
+   * out any removed on purpose, and any whose name is already in the plan (added again by hand).
+   */
+  function missingCategories(plan, earlier) {
+    const key = function (c) { return c.name.trim().toLowerCase(); };
+    const ids = new Set(plan.categories.map(function (c) { return c.id; }).concat(plan.removed || []));
+    const names = new Set(plan.categories.map(key));
+    return earlier.filter(function (c) { return !ids.has(c.id) && !names.has(key(c)); });
   }
 
   /**
@@ -1593,6 +1618,10 @@ svg.spark { width: 130px; height: 30px; display: block; }
     categories.forEach(function (c) { c.prevSpent = prevByCat.get(c.id) || 0; });
     const compare = { has: prevAny && cutoffDay > 0, current: curEveryday, previous: prevTotal, day: cutoffDay };
 
+    // Only this month and later ones: an old month without a newer category is just history.
+    const lastMonth = cur.planSource === month && month >= localMonth(now) ? resolvePlan(shiftMonth(month, -1)) : null;
+    const missing = lastMonth ? missingCategories(cur.plan, lastMonth.plan.categories) : [];
+
     const plannedIncome = cur.plan ? cur.plan.incomeCents : 0;
     return {
       month: month,
@@ -1604,6 +1633,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
       planError: cur.planError,
       planInherited: !!cur.plan && cur.planSource !== month,
       planSourceMonth: cur.planSource,
+      missing: missing,
       jotCategories: jotCategories,
       jotSourceMonth: jotSource,
       categories: categories,
@@ -2033,7 +2063,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     INCOME_ID: INCOME_ID, INCOME_COLOR: INCOME_COLOR, INCOME_ICON: INCOME_ICON,
     monthEntries: monthEntries,
     UNALLOCATED_COLOR: UNALLOCATED_COLOR, OVER_COLOR: OVER_COLOR, PACE_TOLERANCE: PACE_TOLERANCE,
-    INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan,
+    INHERIT_LOOKBACK_MONTHS: INHERIT_LOOKBACK_MONTHS, FORECAST_RAMP_DAYS: FORECAST_RAMP_DAYS, inheritPlan: inheritPlan, missingCategories: missingCategories,
     isConflictFile: isConflictFile, parseTxFileName: parseTxFileName, parsePlanFileName: parsePlanFileName,
     planFileName: planFileName, txFileName: txFileName, sanitizeDeviceId: sanitizeDeviceId,
     isValidMonth: isValidMonth, isValidDate: isValidDate, daysInMonth: daysInMonth,
@@ -2502,7 +2532,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
         categories: (plan.categories || []).map((c) => ({
           id: c.id, name: c.name, color: c.color, icon: c.icon || '', allocated: (Number(c.allocatedCents) || 0) / 100,
           rollover: !!c.rollover, fixed_recurring: !!c.fixed_recurring
-        }))
+        })),
+        removed: plan.removed || []
       };
       const normalized = C.normalizePlan(raw, plan.month);
       normalized.updated_at = C.nowTs();
@@ -2900,7 +2931,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   // ───────────────────────── loading ─────────────────────────
   const isDirty = () => state.draftVersion !== state.savedVersion;
-  const planKey = (p) => (p ? JSON.stringify({ m: p.month, i: p.incomeCents, c: p.categories }) : null);
+  const planKey = (p) => (p ? JSON.stringify({ m: p.month, i: p.incomeCents, c: p.categories, r: p.removed }) : null);
 
   /** Reads the month from the folder again and redraws. Called after every save, when the store reports a change, and when the tab becomes visible. */
   async function reload() {
@@ -3724,6 +3755,8 @@ svg.spark { width: 130px; height: 30px; display: block; }
       return;
     }
     if (snap.planInherited) root.append(inheritedNote(snap));
+    root.append(h('div', { id: 'planMissing' }));
+    renderMissing();
     const d = state.draft;
 
     const incomeInput = h('input', {
@@ -3874,6 +3907,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
 
   /** Refreshes the carry-over and fixed-bill parts of every Plan row after new data arrives. */
   function updatePlanFromSnap() {
+    renderMissing();
     state.rowEls.forEach((r, id) => {
       renderCarry(id, state.snap.categories.find((x) => x.id === id));
       renderStamp(id);
@@ -3974,6 +4008,25 @@ svg.spark { width: 130px; height: 30px; display: block; }
         ' Change anything here and ' + name + ' keeps its own version, which later months then follow. Leave it alone and nothing changes.'));
   }
 
+  /** Shown when last month has categories this month's own plan doesn't, with a button to bring them in. */
+  function renderMissing() {
+    const box = $('#planMissing');
+    if (!box) return;
+    box.replaceChildren();
+    const list = state.draft ? C.missingCategories(state.draft, state.snap.missing) : [];
+    if (!list.length) return;
+    const last = C.monthLabel(C.shiftMonth(state.month, -1)).split(' ')[0];
+    const now = state.snap.monthLabel.split(' ')[0];
+    const one = list.length === 1;
+    const done = () => { markDirty(); renderPlan(); };
+    box.append(h('div', { class: 'plan-note missing' }, ic('alert', 16),
+      h('div', { class: 'grow' }, h('b', null, one ? '1 category from ' + last + ' isn’t in ' + now : list.length + ' categories from ' + last + ' aren’t in ' + now),
+        h('div', null, list.map((c) => c.name).join(', '))),
+      // Added exactly as they were, ids included, so rollover and history stay connected.
+      h('button', { class: 'btn small', onclick: () => { state.draft.categories.push(...clone(list)); done(); } }, ic('plus', 14), one ? 'Add it' : 'Add them'),
+      h('button', { class: 'btn ghost small', onclick: () => { state.draft.removed = (state.draft.removed || []).concat(list.map((c) => c.id)); done(); } }, 'Leave out')));
+  }
+
   /** Starts a plan for a month that has none: from the starter categories or empty. */
   async function createPlan(mode) {
     try {
@@ -4015,6 +4068,7 @@ svg.spark { width: 130px; height: 30px; display: block; }
     const msg = used ? plural(used, 'transaction') + ' this month use “' + cat.name + '”. They’ll stay, shown as Uncategorized.' : '“' + cat.name + '” has no spending this month.';
     if (!(await confirmBox('Remove ' + cat.name + '?', msg, 'Remove', true, 'trash'))) return;
     state.draft.categories.splice(i, 1);
+    state.draft.removed = (state.draft.removed || []).concat(cat.id); // on purpose, so it isn't offered back
     markDirty();
     renderPlan();
   }
