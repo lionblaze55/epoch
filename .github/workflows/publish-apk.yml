@@ -1,0 +1,74 @@
+# Publishes a signed APK that was pushed to the apk-drop branch (by tools/drop-release.sh) as a
+# GitHub release, then updates the website so its download button and version point at it.
+#
+# This file lives in tools/ on main and is copied onto the branch by the script. The branch holds
+# only this workflow and release/: the APK, the browser page, the version and the main commit they
+# were built from. It's replaced (force-pushed) on every drop, so it never grows.
+# See docs/wiki/Releasing.md.
+name: Publish APK
+
+on:
+  push:
+    branches: [apk-drop]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Read the drop
+        id: drop
+        run: |
+          v=$(cat release/version.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "commit=$(cat release/commit.txt)" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "::notice::v$v is already released; nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Release notes
+        if: steps.drop.outputs.exists != 'true'
+        run: |
+          v=${{ steps.drop.outputs.version }}
+          git fetch -q origin main
+          git show "${{ steps.drop.outputs.commit }}:CHANGELOG.md" > CHANGELOG.md 2>/dev/null || git show origin/main:CHANGELOG.md > CHANGELOG.md
+          # The "## [x.y.z]" section of the changelog, without its heading.
+          awk -v v="$v" 'index($0, "## [" v "]") == 1 { f = 1; next } /^## / && f { exit } f' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "See CHANGELOG.md." > notes.md; fi
+          (cd release && sha256sum epoch.apk Epoch.html) > SHA256SUMS.txt
+          {
+            echo
+            echo "**Install:** download \`epoch.apk\` on your phone (Android 8.0 or newer) and open it. Updates install over earlier versions. For your computer, download \`Epoch.html\` or [open Epoch on the website](https://lionblaze55.github.io/epoch/app/) in Chrome, Edge or another Chromium browser."
+            echo
+            echo "SHA-256 of \`epoch.apk\`: \`$(sed -n 's/  epoch.apk$//p' SHA256SUMS.txt)\`"
+            echo
+            echo "Enjoying Epoch? [Support it on Ko-fi](https://ko-fi.com/lionblaze55)"
+          } >> notes.md
+          cat notes.md
+
+      - name: Publish release
+        if: steps.drop.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.drop.outputs.version }}
+          gh release create "v$v" release/epoch.apk release/Epoch.html SHA256SUMS.txt \
+            --title "Epoch v$v" --notes-file notes.md --target "${{ steps.drop.outputs.commit }}" --latest
+
+      - name: Update the website
+        if: steps.drop.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run website.yml --ref main
